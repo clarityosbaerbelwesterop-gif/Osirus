@@ -39,6 +39,39 @@ import { searchVerification } from "../src/app/site-url";
 import sitemap from "../src/app/sitemap";
 
 describe("landing page", () => {
+  // Owner's request 2026-11-30: a short product video at the bottom of the
+  // landing page, recorded on the live site with a test account.
+  it("shows the product trailer near the end, captioned, with its files present", async () => {
+    const html = renderToStaticMarkup(
+      (await HomePage()) as ReturnType<typeof createElement>,
+    );
+    expect(html).toContain('id="video"');
+    expect(html).toContain('href="#video"');
+    expect(html).toContain("So arbeitet Osirus");
+    expect(html).toMatch(/<video[^>]*preload="none"/);
+    expect(html).toContain('src="/trailer/osirus-trailer.webm"');
+    expect(html).toContain('src="/trailer/osirus-trailer.mp4"');
+    expect(html).toContain('kind="captions"');
+    expect(html.indexOf('id="video"')).toBeGreaterThan(
+      html.indexOf('id="pruefung"'),
+    );
+    expect(html.indexOf('id="video"')).toBeLessThan(
+      html.indexOf('id="start-title"'),
+    );
+    const { existsSync, statSync } = await import("node:fs");
+    for (const file of [
+      "osirus-trailer.webm",
+      "osirus-trailer.mp4",
+      "osirus-trailer.de.vtt",
+      "osirus-trailer-poster.jpg",
+    ]) {
+      const full = `${process.cwd()}/public/trailer/${file}`;
+      expect(existsSync(full), file).toBe(true);
+      // Small enough for a landing page.
+      expect(statSync(full).size, file).toBeLessThan(12 * 1024 * 1024);
+    }
+  });
+
   it("renders the hero, both CTAs, the run illustration, and legal links", async () => {
     const html = renderToStaticMarkup(
       (await HomePage()) as ReturnType<typeof createElement>,

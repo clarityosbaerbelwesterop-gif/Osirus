@@ -515,3 +515,30 @@
     transition: none !important;
   }
 }
+
+/* ---------- product trailer ---------- */
+
+.ln-trailer {
+  display: grid;
+  gap: 18px;
+  padding-bottom: clamp(56px, 8vw, 96px);
+}
+
+.ln-trailer-lede {
+  max-width: 720px;
+  margin: 0;
+  color: var(--ln-muted);
+  font-size: clamp(17px, 1.6vw, 20px);
+  line-height: 1.5;
+}
+
+.ln-video {
+  display: block;
+  width: 100%;
+  max-width: 1080px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--ln-line);
+  border-radius: 18px;
+  background: #070a12;
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / 55%);
+}
