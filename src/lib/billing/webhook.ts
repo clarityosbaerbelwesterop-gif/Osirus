@@ -114,47 +114,135 @@ export async function handleStripeEvent(
       return { handled: false, reason: "unknown_user" };
     }
 
-    const item = subscription.items.data[0];
-    const priceId = item?.price?.id ?? null;
-    let plan = deps.planForPrice(priceId);
-    if (!plan) {
-      const metaPlan =
-        subscription.metadata?.plan ?? item?.price?.metadata?.osirus_plan;
-      if (isPaidPlan(metaPlan)) {
-        plan = metaPlan;
-      }
-    }
-    if (!plan)
-      deps.log?.("stripe webhook: price is not an Osirus plan", {
-        eventId: event.id,
-        priceId,
-      });
-
-    await deps.upsertSubscription({
-      subscriptionId: subscription.id,
+    return await storeSubscription(subscription, {
       userId,
       customerId,
-      plan,
-      priceId,
-      status: subscription.status,
-      currentPeriodEnd: item?.current_period_end
-        ? new Date(item.current_period_end * 1000)
-        : null,
-      cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
       eventCreated: new Date(event.created * 1000),
+      eventId: event.id,
+      deps,
     });
-    return {
-      handled: true,
-      subscriptionId: subscription.id,
-      status: subscription.status,
-      plan:
-        plan && BILLING_CONFIG.entitledStatuses.includes(subscription.status)
-          ? plan
-          : null,
-    };
   } catch (error) {
     // Let Stripe retry: forget the claim so the retry is not a "duplicate".
     await deps.releaseEvent(event.id).catch(() => undefined);
     throw error;
   }
+}
+
+/**
+ * The plan a subscription pays for: its price, mapped by the configured
+ * price ids; otherwise the price's own tag, and only then the tag written
+ * at checkout. The price is what is paid: after a plan change in the
+ * portal the checkout tag still names the old plan.
+ */
+export function planOfSubscription(
+  subscription: Stripe.Subscription,
+  planForPrice: WebhookDeps["planForPrice"],
+): PaidPlan | null {
+  const item = subscription.items.data[0];
+  const fromPrice = planForPrice(item?.price?.id ?? null);
+  if (fromPrice) return fromPrice;
+  for (const tag of [
+    item?.price?.metadata?.osirus_plan,
+    subscription.metadata?.plan,
+  ])
+    if (isPaidPlan(tag)) return tag;
+  return null;
+}
+
+/** One subscription as Stripe has it now, stored for its Osirus user. */
+async function storeSubscription(
+  subscription: Stripe.Subscription,
+  input: {
+    userId: string;
+    customerId: string;
+    eventCreated: Date;
+    eventId: string;
+    deps: Pick<WebhookDeps, "planForPrice" | "upsertSubscription" | "log">;
+  },
+): Promise<WebhookResult & { handled: true }> {
+  const { deps } = input;
+  const item = subscription.items.data[0];
+  const priceId = item?.price?.id ?? null;
+  const plan = planOfSubscription(subscription, deps.planForPrice);
+  if (!plan)
+    deps.log?.("stripe webhook: price is not an Osirus plan", {
+      eventId: input.eventId,
+      priceId,
+    });
+  await deps.upsertSubscription({
+    subscriptionId: subscription.id,
+    userId: input.userId,
+    customerId: input.customerId,
+    plan,
+    priceId,
+    status: subscription.status,
+    currentPeriodEnd: item?.current_period_end
+      ? new Date(item.current_period_end * 1000)
+      : null,
+    cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+    eventCreated: input.eventCreated,
+  });
+  return {
+    handled: true,
+    subscriptionId: subscription.id,
+    status: subscription.status,
+    plan:
+      plan && BILLING_CONFIG.entitledStatuses.includes(subscription.status)
+        ? plan
+        : null,
+  };
+}
+
+export type CheckoutSyncResult =
+  | { state: "active"; plan: PaidPlan | null; status: string }
+  | { state: "pending" }
+  | { state: "refused"; reason: string };
+
+/**
+ * The person is back from Stripe Checkout: read that Checkout Session from
+ * Stripe and store its subscription at once, instead of waiting for the
+ * webhook (which still arrives and finds the same state). Nothing from the
+ * browser is trusted but the session id, a lookup key: the session must
+ * have been opened for this person (client_reference_id) and belong to
+ * their own Stripe customer, and Stripe must report it complete.
+ */
+export async function syncCheckoutSession(
+  input: {
+    sessionId: string;
+    userId: string;
+    now: Date;
+    retrieveCheckoutSession(id: string): Promise<Stripe.Checkout.Session>;
+    customerIdFor(userId: string): Promise<string | null>;
+  },
+  deps: Pick<
+    WebhookDeps,
+    "retrieveSubscription" | "planForPrice" | "upsertSubscription" | "log"
+  >,
+): Promise<CheckoutSyncResult> {
+  const session = await input.retrieveCheckoutSession(input.sessionId);
+  if (session.mode !== "subscription")
+    return { state: "refused", reason: "not_a_subscription_checkout" };
+  if (session.client_reference_id !== input.userId)
+    return { state: "refused", reason: "not_this_person" };
+  const customerId = idOf(session.customer);
+  const ownCustomer = await input.customerIdFor(input.userId);
+  if (!customerId || !ownCustomer || customerId !== ownCustomer)
+    return { state: "refused", reason: "not_this_customer" };
+  const subscriptionId = idOf(session.subscription);
+  if (session.status !== "complete" || !subscriptionId)
+    return { state: "pending" };
+  const subscription = await deps.retrieveSubscription(subscriptionId);
+  if (idOf(subscription.customer) !== ownCustomer)
+    return { state: "refused", reason: "not_this_customer" };
+  // A second before now (Stripe's event times are whole seconds): every
+  // webhook event about a later change is still applied over this.
+  const stamp = new Date(Math.floor(input.now.getTime() / 1000) * 1000 - 1000);
+  const stored = await storeSubscription(subscription, {
+    userId: input.userId,
+    customerId: ownCustomer,
+    eventCreated: stamp,
+    eventId: `checkout_return:${session.id}`,
+    deps,
+  });
+  return { state: "active", plan: stored.plan, status: stored.status };
 }

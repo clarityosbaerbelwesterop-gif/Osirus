@@ -87,6 +87,12 @@ export async function signUpWithEmail(
 
   if (!legalAccepted(formData)) return { error: LEGAL_ERROR, values };
 
+  // Age verification: 18 or over, from the date of birth, before any
+  // account exists. Only the confirmation is stored, not the date.
+  const { ageError } = await import("@/lib/legal/age");
+  const tooYoung = ageError(formData.get("birthDate"));
+  if (tooYoung) return { error: tooYoung, values };
+
   if (!name || !email || password.length < 8) {
     return {
       error:

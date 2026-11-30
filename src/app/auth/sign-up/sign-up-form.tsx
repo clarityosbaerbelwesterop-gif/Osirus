@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useActionState } from "react";
 import { GitHubSignInButton } from "@/components/auth/github-sign-in-button";
 import { OsirusMark } from "@/components/shell/osirus-mark";
+import { latestAdultBirthDate } from "@/lib/legal/age";
 import { assertSignupLegal, signUpWithEmail } from "./actions";
 
 export function SignUpForm() {
@@ -54,6 +55,25 @@ export function SignUpForm() {
             minLength={8}
             required
           />
+        </label>
+        <label>
+          Geburtsdatum
+          <input
+            name="birthDate"
+            type="date"
+            autoComplete="bday"
+            min="1900-01-01"
+            max={latestAdultBirthDate()}
+            aria-describedby="birth-date-hint"
+            // The latest allowed date is today's in Germany; around midnight
+            // the server's and the browser's day can differ.
+            suppressHydrationWarning
+            required
+          />
+          <span id="birth-date-hint" className="subtle">
+            Osirus ist ab 18 Jahren. Gespeichert wird nur, dass du volljährig
+            bist, nicht das Datum.
+          </span>
         </label>
         <div className="auth-check">
           <input

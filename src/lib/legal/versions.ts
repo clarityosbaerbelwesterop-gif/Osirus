@@ -6,14 +6,23 @@
  * The pages themselves live under src/app/legal and are not edited here.
  */
 
-export const LEGAL_DOCUMENTS = ["terms", "eula", "privacy"] as const;
+import { AGE_CONFIRMATION_VERSION } from "./age";
+
+/**
+ * "age" is not a text but the confirmation of being 18 or over (from a date
+ * of birth, see ./age.ts), kept and checked like the texts.
+ */
+export const LEGAL_DOCUMENTS = ["terms", "eula", "privacy", "age"] as const;
 
 export type LegalDocument = (typeof LEGAL_DOCUMENTS)[number];
 
 export const LEGAL_VERSIONS: Record<LegalDocument, string> = {
-  terms: "2026-10-29",
+  // 2026-11-30: the Rouge Agent left the service description (§ 2).
+  terms: "2026-11-30",
   eula: "2026-10-29",
-  privacy: "2026-11-03",
+  // 2026-11-30: Rouge Agent removed, age verification (§ 4, § 25).
+  privacy: "2026-11-30",
+  age: AGE_CONFIRMATION_VERSION,
 };
 
 export type AcceptanceRow = {

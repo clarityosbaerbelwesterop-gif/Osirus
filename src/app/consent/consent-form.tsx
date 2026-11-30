@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
-import { acceptLegalDocuments } from "./actions";
+import { latestAdultBirthDate } from "@/lib/legal/age";
 import type { LegalDocument } from "@/lib/legal/versions";
+import { acceptLegalDocuments } from "./actions";
 
 const FIELDS: {
-  name: LegalDocument;
+  name: Exclude<LegalDocument, "age">;
   label: string;
   href: string;
 }[] = [
@@ -22,13 +23,38 @@ const FIELDS: {
   },
 ];
 
+/**
+ * What is missing, and only that: a new account confirms everything, an
+ * existing one what changed since (a new text version, the age check).
+ */
 export function ConsentForm(props: {
   versions: Record<LegalDocument, string>;
+  missing: readonly LegalDocument[];
 }) {
   const [state, action, pending] = useActionState(acceptLegalDocuments, null);
+  const fields = FIELDS.filter((field) => props.missing.includes(field.name));
   return (
     <form action={action}>
-      {FIELDS.map((field) => (
+      {props.missing.includes("age") ? (
+        <label>
+          Geburtsdatum
+          <input
+            name="birthDate"
+            type="date"
+            autoComplete="bday"
+            min="1900-01-01"
+            max={latestAdultBirthDate()}
+            aria-describedby="birth-date-hint"
+            suppressHydrationWarning
+            required
+          />
+          <span id="birth-date-hint" className="subtle">
+            Osirus ist ab 18 Jahren. Gespeichert wird nur, dass du volljährig
+            bist, nicht das Datum.
+          </span>
+        </label>
+      ) : null}
+      {fields.map((field) => (
         <label key={field.name}>
           <input name={field.name} type="checkbox" /> {field.label}{" "}
           <a href={field.href}>Text</a>

@@ -35,9 +35,17 @@ export async function consentIsCurrent(userId: string) {
   }
 }
 
-/** Records the current text version for every required document. */
-export async function recordCurrentConsent(userId: string) {
-  for (const document of LEGAL_DOCUMENTS) {
+/**
+ * Records the current version of every required document (or of the ones
+ * given: the consent page records only what it asked for, so earlier
+ * acceptances keep their time). Call only after the person confirmed each
+ * one, the age from a date of birth (./age.ts).
+ */
+export async function recordCurrentConsent(
+  userId: string,
+  documents: readonly LegalDocument[] = LEGAL_DOCUMENTS,
+) {
+  for (const document of documents) {
     await recordConsent(userId, document, LEGAL_VERSIONS[document]);
   }
 }

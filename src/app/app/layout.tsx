@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { BillingReturn } from "@/components/billing/billing-return";
 import { AppShell } from "@/components/shell/app-shell";
 import { ensureOsirusUser } from "@/lib/auth/bootstrap";
 import { consentIsCurrent } from "@/lib/legal/store";
@@ -59,6 +60,9 @@ export default async function ProductLayout({
         tour: { open: !seen },
       }}
     >
+      <Suspense fallback={null}>
+        <BillingReturn />
+      </Suspense>
       {children}
     </AppShell>
   );
