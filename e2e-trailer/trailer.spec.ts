@@ -106,7 +106,13 @@ async function caption(text: string, detail = "") {
   );
 }
 
-async function card(title: string, line: string, holdMs: number) {
+/** A full-screen title card. The closing card stays up: the video ends on it. */
+async function card(
+  title: string,
+  line: string,
+  holdMs: number,
+  { fadeOut = true } = {},
+) {
   await page.evaluate(
     ([heading, text]) => {
       const node = document.getElementById("trailer-card");
@@ -122,6 +128,7 @@ async function card(title: string, line: string, holdMs: number) {
     [title, line],
   );
   await page.waitForTimeout(holdMs);
+  if (!fadeOut) return;
   await page.evaluate(() =>
     document.getElementById("trailer-card")?.classList.remove("on"),
   );
@@ -296,5 +303,7 @@ test("Osirus in use, recorded on the live site", async () => {
 
   await page.goto("/");
   await caption("");
-  await card("Osirus", "Kostenlos starten auf osirus-ai.com", 3_000);
+  await card("Osirus", "Kostenlos starten auf osirus-ai.com", 3_000, {
+    fadeOut: false,
+  });
 });
