@@ -1,0 +1,20 @@
+{
+  "avv.pdf": {
+    "page": "/legal/avv",
+    "sources": ["docs/dsgvo/avv-vorlage.md"],
+    "sha256": "384577c61510891e1e74be4cc854056414b06f170d01783f9b1ca944a033b298"
+  },
+  "toms.pdf": {
+    "page": "/legal/toms",
+    "sources": ["docs/dsgvo/tom.md"],
+    "sha256": "93c420e69e5977fd1698e990146b39228e452e19c439f733f5fc7e4108a1e82f"
+  },
+  "unterauftragsverarbeiter.pdf": {
+    "page": "/legal/unterauftragsverarbeiter",
+    "sources": [
+      "src/lib/legal/subprocessors.ts",
+      "src/app/legal/unterauftragsverarbeiter/page.tsx"
+    ],
+    "sha256": "c374fc4bc7ed542e4fcc6403306337aeace589d477bec36806d420b65bad46a6"
+  }
+}

@@ -92,7 +92,7 @@ function steps(name: string | null): Step[] {
       title: "Kontingent, Pläne und Sicherheit",
       body: "Die Balken unten in der Seitenleiste zeigen, wie viel deines 5-Stunden- und deines Wochenkontingents verbraucht ist. Mehr Kapazität gibt es mit Pro.",
       points: [
-        "Deine Daten liegen in der EU (Frankfurt).",
+        "Deine Daten werden in Frankfurt (EU) gespeichert; Anfragen gehen nur an das antwortende Modell.",
         "Zugangsdaten zu deinen Diensten werden verschlüsselt gespeichert.",
       ],
       action: { label: "Pläne ansehen", href: "/app/settings" },

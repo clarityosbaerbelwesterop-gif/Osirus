@@ -1,18 +1,22 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { OPERATOR } from "../legal/operator";
 
 export const metadata: Metadata = {
   title: "Sicherheit und Datenschutz",
   description:
-    "Wie Osirus deine Daten schützt: Hosting in Frankfurt (EU), getrennte Workspaces, verschlüsselte Zugangsdaten, Freigabe vor jeder Aktion nach außen und AVV für Unternehmen.",
+    "Wie Osirus deine Daten schützt: Speicherung in Frankfurt (EU), getrennte Workspaces, verschlüsselte Zugangsdaten, Freigabe vor jeder Aktion nach außen, transparente Modellanbieter und AVV für Unternehmen.",
   alternates: { canonical: "/sicherheit" },
 };
 
 const POINTS: Array<{ title: string; body: string }> = [
   {
-    title: "Daten in der EU",
+    title: "Gespeichert in der EU",
     body: "Anwendung und Datenbank laufen in Rechenzentren in Frankfurt am Main. Deine Chats, Dateien und Einstellungen werden dort gespeichert, verschlüsselt im Ruhezustand und nur verschlüsselt (TLS) übertragen.",
+  },
+  {
+    title: "Ehrlich zu den Modellen",
+    body: "Damit ein Modell antworten kann, geht der Inhalt einer Anfrage an den Dienst dieses Modells, meist in den USA. Welche Dienste das sind, wo sie sitzen und auf welcher Grundlage, steht vollständig in der Liste der Unterauftragsverarbeiter.",
   },
   {
     title: "Getrennte Workspaces",
@@ -42,8 +46,9 @@ export default function SecurityPage() {
       <h1>Sicherheit und Datenschutz</h1>
       <p className="security-lede">
         Osirus ist für Arbeit gebaut, bei der Fehler etwas kosten. Darum gilt:
-        Deine Daten bleiben in der EU, Workspaces sind auf Datenbankebene
-        getrennt, und nichts wirkt nach außen ohne deine Freigabe.
+        Deine Daten werden in der EU gespeichert, Workspaces sind auf
+        Datenbankebene getrennt, und nichts wirkt nach außen ohne deine
+        Freigabe.
       </p>
 
       <ul className="security-points">
@@ -57,9 +62,19 @@ export default function SecurityPage() {
 
       <h2>Für Unternehmen: AVV nach Art. 28 DSGVO</h2>
       <p>
-        Wir schließen mit dir einen Vertrag zur Auftragsverarbeitung (AVV) ab
-        und nennen darin alle Unterauftragsverarbeiter und technischen und
-        organisatorischen Maßnahmen. Schreib uns an{" "}
+        Öffentlich und als PDF: der{" "}
+        <Link href={"/legal/avv" as Route}>
+          Auftragsverarbeitungsvertrag (Muster)
+        </Link>
+        , die{" "}
+        <Link href={"/legal/toms" as Route}>
+          technischen und organisatorischen Maßnahmen
+        </Link>{" "}
+        und die{" "}
+        <Link href={"/legal/unterauftragsverarbeiter" as Route}>
+          Unterauftragsverarbeiter
+        </Link>
+        . Den AVV schließen wir mit dir ab; schreib uns an{" "}
         <a href={`mailto:${OPERATOR.email}?subject=AVV%20f%C3%BCr%20Osirus`}>
           {OPERATOR.email}
         </a>

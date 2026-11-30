@@ -1,0 +1,276 @@
+import type { Metadata, Route } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { OPERATOR } from "../legal/operator";
+
+export const dynamic = "force-static";
+
+export const metadata: Metadata = {
+  title: "Hilfe",
+  description:
+    "Antworten zu Osirus: Konto und Altersbestätigung, Pläne und Kontingent, Zahlung über Stripe und Kündigung, Daten und Modellanbieter, Bots, Code und MCP.",
+  alternates: { canonical: "/hilfe" },
+};
+
+type Entry = { id: string; q: string; a: ReactNode; text: string };
+
+const mail = (subject: string) =>
+  `mailto:${OPERATOR.email}?subject=${encodeURIComponent(subject)}`;
+
+const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
+  {
+    title: "Über Osirus",
+    entries: [
+      {
+        id: "anbieter",
+        q: "Wer steht hinter Osirus?",
+        text: "Osirus ist ein Produkt von ClarityCompassAI, einem Einzelunternehmen von Bärbel Westerop in Moers (Nordrhein-Westfalen). Anschrift, Telefon und E-Mail stehen im Impressum.",
+        a: (
+          <>
+            Osirus ist ein Produkt von {OPERATOR.name}, einem Einzelunternehmen
+            von {OPERATOR.owner} in Moers (Nordrhein-Westfalen). Anschrift,
+            Telefon und E-Mail stehen im{" "}
+            <Link href="/legal/impressum">Impressum</Link>.
+          </>
+        ),
+      },
+      {
+        id: "modelle",
+        q: "Welche Modelle nutzt Osirus, und wo laufen sie?",
+        text: "Sprachmodelle verschiedener Hersteller über die Dienste NVIDIA, OpenRouter und weitere, überwiegend in den USA. Gespeichert wird in Frankfurt. Eine Vereinbarung über Null-Speicherung (Zero Data Retention) mit den Modellanbietern besteht derzeit nicht.",
+        a: (
+          <>
+            Sprachmodelle verschiedener Hersteller (etwa Anthropic, OpenAI,
+            Google, xAI, Qwen, DeepSeek) über die Dienste NVIDIA, OpenRouter und
+            weitere, überwiegend in den USA. Gespeichert wird in Frankfurt; an
+            den Modelldienst geht nur, was eine Anfrage zum Beantworten braucht.
+            Eine Vereinbarung über Null-Speicherung (Zero Data Retention) mit
+            den Modellanbietern besteht derzeit nicht. Die vollständige Liste:{" "}
+            <Link href={"/legal/unterauftragsverarbeiter" as Route}>
+              Unterauftragsverarbeiter
+            </Link>
+            .
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    title: "Konto und Anmeldung",
+    entries: [
+      {
+        id: "registrieren",
+        q: "Wie lege ich ein Konto an?",
+        text: "Mit E-Mail und Passwort oder über GitHub. Vor der ersten Nutzung bestätigst du AGB, EULA und Datenschutzerklärung und gibst einmal dein Geburtsdatum an.",
+        a: (
+          <>
+            Mit E-Mail und Passwort oder über GitHub unter{" "}
+            <Link href="/auth/sign-up">Konto erstellen</Link>. Vor der ersten
+            Nutzung bestätigst du AGB, EULA und Datenschutzerklärung und gibst
+            einmal dein Geburtsdatum an.
+          </>
+        ),
+      },
+      {
+        id: "alter",
+        q: "Warum fragt Osirus nach meinem Geburtsdatum?",
+        text: "Osirus ist ab 18 Jahren. Das Datum prüft nur die Volljährigkeit; gespeichert wird allein die Bestätigung, nicht das Datum.",
+        a: "Osirus ist ab 18 Jahren. Das Datum prüft nur die Volljährigkeit; gespeichert wird allein die Bestätigung, nicht das Datum.",
+      },
+      {
+        id: "eula",
+        q: "Warum gibt es neben den AGB eine EULA?",
+        text: "Die AGB regeln den Vertrag: Leistung, Preise, Laufzeit und Kündigung. Die EULA regelt, was du mit der Software und deinen Ergebnissen tun darfst. Bei Widersprüchen gehen die AGB vor, soweit Verbraucherrechte betroffen sind.",
+        a: (
+          <>
+            Die <Link href="/legal/terms">AGB</Link> regeln den Vertrag:
+            Leistung, Preise, Laufzeit und Kündigung. Die{" "}
+            <Link href="/legal/eula">EULA</Link> regelt, was du mit der Software
+            und deinen Ergebnissen tun darfst. Bei Widersprüchen gehen die AGB
+            vor, soweit Verbraucherrechte betroffen sind.
+          </>
+        ),
+      },
+      {
+        id: "passwort",
+        q: "Ich habe mein Passwort vergessen.",
+        text: "Über „Passwort vergessen“ auf der Anmeldeseite bekommst du einen Link zum Zurücksetzen per E-Mail.",
+        a: (
+          <>
+            Über <Link href="/auth/forgot-password">Passwort vergessen</Link>{" "}
+            bekommst du einen Link zum Zurücksetzen per E-Mail.
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    title: "Pläne, Kontingent und Zahlung",
+    entries: [
+      {
+        id: "kostenlos",
+        q: "Was ist kostenlos?",
+        text: "Agents, Bots und Code mit kostenlosen Modellen, mit einem begrenzten Kontingent, das sich alle fünf Stunden und wöchentlich wieder auffüllt. Es entstehen nie automatisch Kosten.",
+        a: (
+          <>
+            Agents, Bots und Code mit kostenlosen Modellen, mit einem begrenzten
+            Kontingent, das sich alle fünf Stunden und wöchentlich wieder
+            auffüllt. Es entstehen nie automatisch Kosten. Alle Pläne stehen
+            unter <Link href={"/preise" as Route}>Preise</Link>.
+          </>
+        ),
+      },
+      {
+        id: "kontingent",
+        q: "Was passiert, wenn mein Kontingent aufgebraucht ist?",
+        text: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch.",
+        a: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis deines Plans.",
+      },
+      {
+        id: "zahlung",
+        q: "Wie bezahle ich, und wann ist mein Plan freigeschaltet?",
+        text: "Über Stripe. Der Plan ist freigeschaltet, sobald Stripe die Zahlung bestätigt, in der Regel in Sekunden. Osirus sieht keine Zahlungsdaten.",
+        a: "Über Stripe (Karte und weitere Zahlarten). Der Plan ist freigeschaltet, sobald Stripe die Zahlung bestätigt, in der Regel in Sekunden. Osirus sieht und speichert keine Zahlungsdaten.",
+      },
+      {
+        id: "kuendigen",
+        q: "Wie kündige ich?",
+        text: "Im Kundenportal unter Einstellungen zum Ende des Abrechnungsmonats, oder ohne Anmeldung über „Verträge hier kündigen“.",
+        a: (
+          <>
+            Im Kundenportal unter Einstellungen zum Ende des Abrechnungsmonats,
+            oder ohne Anmeldung über{" "}
+            <Link href="/kuendigen">Verträge hier kündigen</Link>. Du bekommst
+            eine Bestätigung per E-Mail.
+          </>
+        ),
+      },
+      {
+        id: "rechnung",
+        q: "Wo finde ich meine Rechnungen?",
+        text: "Im Kundenportal von Stripe, erreichbar über Einstellungen → Abo verwalten.",
+        a: "Im Kundenportal von Stripe, erreichbar über Einstellungen → Abo verwalten.",
+      },
+    ],
+  },
+  {
+    title: "Daten und Sicherheit",
+    entries: [
+      {
+        id: "daten",
+        q: "Wo liegen meine Daten, und wer sieht meine Anfragen?",
+        text: "Gespeichert wird in Frankfurt (EU). Damit ein Modell antworten kann, geht eine Anfrage an den Dienst dieses Modells, meist in den USA. Osirus trainiert keine Modelle mit deinen Inhalten.",
+        a: (
+          <>
+            Gespeichert wird in Frankfurt (EU). Damit ein Modell antworten kann,
+            geht der Inhalt einer Anfrage an den Dienst dieses Modells, meist in
+            den USA; welche Dienste das sind, steht unter{" "}
+            <Link href={"/legal/unterauftragsverarbeiter" as Route}>
+              Unterauftragsverarbeiter
+            </Link>
+            . Osirus trainiert keine Modelle mit deinen Inhalten.
+          </>
+        ),
+      },
+      {
+        id: "loeschen",
+        q: "Wie lösche ich mein Konto oder lade meine Daten herunter?",
+        text: "Unter Einstellungen → Datenschutz: Export als Datei und Löschung des Kontos, sofort und endgültig.",
+        a: "Unter Einstellungen → Datenschutz: Export als Datei und Löschung des Kontos, sofort und endgültig, samt deinem Kundendatensatz bei Stripe.",
+      },
+      {
+        id: "unternehmen",
+        q: "Gibt es einen AVV für mein Unternehmen?",
+        text: "Ja, als Muster unter Rechtliches → AVV, mit TOM und Unterauftragsverarbeitern, auch als PDF.",
+        a: (
+          <>
+            Ja: <Link href={"/legal/avv" as Route}>AVV</Link>,{" "}
+            <Link href={"/legal/toms" as Route}>
+              technische und organisatorische Maßnahmen
+            </Link>{" "}
+            und{" "}
+            <Link href={"/legal/unterauftragsverarbeiter" as Route}>
+              Unterauftragsverarbeiter
+            </Link>
+            , jeweils auch als PDF.
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    title: "Funktionen",
+    entries: [
+      {
+        id: "bots",
+        q: "Was können Bots?",
+        text: "Ein Bot hat eine feste Rolle und einen eigenen Cloud-Computer: Er rechnet, schreibt und startet Programme und legt Dateien an, die bis zur nächsten Unterhaltung bleiben.",
+        a: "Ein Bot hat eine feste Rolle, einen eigenen Raum mit Gedächtnis und einen eigenen Cloud-Computer: Er rechnet, schreibt und startet Programme und legt Dateien an, die bis zur nächsten Unterhaltung bleiben. Im Gruppenchat arbeiten mehrere Bots zusammen.",
+      },
+      {
+        id: "code",
+        q: "Wie arbeitet Code mit meinem Repository?",
+        text: "Du verbindest GitHub, wählst Repository und Branch und beschreibst die Aufgabe. Code arbeitet in einer abgeschotteten Sandbox und schreibt erst nach deiner Freigabe zurück.",
+        a: "Du verbindest GitHub, wählst Repository und Branch und beschreibst die Aufgabe. Code arbeitet in einer abgeschotteten Sandbox, führt Tests aus und schreibt erst nach deiner Freigabe zurück, als Branch mit Pull Request.",
+      },
+      {
+        id: "mcp",
+        q: "Kann ich eigene Werkzeuge (MCP-Server) verbinden?",
+        text: "Ja, unter Verbindungen. Jedes Werkzeug prüfst und schaltest du einzeln frei; jeder Aufruf braucht deine Freigabe.",
+        a: (
+          <>
+            Ja, unter Verbindungen. Jedes Werkzeug prüfst und schaltest du
+            einzeln frei, und jeder Aufruf braucht deine Freigabe. Anleitung:{" "}
+            <Link href={"/docs/mcp" as Route}>MCP-Server verbinden</Link>.
+          </>
+        ),
+      },
+      {
+        id: "fotos",
+        q: "Kann ich Fotos schicken?",
+        text: "Ja, in Agents, bei Bots und in Code: Das Bild wird beim Hochladen gelesen, Text darin wörtlich, dann der Inhalt beschrieben.",
+        a: "Ja, in Agents, bei Bots und in Code: Das Bild wird beim Hochladen gelesen, Text darin wörtlich, dann der Inhalt beschrieben, und so in der Antwort verwendet.",
+      },
+    ],
+  },
+];
+
+export default function HelpPage() {
+  const faq = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: SECTIONS.flatMap((section) =>
+      section.entries.map((entry) => ({
+        "@type": "Question",
+        name: entry.q,
+        acceptedAnswer: { "@type": "Answer", text: entry.text },
+      })),
+    ),
+  };
+  return (
+    <article className="legal-body help" lang="de">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faq) }}
+      />
+      <h1>Hilfe</h1>
+      <p className="security-lede">
+        Die häufigsten Fragen zu Osirus. Nicht dabei? Schreib an{" "}
+        <a href={mail("Frage zu Osirus")}>{OPERATOR.email}</a>; wir antworten in
+        der Regel innerhalb von zwei Werktagen. Den Betriebszustand zeigt die{" "}
+        <Link href={"/status" as Route}>Statusseite</Link>.
+      </p>
+      {SECTIONS.map((section) => (
+        <section key={section.title} aria-label={section.title}>
+          <h2>{section.title}</h2>
+          {section.entries.map((entry) => (
+            <details key={entry.id} id={entry.id} className="help-entry">
+              <summary>{entry.q}</summary>
+              <p>{entry.a}</p>
+            </details>
+          ))}
+        </section>
+      ))}
+    </article>
+  );
+}

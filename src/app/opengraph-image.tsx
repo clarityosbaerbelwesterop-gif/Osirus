@@ -70,8 +70,8 @@ export default function OpenGraphImage() {
           lineHeight: 1.35,
         }}
       >
-        Antworten mit Quellen · autonome Aufgaben · Code in deinen Repositories.
-        Gehostet in der EU.
+        Antworten mit Quellen · Bots mit eigenem Computer · Code in deinen
+        Repositories. Gespeichert in Frankfurt (EU).
       </div>
       <div style={{ fontSize: 28, color: "#8fb3ff", marginTop: 48 }}>
         ClarityCompassAI · osirus-ai.com

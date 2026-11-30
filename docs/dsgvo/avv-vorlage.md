@@ -1,7 +1,8 @@
-# Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) — Vorlage
+# Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO)
 
-> **Vorlage, Stand 17. November 2026.** Vor dem ersten Einsatz juristisch
-> prüfen lassen. Platzhalter in eckigen Klammern ausfüllen.
+> **Muster für Geschäftskunden, Stand: 30. November 2026.** Für den Abschluss
+> schreib an company@osirus-ai.com; die Angaben in eckigen Klammern füllen wir
+> gemeinsam aus.
 
 zwischen **[Kunde, Anschrift]** („Verantwortlicher") und **ClarityCompassAI,
 Inhaberin Bärbel Westerop, Drinhausstraße 22, 47447 Moers-Kapellen**
@@ -20,7 +21,7 @@ Inhaberin Bärbel Westerop, Drinhausstraße 22, 47447 Moers-Kapellen**
 |                               |                                                                                                                                                                    |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Art der Verarbeitung          | Speichern, Auslesen, Übermitteln an Modellanbieter zur Beantwortung, Ausführen von Aufträgen, Löschen                                                              |
-| Zweck                         | Bereitstellung von Chat, Rouge Agent, Code, Bots, Automationen und Verbindungen                                                                                    |
+| Zweck                         | Bereitstellung von Chat, Code, Bots, Automationen und Verbindungen                                                                                                 |
 | Datenarten                    | Inhalte von Nachrichten, Dateien und Aufträgen; Namen und E-Mail-Adressen der Nutzer; Repository- und Projektinhalte verbundener Dienste; Protokolle von Freigaben |
 | Betroffene                    | Nutzer des Verantwortlichen (Beschäftigte), in Inhalten genannte Personen (Kunden, Ansprechpartner, Dritte)                                                        |
 | Besondere Kategorien (Art. 9) | nicht vorgesehen; der Verantwortliche sorgt dafür, dass keine eingegeben werden, oder vereinbart dies gesondert                                                    |
@@ -43,13 +44,15 @@ unterliegen einer gesetzlichen Verschwiegenheitspflicht (lit. b).
 
 ## § 5 Technische und organisatorische Maßnahmen
 
-Es gelten die Maßnahmen in Anlage 1 (`docs/dsgvo/tom.md`) (lit. c, Art. 32).
+Es gelten die Maßnahmen in Anlage 1 (veröffentlicht unter
+https://osirus-ai.com/legal/toms) (lit. c, Art. 32).
 Sie dürfen weiterentwickelt werden, solange das Schutzniveau nicht sinkt.
 
 ## § 6 Unterauftragsverarbeiter
 
 1. Der Verantwortliche genehmigt die Unterauftragsverarbeiter in Anlage 2
-   (lit. d, Art. 28 Abs. 2 und 4).
+   (lit. d, Art. 28 Abs. 2 und 4); die jeweils aktuelle Liste steht unter
+   https://osirus-ai.com/legal/unterauftragsverarbeiter.
 2. Über beabsichtigte Änderungen informiert der Auftragsverarbeiter mindestens
    30 Tage vorher per E-Mail; der Verantwortliche kann aus wichtigem
    datenschutzrechtlichem Grund widersprechen und den Hauptvertrag dann
@@ -63,8 +66,8 @@ Sie dürfen weiterentwickelt werden, solange das Schutzniveau nicht sinkt.
    als Self-Service bereit; darüber hinaus unterstützt der Auftragsverarbeiter
    auf Anfrage unverzüglich.
 2. Art. 32 bis 36 (lit. f): Der Auftragsverarbeiter unterstützt bei Sicherheit,
-   Meldung von Verletzungen, Datenschutz-Folgenabschätzung (Anlage 3,
-   `docs/dsgvo/dsfa.md`) und vorheriger Konsultation.
+   Meldung von Verletzungen, Datenschutz-Folgenabschätzung und vorheriger
+   Konsultation.
 3. Verletzungen des Schutzes personenbezogener Daten meldet der
    Auftragsverarbeiter unverzüglich, spätestens innerhalb von 24 Stunden nach
    Kenntnis, mit den Angaben nach Art. 33 Abs. 3, soweit bekannt.
@@ -73,8 +76,8 @@ Sie dürfen weiterentwickelt werden, solange das Schutzniveau nicht sinkt.
 
 Nach Ende der Leistungen löscht der Auftragsverarbeiter alle Daten des
 Verantwortlichen nach dessen Wahl oder gibt sie (Export) zurück, sofern keine
-Pflicht zur Speicherung besteht (lit. g). Löschfristen und Verfahren:
-`docs/dsgvo/loeschkonzept.md`.
+Pflicht zur Speicherung besteht (lit. g). Löschfristen und Verfahren nennt die
+Datenschutzerklärung (Abschnitt 20).
 
 ## § 9 Nachweise und Überprüfungen
 
@@ -90,7 +93,7 @@ in Fragen des Datenschutzes vor.
 
 ---
 
-## Anlage 2: Unterauftragsverarbeiter (Stand 17. November 2026)
+## Anlage 2: Unterauftragsverarbeiter (Stand 30. November 2026)
 
 | Unternehmen                                                                                                                | Leistung                                                                                | Ort / Garantie                                            |
 | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
