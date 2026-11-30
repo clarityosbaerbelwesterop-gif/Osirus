@@ -29,7 +29,7 @@ export default async function ProductLayout({
 }) {
   // Email sign-in and the GitHub button both return to /app. The button does
   // not record consent. A workspace is created only after the current AGB,
-  // EULA, and privacy versions are stored. The OAuth request itself is unchanged.
+  // and privacy versions and the age confirmation are stored. The OAuth request itself is unchanged.
   const authUser = await loadAuthUser();
   if (!authUser) redirect("/auth/sign-in");
   const [, consented] = await Promise.all([

@@ -84,8 +84,7 @@ export function SignUpForm() {
             onChange={(event) => setTerms(event.target.checked)}
           />
           <label htmlFor="accept-terms">
-            Ich akzeptiere die <Link href="/legal/terms">AGB</Link> und die{" "}
-            <Link href="/legal/eula">EULA</Link>
+            Ich akzeptiere die <Link href="/legal/terms">AGB</Link>
           </label>
         </div>
         <div className="auth-check">

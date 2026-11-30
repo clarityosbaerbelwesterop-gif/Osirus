@@ -122,12 +122,12 @@ describe("the age rule", () => {
 describe("the consent page and the age", () => {
   it("is required of every account, also one that accepted every text before", async () => {
     expect(LEGAL_VERSIONS.age).toBe(AGE_CONFIRMATION_VERSION);
-    await recordCurrentConsent(person.userId, ["terms", "eula", "privacy"]);
+    await recordCurrentConsent(person.userId, ["terms", "privacy"]);
     expect(await consentIsCurrent(person.userId)).toBe(false);
   });
 
   it("records only the confirmation, and only what it asked for", async () => {
-    await recordCurrentConsent(person.userId, ["terms", "eula", "privacy"]);
+    await recordCurrentConsent(person.userId, ["terms", "privacy"]);
     const before = await acceptances();
     await expect(
       acceptLegalDocuments(null, form({ birthDate: "1990-05-17" })),
@@ -135,7 +135,6 @@ describe("the consent page and the age", () => {
     const after = await acceptances();
     expect(after.map((row) => row.document)).toEqual([
       "age",
-      "eula",
       "privacy",
       "terms",
     ]);
@@ -154,7 +153,7 @@ describe("the consent page and the age", () => {
   });
 
   it("lets nobody under 18 in, and stores nothing for them", async () => {
-    await recordCurrentConsent(person.userId, ["terms", "eula", "privacy"]);
+    await recordCurrentConsent(person.userId, ["terms", "privacy"]);
     const young = new Date();
     young.setFullYear(young.getFullYear() - 16);
     const result = await acceptLegalDocuments(
@@ -171,19 +170,14 @@ describe("the consent page and the age", () => {
   it("asks a new account for every text and the age", async () => {
     const missingTexts = await acceptLegalDocuments(
       null,
-      form({ birthDate: "1990-05-17", terms: "on", eula: "on" }),
+      form({ birthDate: "1990-05-17", terms: "on" }),
     );
     expect(missingTexts?.error).toMatch(/jeden Text einzeln/);
     expect(await acceptances()).toEqual([]);
     await expect(
       acceptLegalDocuments(
         null,
-        form({
-          birthDate: "1990-05-17",
-          terms: "on",
-          eula: "on",
-          privacy: "on",
-        }),
+        form({ birthDate: "1990-05-17", terms: "on", privacy: "on" }),
       ),
     ).rejects.toThrow("redirect:/app");
     expect(await consentIsCurrent(person.userId)).toBe(true);

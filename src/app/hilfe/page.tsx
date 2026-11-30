@@ -61,13 +61,13 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
       {
         id: "registrieren",
         q: "Wie lege ich ein Konto an?",
-        text: "Mit E-Mail und Passwort oder über GitHub. Vor der ersten Nutzung bestätigst du AGB, EULA und Datenschutzerklärung und gibst einmal dein Geburtsdatum an.",
+        text: "Mit E-Mail und Passwort oder über GitHub. Vor der ersten Nutzung bestätigst du AGB und Datenschutzerklärung und gibst einmal dein Geburtsdatum an.",
         a: (
           <>
             Mit E-Mail und Passwort oder über GitHub unter{" "}
             <Link href="/auth/sign-up">Konto erstellen</Link>. Vor der ersten
-            Nutzung bestätigst du AGB, EULA und Datenschutzerklärung und gibst
-            einmal dein Geburtsdatum an.
+            Nutzung bestätigst du AGB und Datenschutzerklärung und gibst einmal
+            dein Geburtsdatum an.
           </>
         ),
       },
@@ -78,16 +78,18 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
         a: "Osirus ist ab 18 Jahren. Das Datum prüft nur die Volljährigkeit; gespeichert wird allein die Bestätigung, nicht das Datum.",
       },
       {
-        id: "eula",
-        q: "Warum gibt es neben den AGB eine EULA?",
-        text: "Die AGB regeln den Vertrag: Leistung, Preise, Laufzeit und Kündigung. Die EULA regelt, was du mit der Software und deinen Ergebnissen tun darfst. Bei Widersprüchen gehen die AGB vor, soweit Verbraucherrechte betroffen sind.",
+        id: "nutzungsrechte",
+        q: "Was darf ich mit den Ergebnissen tun?",
+        text: "Alles, was du willst: Antworten, Code und Dateien darfst du in eigenen und kommerziellen Projekten verwenden, ändern und veröffentlichen. Die Regeln stehen in § 9 der AGB, die früher eine eigene Endnutzer-Lizenz waren.",
         a: (
           <>
-            Die <Link href="/legal/terms">AGB</Link> regeln den Vertrag:
-            Leistung, Preise, Laufzeit und Kündigung. Die{" "}
-            <Link href="/legal/eula">EULA</Link> regelt, was du mit der Software
-            und deinen Ergebnissen tun darfst. Bei Widersprüchen gehen die AGB
-            vor, soweit Verbraucherrechte betroffen sind.
+            Antworten, Code und Dateien darfst du in eigenen und kommerziellen
+            Projekten verwenden, ändern und veröffentlichen. Die Regeln stehen
+            in{" "}
+            <Link href={"/legal/terms#nutzungsrechte" as Route}>
+              § 9 der AGB
+            </Link>
+            ; eine eigene Endnutzer-Lizenz gibt es nicht mehr.
           </>
         ),
       },

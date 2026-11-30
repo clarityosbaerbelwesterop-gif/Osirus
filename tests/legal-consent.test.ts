@@ -46,17 +46,12 @@ afterAll(async () => {
 
 describe("legal consent", () => {
   it("treats a missing or outdated text version as not accepted", () => {
-    expect(staleLegalDocuments([])).toEqual([
-      "terms",
-      "eula",
-      "privacy",
-      "age",
-    ]);
+    expect(staleLegalDocuments([])).toEqual(["terms", "privacy", "age"]);
     expect(
       consentAllowsUse([
         { document: "terms", version: LEGAL_VERSIONS.terms },
-        { document: "eula", version: LEGAL_VERSIONS.eula },
         { document: "privacy", version: "1999-01-01" },
+        { document: "age", version: LEGAL_VERSIONS.age },
       ]),
     ).toBe(false);
   });

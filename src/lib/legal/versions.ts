@@ -10,16 +10,17 @@ import { AGE_CONFIRMATION_VERSION } from "./age";
 
 /**
  * "age" is not a text but the confirmation of being 18 or over (from a date
- * of birth, see ./age.ts), kept and checked like the texts.
+ * of birth, see ./age.ts), kept and checked like the texts. The EULA is part
+ * of the AGB since 2026-11-30 (§ 9); earlier "eula" rows stay as records.
  */
-export const LEGAL_DOCUMENTS = ["terms", "eula", "privacy", "age"] as const;
+export const LEGAL_DOCUMENTS = ["terms", "privacy", "age"] as const;
 
 export type LegalDocument = (typeof LEGAL_DOCUMENTS)[number];
 
 export const LEGAL_VERSIONS: Record<LegalDocument, string> = {
-  // 2026-11-30: the Rouge Agent left the service description (§ 2).
-  terms: "2026-11-30",
-  eula: "2026-10-29",
+  // 2026-11-30: the Rouge Agent left the service description (§ 2);
+  // .2: the EULA became § 9 of the AGB.
+  terms: "2026-11-30.2",
   // 2026-11-30: Rouge Agent removed, age verification (§ 4, § 25).
   privacy: "2026-11-30",
   age: AGE_CONFIRMATION_VERSION,

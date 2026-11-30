@@ -65,8 +65,9 @@ describe("landing page", () => {
     expect(html).toContain('href="/legal/terms"');
     // § 312k BGB: the cancellation button on the landing page.
     expect(html).toContain('href="/kuendigen"');
-    expect(html).toContain('href="/legal/eula"');
+    expect(html).not.toContain('href="/legal/eula"');
     expect(html).toContain('href="/legal/cookies"');
+    expect(html).toContain('href="/preise"');
     expect(html).not.toContain('href="#preise"');
     expect(html).not.toContain('id="faq"');
     expect(html).not.toContain("Fragen");
@@ -181,7 +182,6 @@ describe("seo surface", () => {
       "https://osirus-ai.com/legal/impressum",
       "https://osirus-ai.com/legal/privacy",
       "https://osirus-ai.com/legal/terms",
-      "https://osirus-ai.com/legal/eula",
       "https://osirus-ai.com/legal/cookies",
       "https://osirus-ai.com/kuendigen",
     ]);

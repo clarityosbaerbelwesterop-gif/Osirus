@@ -18,7 +18,6 @@ vi.mock("next/link", () => ({
 }));
 
 import CookiesPage from "../src/app/legal/cookies/page";
-import EulaPage from "../src/app/legal/eula/page";
 import ImpressumPage from "../src/app/legal/impressum/page";
 import LegalLayout from "../src/app/legal/layout";
 import PrivacyPage from "../src/app/legal/privacy/page";
@@ -95,13 +94,7 @@ describe("legal pages", () => {
   });
 
   it("legal pages use the company email and do not name anyone but Bärbel Westerop", () => {
-    for (const Page of [
-      ImpressumPage,
-      PrivacyPage,
-      TermsPage,
-      CookiesPage,
-      EulaPage,
-    ]) {
+    for (const Page of [ImpressumPage, PrivacyPage, TermsPage, CookiesPage]) {
       const html = render(Page);
       expect(html).toContain("company@osirus-ai.com");
       expect(html).toContain("mailto:company@osirus-ai.com");
@@ -112,13 +105,7 @@ describe("legal pages", () => {
   });
 
   it("all legal pages render without draft or warning banners", () => {
-    for (const Page of [
-      ImpressumPage,
-      PrivacyPage,
-      TermsPage,
-      CookiesPage,
-      EulaPage,
-    ]) {
+    for (const Page of [ImpressumPage, PrivacyPage, TermsPage, CookiesPage]) {
       const html = render(Page);
       expect(html).not.toContain("Entwurf:");
       expect(html).not.toContain("legal-draft");
@@ -133,11 +120,39 @@ describe("legal pages", () => {
     expect(html).toContain('href="/legal/impressum"');
     expect(html).toContain('href="/legal/privacy"');
     expect(html).toContain('href="/legal/terms"');
-    expect(html).toContain('href="/legal/eula"');
     expect(html).toContain('href="/legal/cookies"');
+    // The EULA is § 9 of the AGB since 2026-11-30: no separate link.
+    expect(html).not.toContain('href="/legal/eula"');
+    // The trust pages a B2B buyer looks for.
+    for (const page of [
+      "/preise",
+      "/hilfe",
+      "/status",
+      "/legal/unterauftragsverarbeiter",
+      "/legal/toms",
+      "/legal/avv",
+    ])
+      expect(html).toContain(`href="${page}"`);
     // § 312k BGB: the cancellation button sits on every legal page.
     expect(html).toContain('href="/kuendigen"');
     expect(html).toContain("Verträge hier kündigen");
+  });
+
+  it("carries the former EULA as § 9 of the AGB and sends old links there", async () => {
+    const html = render(TermsPage);
+    expect(html).toContain('id="nutzungsrechte"');
+    expect(html).toContain("§ 9 Nutzungsrechte, Inhalte und Ergebnisse");
+    expect(html).toContain("§§ 69d und 69e UrhG");
+    expect(html).toContain("Exportkontroll");
+    const { default: EulaPage } = await import("../src/app/legal/eula/page");
+    let digest = "";
+    try {
+      EulaPage();
+    } catch (error) {
+      digest = String((error as { digest?: unknown }).digest ?? "");
+    }
+    expect(digest).toContain("/legal/terms#nutzungsrechte");
+    expect(digest).toContain("308");
   });
 
   it("terms name the cancellation page and § 312k BGB", () => {
