@@ -133,7 +133,16 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
       tour.getByRole("heading", { name: "Willkommen bei Osirus, Journey" }),
     ).toBeVisible({ timeout: 30_000 });
     await tour.getByRole("button", { name: "Los geht's" }).click();
-    for (let step = 2; step < 8; step++)
+    // Through to the last step, however many the tour has: it lost one
+    // with the Rouge Agent (2026-11-30), and a fixed count then waited ten
+    // minutes for a "Weiter" button that the last step does not have.
+    const counter = tour.locator(".tour-count");
+    await expect(counter).toHaveText(/^Schritt 2 von \d+$/);
+    const total = Number(
+      /von (\d+)$/.exec((await counter.innerText()).trim())?.[1],
+    );
+    expect(total).toBeGreaterThan(2);
+    for (let step = 2; step < total; step++)
       await tour.getByRole("button", { name: "Weiter" }).click();
     await expect(tour.getByRole("heading", { name: "Leg los" })).toBeVisible();
     // The server action that records it on the account.
