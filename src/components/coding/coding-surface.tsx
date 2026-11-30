@@ -1,5 +1,7 @@
 "use client";
 
+import type { Route } from "next";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   codingSlash,
@@ -145,6 +147,9 @@ export function CodingSurface(props: {
   );
   // What keeps Code from starting (repository, branch): blocks the start.
   const [failure, setFailure] = useState<string | null>(null);
+  // The failure that says GitHub is not connected yet: while it shows, the
+  // line links to Verbindungen.
+  const [githubMissing, setGithubMissing] = useState<string | null>(null);
   // Why the last start did not go through: shown, never blocking. Live
   // 2026-11: a refused model pick sat in `failure` and Code could not start
   // again with any model until the page was reloaded.
@@ -190,14 +195,16 @@ export function CodingSurface(props: {
       .then(async (response) => {
         const body = (await response.json().catch(() => ({}))) as {
           ok?: boolean;
+          error?: string;
           message?: string;
           repositories?: Repo[];
         };
         if (!response.ok || !body.ok || !body.repositories) {
           setRepos([]);
-          setFailure(
-            body.message ?? "Repositories konnten nicht geladen werden.",
-          );
+          const message =
+            body.message ?? "Repositories konnten nicht geladen werden.";
+          setGithubMissing(body.error === "not_connected" ? message : null);
+          setFailure(message);
           return;
         }
         setRepos(body.repositories);
@@ -583,6 +590,14 @@ export function CodingSurface(props: {
             {failure || startFailure ? (
               <p className="composer-error" role="alert">
                 {failure ?? startFailure}
+                {failure && failure === githubMissing ? (
+                  <>
+                    {" "}
+                    <Link href={"/app/connections" as Route}>
+                      GitHub verbinden
+                    </Link>
+                  </>
+                ) : null}
               </p>
             ) : notice ? (
               <p className="composer-banner" role="status">

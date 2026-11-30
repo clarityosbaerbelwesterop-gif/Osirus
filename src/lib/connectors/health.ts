@@ -106,10 +106,10 @@ export async function checkGithubHealth(identity: ProductIdentity) {
       latencyMs: Date.now() - started,
       error:
         status === 401
-          ? "GitHub no longer accepts this token. It may have expired or been revoked."
+          ? "GitHub nimmt den Zugang nicht mehr an. Er ist abgelaufen oder wurde widerrufen."
           : status
-            ? `GitHub answered with HTTP ${status}.`
-            : "GitHub could not be reached.",
+            ? `GitHub antwortet mit HTTP ${status}.`
+            : "GitHub ist gerade nicht erreichbar.",
     };
   }
   await recordHealth(identity, "github", result);

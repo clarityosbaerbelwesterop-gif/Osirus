@@ -365,7 +365,7 @@ describe("connection states", () => {
       githubState("CONNECTED", {
         last: {
           ok: false,
-          error: "GitHub could not be reached.",
+          error: "GitHub ist gerade nicht erreichbar.",
           checkedAt: at(1),
         },
       }),
