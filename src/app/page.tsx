@@ -89,6 +89,9 @@ export default async function HomePage() {
           <Link className="ln-nav-section" href="/sicherheit">
             Sicherheit
           </Link>
+          <a className="ln-nav-section" href="#video">
+            Video
+          </a>
           <Link className="ln-nav-login" href="/auth/sign-in">
             Anmelden
           </Link>
@@ -222,6 +225,43 @@ export default async function HomePage() {
             <Link href={"/legal/unterauftragsverarbeiter" as Route}>
               Wer was verarbeitet
             </Link>
+          </p>
+        </section>
+
+        <section
+          className="ln-wrap ln-trailer"
+          id="video"
+          aria-labelledby="trailer-title"
+        >
+          <h2 id="trailer-title" className="ln-overline">
+            So arbeitet Osirus
+          </h2>
+          <p className="ln-trailer-lede">
+            Eine echte Sitzung, aufgenommen auf osirus-ai.com mit einem
+            Test-Konto: anmelden, fragen, Bots, Code, Preise.
+          </p>
+          <video
+            className="ln-video"
+            controls
+            muted
+            playsInline
+            preload="none"
+            poster="/trailer/osirus-trailer-poster.jpg"
+            aria-describedby="trailer-note"
+          >
+            <source src="/trailer/osirus-trailer.webm" type="video/webm" />
+            <source src="/trailer/osirus-trailer.mp4" type="video/mp4" />
+            <track
+              kind="captions"
+              src="/trailer/osirus-trailer.de.vtt"
+              srcLang="de"
+              label="Deutsch"
+              default
+            />
+          </video>
+          <p id="trailer-note" className="ln-facts">
+            Ohne Ton, mit Untertiteln · Das Test-Konto wurde nach der Aufnahme
+            gelöscht
           </p>
         </section>
 
