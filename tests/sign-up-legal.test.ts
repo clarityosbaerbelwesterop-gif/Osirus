@@ -49,7 +49,8 @@ describe("sign-up legal acceptance", () => {
     const html = renderToStaticMarkup(createElement(SignUpForm, {}));
     expect(html).toContain("Ich akzeptiere die");
     expect(html).toContain('href="/legal/terms"');
-    expect(html).toContain('href="/legal/eula"');
+    // The former EULA is § 9 of the AGB.
+    expect(html).not.toContain('href="/legal/eula"');
     expect(html).toContain("Ich habe die");
     expect(html).toContain('href="/legal/privacy"');
     expect(html).toContain("Konto erstellen");

@@ -25,10 +25,10 @@ export default function TermsPage() {
         <a href={OPERATOR.phoneHref}>{OPERATOR.phoneDisplay}</a>.
       </p>
       <p>
-        (2) Ergänzend gelten die{" "}
-        <Link href="/legal/eula">Endnutzer-Lizenz (EULA)</Link> und, zur
-        Information, die <Link href="/legal/privacy">Datenschutzerklärung</Link>
-        . Abweichende Bedingungen von Nutzern gelten nur, wenn wir ihnen
+        (2) Zur Information gilt ergänzend die{" "}
+        <Link href="/legal/privacy">Datenschutzerklärung</Link>. Die frühere
+        Endnutzer-Lizenz (EULA) ist seit dem 30. November 2026 Teil dieser AGB
+        (§ 9). Abweichende Bedingungen von Nutzern gelten nur, wenn wir ihnen
         ausdrücklich in Textform zustimmen.
       </p>
       <p>
@@ -121,8 +121,8 @@ export default function TermsPage() {
       <p>
         (3) Mit dem Abschluss der Registrierung kommt ein unentgeltlicher
         Nutzungsvertrag über das kostenlose Kontingent zustande. Voraussetzung
-        ist, dass du diese AGB und die EULA akzeptierst und die
-        Datenschutzerklärung zur Kenntnis nimmst.
+        ist, dass du diese AGB akzeptierst und die Datenschutzerklärung zur
+        Kenntnis nimmst.
       </p>
 
       <h2>§ 5 Vertragsschluss bei Abonnements</h2>
@@ -212,22 +212,65 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>§ 9 Inhalte und Rechte</h2>
+      <h2 id="nutzungsrechte">§ 9 Nutzungsrechte, Inhalte und Ergebnisse</h2>
       <p>
-        (1) Deine Eingaben, Dateien und Repositories bleiben deine. Du räumst
+        (1) Osirus wird als Dienst über das Internet bereitgestellt; eine Kopie
+        der Software wird nicht überlassen. Du erhältst für die Dauer deines
+        Vertrags ein einfaches, nicht übertragbares und nicht
+        unterlizenzierbares Recht, Osirus im Rahmen deines Plans für eigene
+        Zwecke oder die Zwecke deiner Organisation zu nutzen. Personen, die du
+        in einen gemeinsamen Workspace einlädst, nutzen Osirus mit eigenem
+        Konto. Das Nutzungsrecht endet mit dem Vertrag, mit der Schließung
+        deines Kontos oder mit einer berechtigten Sperrung.
+      </p>
+      <p>(2) Über § 8 hinaus ist es nicht gestattet,</p>
+      <ul>
+        <li>
+          Osirus zu vermieten, weiterzuverkaufen oder Dritten außerhalb deines
+          Kontos oder Workspace als eigenen Dienst zugänglich zu machen;
+        </li>
+        <li>
+          Inhalte der Anwendung systematisch auszulesen, um einen
+          konkurrierenden Dienst oder ein konkurrierendes Modell zu entwickeln;
+        </li>
+        <li>
+          die Software zu dekompilieren oder zurückzuentwickeln, soweit nicht
+          die §§ 69d und 69e UrhG es erlauben;
+        </li>
+        <li>Urheberrechts- und Markenvermerke zu entfernen oder zu ändern.</li>
+      </ul>
+      <p>
+        (3) Deine Eingaben, Dateien und Repositories bleiben deine. Du räumst
         uns die Rechte ein, die nötig sind, um sie zur Erbringung der Leistung
         zu speichern, zu verarbeiten und an die eingesetzten Modellanbieter und
         verbundenen Dienste zu übermitteln. Wir nutzen deine Inhalte nicht zum
         Training eigener Modelle.
       </p>
       <p>
-        (2) Ergebnisse, die Osirus für dich erzeugt, darfst du im Rahmen der
-        EULA frei verwenden. Wir übernehmen keine Gewähr dafür, dass Ergebnisse
-        frei von Rechten Dritter sind; prüfe das vor dem Einsatz, besonders bei
-        Code, Texten und Bildern zur Veröffentlichung.
+        (4) Die Ergebnisse, die Osirus für dich erzeugt (Antworten, Code, Pläne,
+        Dateien), darfst du ohne zusätzliche Lizenz in eigenen und kommerziellen
+        Projekten verwenden, ändern und veröffentlichen, soweit wir Rechte daran
+        haben. KI-Ergebnisse sind häufig nicht urheberrechtlich geschützt und
+        können ähnlich auch für andere entstehen. Wir übernehmen keine Gewähr
+        dafür, dass Ergebnisse frei von Rechten Dritter sind; prüfe das vor dem
+        Einsatz, besonders bei Code, Texten und Bildern zur Veröffentlichung.
       </p>
       <p>
-        (3) Teilen-Links machen einen Chat für jeden mit dem Link lesbar. Du
+        (5) Die Sprachmodelle bleiben Eigentum ihrer Anbieter. Du hältst deren
+        Nutzungsrichtlinien ein, soweit sie für deine Nutzung gelten,
+        insbesondere ein Verbot, mit den Ergebnissen eines Modells ein
+        konkurrierendes Modell zu trainieren. Osirus nutzt Open-Source-Software;
+        deren Lizenzen bleiben unberührt, die Hinweise stellen wir auf Anfrage
+        bereit. „Osirus“, das Logo und die Gestaltung der Oberfläche sind
+        geschützt; Rechte an Marken werden nicht eingeräumt.
+      </p>
+      <p>
+        (6) Du nutzt Osirus nicht entgegen den Exportkontroll- und
+        Sanktionsvorschriften der Europäischen Union und der Bundesrepublik
+        Deutschland.
+      </p>
+      <p>
+        (7) Teilen-Links machen einen Chat für jeden mit dem Link lesbar. Du
         entscheidest, was du teilst, und kannst den Link jederzeit deaktivieren.
       </p>
 

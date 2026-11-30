@@ -14,7 +14,6 @@ const PATHS = [
   "/legal/impressum",
   "/legal/privacy",
   "/legal/terms",
-  "/legal/eula",
   "/legal/cookies",
   "/kuendigen",
 ] as const;

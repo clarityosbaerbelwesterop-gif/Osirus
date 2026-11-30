@@ -7,7 +7,6 @@ const PAGES = [
   ["/", "Dein KI-Team mit"],
   ["/legal/privacy", "Datenschutzerklärung"],
   ["/legal/terms", "Allgemeine Geschäftsbedingungen"],
-  ["/legal/eula", "Endnutzer-Lizenz"],
   ["/legal/cookies", "Cookie-Hinweis"],
   ["/legal/impressum", "Impressum"],
   ["/auth/sign-up", "Konto erstellen"],
@@ -84,6 +83,16 @@ test("sign-up buttons stay disabled until both legal boxes are checked", async (
   await page.getByLabel(/Datenschutzerklärung/).check();
   await expect(create).toBeEnabled();
   await expect(github).toBeEnabled();
+});
+
+test("the former EULA address opens § 9 of the AGB", async ({ page }) => {
+  await page.goto("/legal/eula");
+  await expect(page).toHaveURL(/\/legal\/terms#nutzungsrechte$/);
+  await expect(
+    page.getByRole("heading", {
+      name: "§ 9 Nutzungsrechte, Inhalte und Ergebnisse",
+    }),
+  ).toBeVisible();
 });
 
 test("the cancellation button is on the landing page and leads to a page without sign-in", async ({

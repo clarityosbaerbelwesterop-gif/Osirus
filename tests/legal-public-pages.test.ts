@@ -96,7 +96,7 @@ describe("the help centre", () => {
       "kuendigen",
       "daten",
       "mcp",
-      "eula",
+      "nutzungsrechte",
     ])
       expect(html).toContain(`id="${id}"`);
     expect(html).toContain('"@type":"FAQPage"');

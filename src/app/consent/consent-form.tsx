@@ -12,11 +12,6 @@ const FIELDS: {
 }[] = [
   { name: "terms", label: "Ich akzeptiere die AGB", href: "/legal/terms" },
   {
-    name: "eula",
-    label: "Ich akzeptiere die EULA",
-    href: "/legal/eula",
-  },
-  {
     name: "privacy",
     label: "Ich habe die Datenschutzerklärung gelesen",
     href: "/legal/privacy",

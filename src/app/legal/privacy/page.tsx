@@ -119,9 +119,9 @@ export default function PrivacyPage() {
           Registrierung und Anmeldung, Sitzungskennungen.
         </li>
         <li>
-          <strong>Zustimmungen:</strong> Welche Fassung der AGB, der EULA und
-          dieser Datenschutzerklärung du wann bestätigt hast. Ändert sich ein
-          Text wesentlich, bitten wir erneut um Bestätigung.
+          <strong>Zustimmungen:</strong> Welche Fassung der AGB und dieser
+          Datenschutzerklärung du wann bestätigt hast. Ändert sich ein Text
+          wesentlich, bitten wir erneut um Bestätigung.
         </li>
         <li>
           <strong>Altersbestätigung:</strong> Vor der ersten Nutzung gibst du

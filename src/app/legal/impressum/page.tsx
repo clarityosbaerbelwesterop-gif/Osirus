@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import Link from "next/link";
 import { PRICE_TAX_NOTE } from "@/components/marketing/plans";
 import { OPERATOR } from "../operator";
@@ -100,8 +101,9 @@ export default function ImpressumPage() {
         Die von uns erstellten Inhalte und Werke auf dieser Website unterliegen
         dem deutschen Urheberrecht. Vervielfältigung, Bearbeitung und
         Verbreitung außerhalb der Grenzen des Urheberrechts bedürfen unserer
-        Zustimmung. Was du mit Osirus erzeugst, darfst du nach der{" "}
-        <Link href="/legal/eula">EULA</Link> verwenden.
+        Zustimmung. Was du mit Osirus erzeugst, darfst du nach{" "}
+        <Link href={"/legal/terms#nutzungsrechte" as Route}>§ 9 der AGB</Link>{" "}
+        verwenden.
       </p>
 
       <h2>Technische Dienstleister</h2>

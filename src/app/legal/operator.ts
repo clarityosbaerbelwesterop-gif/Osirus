@@ -10,4 +10,4 @@ export const OPERATOR = {
 } as const;
 
 export const LEGAL_ERROR =
-  "Bitte akzeptiere die AGB und die EULA und bestätige, dass du die Datenschutzerklärung gelesen hast.";
+  "Bitte akzeptiere die AGB und bestätige, dass du die Datenschutzerklärung gelesen hast.";
