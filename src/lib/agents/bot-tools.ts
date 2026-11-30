@@ -14,7 +14,7 @@ import {
 // MCP for bots.
 //
 // A bot answers in a streaming chat, so it cannot pause mid-answer for an
-// approval the way a Rouge Agent run does. Instead the turn is split:
+// approval the way a runtime task does. Instead the turn is split:
 //
 //   1. Before answering, one short model call decides whether one of the
 //      workspace's reviewed MCP tools is needed, and with which input.

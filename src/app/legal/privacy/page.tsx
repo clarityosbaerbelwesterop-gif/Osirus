@@ -18,8 +18,8 @@ export default function PrivacyPage() {
         Daten bei der Nutzung von Osirus verarbeitet werden, zu welchem Zweck,
         auf welcher Rechtsgrundlage, an wen sie gehen und wie lange sie
         gespeichert werden. Sie gilt für die Website, den Workspace unter /app
-        und alle darin enthaltenen Bereiche (Agents, Rouge Agent, Code, Bots,
-        Gruppenchats, Automationen und Verbindungen).
+        und alle darin enthaltenen Bereiche (Agents, Code, Bots, Gruppenchats,
+        Automationen und Verbindungen).
       </p>
 
       <h2>Inhalt</h2>
@@ -31,7 +31,7 @@ export default function PrivacyPage() {
         <li>Inhalte im Workspace</li>
         <li>Verarbeitung durch KI-Modelle</li>
         <li>Bots, Gedächtnis und Gruppenchats</li>
-        <li>Rouge Agent, Code und Freigaben</li>
+        <li>Code, Aufträge und Freigaben</li>
         <li>Verbundene Dienste (GitHub, Vercel, Neon, Supabase, MCP)</li>
         <li>Dateien, Websuche und Links</li>
         <li>Sprachfunktionen (Diktieren und Vorlesen)</li>
@@ -150,7 +150,8 @@ export default function PrivacyPage() {
       <p>
         Gespeichert werden die Inhalte, die du in Osirus anlegst oder erzeugen
         lässt: Unterhaltungen mit ihren Titeln, Nachrichten und Antworten,
-        Aufträge des Rouge Agent und von Code samt Plan, Schritten, Ereignissen,
+        Aufträge von Code und von Automationen (sowie frühere Aufträge des
+        eingestellten Rouge Agent) samt Plan, Schritten, Ereignissen,
         Prüfergebnissen und Artefakten, deine Bots mit Name, Rolle und
         Anweisungen, Gruppenchats, angeheftete und archivierte Verläufe sowie
         Einstellungen. Zweck ist, die Funktionen auszuführen und dir den Verlauf
@@ -215,9 +216,9 @@ export default function PrivacyPage() {
           <strong>Workspace-Gedächtnis:</strong> Aus abgeschlossenen und
           geprüften Aufträgen kann Osirus Erkenntnisse übernehmen (etwa die
           Testumgebung eines Repositorys), um spätere Aufträge im selben
-          Workspace zu verbessern. Aus jedem erledigten Auftrag des Rouge Agent
-          mit mehreren Werkzeugschritten merkt sich Osirus außerdem das Vorgehen
-          (die Arbeitsschritte in Kurzform), damit ähnliche Aufträge schneller
+          Workspace zu verbessern. Aus jedem erledigten Auftrag mit mehreren
+          Werkzeugschritten merkt sich Osirus außerdem das Vorgehen (die
+          Arbeitsschritte in Kurzform), damit ähnliche Aufträge schneller
           gelingen. Diese Einträge siehst und löschst du unter Einstellungen →
           Gedächtnis.
         </li>
@@ -229,34 +230,36 @@ export default function PrivacyPage() {
       </ul>
       <p>Rechtsgrundlage ist jeweils Art. 6 Abs. 1 lit. b DSGVO.</p>
 
-      <h2>8. Rouge Agent, Code und Freigaben</h2>
+      <h2>8. Code, Aufträge und Freigaben</h2>
       <p>
-        Der Rouge Agent und Code arbeiten Aufträge in mehreren Schritten ab.
-        Dafür speichern wir den Plan, jeden Schritt, die genutzten Werkzeuge mit
-        ihren Eingaben und Ergebnissen, Prüfergebnisse sowie deine
-        Entscheidungen zu Freigaben (wer hat wann was erlaubt oder abgelehnt).
-        Code klont das gewählte Repository in eine abgeschottete, kurzlebige
-        Sandbox, ändert dort Dateien, führt Prüfungen aus und schreibt
-        Änderungen erst nach deiner Freigabe zurück. Die Sandbox wird nach dem
-        Auftrag beendet. Mit „Ausführen“ an einem Codeblock im Chat läuft dieser
-        Code einmal in einer eigenen Sandbox ohne Netzwerkzugang; die Ausgabe
-        wird dir angezeigt und nicht gespeichert, die Sandbox danach gelöscht.
-        Jeder Bot hat außerdem einen eigenen Cloud-Computer: eine abgeschottete
-        Linux-Umgebung (Vercel Sandbox in Frankfurt), in der er für deine
-        Anfrage Befehle ausführt, rechnet und Dateien anlegt. Die Befehle und
-        ihre Ausgaben speichern wir mit der Antwort im Chatverlauf. Der Computer
-        selbst wird nach jeder Nutzung gelöscht; nur seinen Arbeitsordner
-        bewahren wir gepackt (höchstens 20 MB) in unserer Datenbank in Frankfurt
-        auf, bis sieben Tage nach der letzten Nutzung, und löschen ihn mit dem
-        Bot oder deinem Konto. Der Cloud-Computer erreicht im Internet nur die
-        Paketverzeichnisse PyPI und npm. Über „Computer“ im Bot-Chat siehst du
-        seine Dateien, ein Terminal und die laufenden Prozesse; dafür läuft auf
-        dem Computer die quelloffene Software Open Terminal, die nur innerhalb
-        des Computers erreichbar ist. Der Rouge Agent kann deine Bots befragen
+        Code und Automationen arbeiten Aufträge in mehreren Schritten ab. Dafür
+        speichern wir den Plan, jeden Schritt, die genutzten Werkzeuge mit ihren
+        Eingaben und Ergebnissen, Prüfergebnisse sowie deine Entscheidungen zu
+        Freigaben (wer hat wann was erlaubt oder abgelehnt). Code klont das
+        gewählte Repository in eine abgeschottete, kurzlebige Sandbox, ändert
+        dort Dateien, führt Prüfungen aus und schreibt Änderungen erst nach
+        deiner Freigabe zurück. Die Sandbox wird nach dem Auftrag beendet. Mit
+        „Ausführen“ an einem Codeblock im Chat läuft dieser Code einmal in einer
+        eigenen Sandbox ohne Netzwerkzugang; die Ausgabe wird dir angezeigt und
+        nicht gespeichert, die Sandbox danach gelöscht. Jeder Bot hat außerdem
+        einen eigenen Cloud-Computer: eine abgeschottete Linux-Umgebung (Vercel
+        Sandbox in Frankfurt), in der er für deine Anfrage Befehle ausführt,
+        rechnet und Dateien anlegt. Die Befehle und ihre Ausgaben speichern wir
+        mit der Antwort im Chatverlauf. Der Computer selbst wird nach jeder
+        Nutzung gelöscht; nur seinen Arbeitsordner bewahren wir gepackt
+        (höchstens 20 MB) in unserer Datenbank in Frankfurt auf, bis sieben Tage
+        nach der letzten Nutzung, und löschen ihn mit dem Bot oder deinem Konto.
+        Der Cloud-Computer erreicht im Internet nur die Paketverzeichnisse PyPI
+        und npm. Über „Computer“ im Bot-Chat siehst du seine Dateien, ein
+        Terminal und die laufenden Prozesse; dafür läuft auf dem Computer die
+        quelloffene Software Open Terminal, die nur innerhalb des Computers
+        erreichbar ist. Ein Auftrag einer Automation kann deine Bots befragen
         und Aufgaben an Code übergeben; die Antworten der Bots werden Teil des
-        Auftrags. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die
-        Protokolle der Freigaben zusätzlich Art. 6 Abs. 1 lit. f DSGVO
-        (Nachvollziehbarkeit und Sicherheit).
+        Auftrags. Frühere Aufträge des eingestellten Rouge Agent bleiben in
+        deinem Verlauf lesbar, bis du sie oder dein Konto löschst.
+        Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Protokolle der
+        Freigaben zusätzlich Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit und
+        Sicherheit).
       </p>
 
       <h2>9. Verbundene Dienste (GitHub, Vercel, Neon, Supabase, MCP)</h2>
@@ -268,12 +271,12 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>GitHub:</strong> Mit Lesezugriff listen und lesen Osirus,
-          deine Bots und der Rouge Agent die Repositories, die dein Schlüssel
-          sieht (Name, Branches, Dateien, README). Mit Schreibzugriff kann der
-          Rouge Agent nach deiner ausdrücklichen Freigabe Repositories anlegen,
-          Dateien schreiben, Pull Requests und Issues öffnen; Code kann nach
-          Freigabe einen Branch pushen und einen Pull Request öffnen.
+          <strong>GitHub:</strong> Mit Lesezugriff listen und lesen Osirus und
+          deine Bots die Repositories, die dein Schlüssel sieht (Name, Branches,
+          Dateien, README). Mit Schreibzugriff kann eine Automation nach deiner
+          ausdrücklichen Freigabe Repositories anlegen, Dateien schreiben, Pull
+          Requests und Issues öffnen; Code kann nach Freigabe einen Branch
+          pushen und einen Pull Request öffnen.
         </li>
         <li>
           <strong>Vercel, Neon, Supabase:</strong> Lesender Zugriff auf Projekte
@@ -281,7 +284,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>MCP-Server:</strong> Von dir eingetragene Server erhalten die
-          Eingaben der Werkzeugaufrufe, die du freigibst. Rouge Agent, Code und
+          Eingaben der Werkzeugaufrufe, die du freigibst. Code, Automationen und
           deine Bots können einen Aufruf vorschlagen; jeder Aufruf eines
           MCP-Werkzeugs braucht deine Freigabe für genau diese Eingabe. Das
           Ergebnis geht als Material in die Antwort ein.
@@ -623,7 +626,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>26. Stand und Änderungen</h2>
-      <p>Stand: 17. November 2026.</p>
+      <p>Stand: 30. November 2026.</p>
       <p>
         Ändert sich die Verarbeitung, passen wir diese Erklärung an. Bei
         wesentlichen Änderungen bitten wir dich in der Anwendung, die neue

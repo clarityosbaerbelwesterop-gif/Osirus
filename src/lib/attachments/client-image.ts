@@ -1,4 +1,4 @@
-// Photos in every composer (Chat, Bots, Rouge Agent, Code). A phone photo
+// Photos in every composer (Chat, Bots, Code). A phone photo
 // arrives as HEIC or a 4–6 MB JPEG, over the 4 MB upload limit; it is sent
 // as one image of at most 1600 px on its long side: small enough to upload,
 // sharp enough for a model to read text in it. Browser-only module.

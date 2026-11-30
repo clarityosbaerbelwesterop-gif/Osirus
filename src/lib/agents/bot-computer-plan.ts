@@ -15,13 +15,26 @@ export type ComputerStep = {
   durationMs: number;
 };
 
-export const COMPUTER_MAX_STEPS = 4;
-/** Each command's own limit inside the machine. */
-export const COMPUTER_COMMAND_SECONDS = 60;
-/** Whole computer phase of one answer, planning included. */
-export const COMPUTER_BUDGET_MS = 150_000;
+// Capacity (owner's request 2026-11-30: "jedem Bot genug Kapazitäten"). A
+// real task is several steps: install, write the program, run it, read the
+// error, fix, run again, check the result. Four steps and one minute per
+// command cut such work off half way.
+/** Steps per answer. */
+export const COMPUTER_MAX_STEPS = 8;
+/** Each command's own limit inside the machine (a data-stack pip install). */
+export const COMPUTER_COMMAND_SECONDS = 90;
+/**
+ * Whole computer phase of one answer, planning included. The chat function
+ * runs at most 300 s; the answer written after the computer keeps the rest.
+ * Every planning call and command is cut to what is left of it.
+ */
+export const COMPUTER_BUDGET_MS = 165_000;
+/** Below this much time left, no new step starts. */
+export const COMPUTER_MIN_STEP_MS = 10_000;
 /** Output shown to the model per step (the end matters most). */
-export const COMPUTER_OUTPUT_CHARS = 4_000;
+export const COMPUTER_OUTPUT_CHARS = 6_000;
+/** All steps so far, as the planner reads them before the next one. */
+const PLAN_TRANSCRIPT_CHARS = 12_000;
 /** Bytes read back from the machine per step. */
 const STREAM_BYTES = 64 * 1024;
 
@@ -60,13 +73,22 @@ export function computerName(workspaceId: string, botId: string) {
  * part of this line; `timeout` ends runaway commands (exit 124) and
  * `head -c` bounds what is read back.
  */
-export function stepCommand() {
+/**
+ * The shell line that runs one step's script. `seconds` is the step's own
+ * limit: the command limit, or less when the computer phase is nearly over.
+ */
+export function stepCommand(seconds = COMPUTER_COMMAND_SECONDS) {
+  const limit = Math.max(
+    1,
+    Math.min(COMPUTER_COMMAND_SECONDS, Math.floor(seconds)),
+  );
   return {
     file: ".osirus/step.sh",
     cmd: "bash",
+    seconds: limit,
     args: [
       "-c",
-      `mkdir -p work && cd work && set -o pipefail; timeout -k 2 ${COMPUTER_COMMAND_SECONDS} bash ../.osirus/step.sh 2>&1 | head -c ${STREAM_BYTES}`,
+      `mkdir -p work && cd work && set -o pipefail; timeout -k 2 ${limit} bash ../.osirus/step.sh 2>&1 | head -c ${STREAM_BYTES}`,
     ],
   };
 }
@@ -77,16 +99,35 @@ export function capStepOutput(text: string, max = COMPUTER_OUTPUT_CHARS) {
   return `… (${text.length - max} Zeichen gekürzt)\n${text.slice(-max)}`;
 }
 
-function transcript(
-  steps: ComputerStep[],
-  outputChars = COMPUTER_OUTPUT_CHARS,
-) {
+/**
+ * The steps so far for the planner: the latest in full, older ones shorter,
+ * within PLAN_TRANSCRIPT_CHARS. The last output is what the next command
+ * reacts to (an error to fix, a result to check).
+ */
+function planTranscript(steps: ComputerStep[]) {
+  if (!steps.length) return "";
+  const latest = steps.length - 1;
+  const perOlder = Math.max(
+    400,
+    Math.floor(
+      (PLAN_TRANSCRIPT_CHARS - COMPUTER_OUTPUT_CHARS) / Math.max(1, latest),
+    ),
+  );
   return steps
-    .map(
-      (step, index) =>
-        `Step ${index + 1}: $ ${step.command}\n[exit ${step.exitCode ?? "timeout"}]\n${capStepOutput(step.output, outputChars) || "(no output)"}`,
-    )
+    .map((step, index) => {
+      const last = index === latest;
+      return `Step ${index + 1}: $ ${capCommand(step.command, last ? 6_000 : 1_200)}\n[exit ${step.exitCode ?? "timeout"}]\n${
+        capStepOutput(step.output, last ? COMPUTER_OUTPUT_CHARS : perOlder) ||
+        "(no output)"
+      }`;
+    })
     .join("\n\n");
+}
+
+/** A long command (a program written with a heredoc): its start says what. */
+function capCommand(command: string, max: number) {
+  if (command.length <= max) return command;
+  return `${command.slice(0, max)}\n… (${command.length - max} Zeichen gekürzt)`;
 }
 
 /** The planner prompt: one next command as JSON, or null when done. */
@@ -105,6 +146,8 @@ export function computerPlanMessages(input: {
         "Decide the single next shell command (a short bash script is fine) that brings the person's request closer to a correct answer, or null when the steps so far are enough or the request needs no computer at all (small talk, opinions, plain knowledge, writing).",
         "When the person asks you to use the computer, to run or write code, to compute something exactly, or to work with files, and no step has done it yet, you must give a command: do not answer from memory.",
         "Prefer one command that does the whole job; print the result. Never print secrets, never loop forever, keep output short.",
+        "Write a longer program to a file with a quoted heredoc (cat > main.py <<'EOF' … EOF) and run it in the same command; when it fails, fix the file and run it again.",
+        `You have up to ${COMPUTER_MAX_STEPS} commands for this request, each at most ${COMPUTER_COMMAND_SECONDS} seconds; use them for real progress and stop (null) as soon as the result is printed and checked.`,
         'Reply with one JSON object and nothing else: {"command": "<bash>" | null, "reason": "<one short German sentence: what it does>"}',
       ].join("\n"),
     },
@@ -113,7 +156,7 @@ export function computerPlanMessages(input: {
       content:
         `Request:\n${input.message.slice(0, 4_000)}` +
         (input.steps.length
-          ? `\n\nSteps so far on the computer:\n${transcript(input.steps, 2_500)}`
+          ? `\n\nSteps so far on the computer:\n${planTranscript(input.steps)}`
           : ""),
     },
   ];
@@ -151,7 +194,7 @@ export function computerMaterial(steps: ComputerStep[]) {
     "",
     "You used your own cloud computer for this answer. These commands really ran, with this output:",
     "```",
-    transcript(steps),
+    planTranscript(steps),
     "```",
     "Base the answer on this real output and never invent results it does not show. Say briefly what you ran when it helps; if a step failed, say so.",
   ].join("\n");

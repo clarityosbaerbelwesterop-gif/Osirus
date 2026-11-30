@@ -68,6 +68,8 @@ const { GET: getThread } =
 const { GET: getModels } = await import("../src/app/api/models/route");
 const { resetGatewayModelCache } = await import("../src/lib/gateway/models");
 const { resetAnswerCache } = await import("../src/lib/gateway/cache");
+const { CHAT_LIMITS } = await import("../src/lib/gateway/chat-limits");
+const { maxDuration } = await import("../src/app/api/chat/stream/route");
 
 let db: TestDatabase;
 let tenant: TestIdentity;
@@ -846,6 +848,67 @@ describe("an answer when the page goes away", () => {
     await new Promise((resolve) => setTimeout(resolve, 2_500));
     provider.release();
     expect(await assistantMessages(sessionId, 1_000)).toEqual([]);
+  }, 15_000);
+
+  // Owner's request 2026-11-30 (enough capacity for every bot): a long
+  // answer may run into the function's 300 s. Before the platform cuts it
+  // off with nothing saved, the answer stops, its written part is saved
+  // and the person reads why.
+  it("stops at the time limit, keeps what was written and says why", async () => {
+    expect(CHAT_LIMITS.answerEndsAfterMs).toBeLessThanOrEqual(
+      maxDuration * 1000 - 15_000,
+    );
+    expect(CHAT_LIMITS.computerEndsAfterMs).toBeLessThan(
+      CHAT_LIMITS.answerEndsAfterMs - 60_000,
+    );
+    const before = CHAT_LIMITS.answerEndsAfterMs;
+    CHAT_LIMITS.answerEndsAfterMs = 1_500;
+    try {
+      vi.stubGlobal(
+        "fetch",
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith("/models")) return Response.json(MODELS);
+          // The first part arrives, then the model keeps writing (holds).
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  `data: ${JSON.stringify({ choices: [{ delta: { content: "Kapitel 1 ist fertig." } }] })}\n\n`,
+                ),
+              );
+              const fail = () =>
+                controller.error(
+                  new DOMException("The operation was aborted", "AbortError"),
+                );
+              if (init?.signal?.aborted) fail();
+              else
+                init?.signal?.addEventListener("abort", fail, { once: true });
+            },
+          });
+          return new Response(body, {
+            headers: { "content-type": "text/event-stream" },
+          });
+        },
+      );
+      const list = await frames(
+        await post({ message: "Schreib mir ein ganzes Buch." }),
+      );
+      const start = list[0] as { sessionId: string };
+      expect(list.filter((frame) => frame.type === "text")).toEqual([
+        { type: "text", text: "Kapitel 1 ist fertig." },
+      ]);
+      expect(list.at(-1)).toMatchObject({
+        type: "error",
+        code: "time_limit",
+        message: expect.stringContaining("Zeitlimit"),
+      });
+      expect(await assistantMessages(start.sessionId, 2_000)).toEqual([
+        { content: "Kapitel 1 ist fertig.", partial: true },
+      ]);
+    } finally {
+      CHAT_LIMITS.answerEndsAfterMs = before;
+    }
   }, 15_000);
 
   it("refuses a stop for a session of another workspace", async () => {

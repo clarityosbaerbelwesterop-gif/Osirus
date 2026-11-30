@@ -91,7 +91,7 @@ async function planWith(input: {
     const result = await completeGateway({
       ref: input.model.ref,
       messages,
-      maxTokens: 600,
+      maxTokens: 1_500,
       temperature: 0,
       signal: input.signal,
     });

@@ -161,8 +161,8 @@ export async function buildToolbox(
   // MCP tools the workspace reviewed and enabled. Always external and high
   // risk, so every call goes through the approval gate. Skipped for injected
   // stores (the arena), which run without a database.
-  // Connectors (MCP and platform tokens) are offered to Code and to the
-  // Rouge Agent. The plain chat and bots do not receive them, and a missing
+  // Connectors (MCP and platform tokens) are offered to Code and to agent
+  // tasks (automations). The plain chat and bots do not receive them, and a missing
   // grant is not described as if the tools had been used.
   if (!runtime.stores) {
     let connectorRun = false;
@@ -191,8 +191,8 @@ export async function buildToolbox(
       }
     }
     if (agentRun) {
-      // The Rouge Agent works with the workspace's bots and hands repository
-      // work to Code.
+      // An agent task (an automation's) works with the workspace's bots and
+      // hands repository work to Code.
       try {
         const { collaborationTools } =
           await import("../agents/collaboration-tools");

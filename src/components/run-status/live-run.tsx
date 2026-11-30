@@ -7,7 +7,7 @@ import { BotOrb } from "../bots/bot-orb";
 
 // What a working run looks like: the surface's own orb, the step it is on
 // right now, how long it has been at it, and the last things it did, as
-// they happen. The Rouge Agent glows warm, Code cool. Nothing here is a
+// they happen. A task glows warm, Code cool. Nothing here is a
 // progress fraction or an internal stage id.
 
 export type LiveKind = "agent" | "coding";
@@ -83,7 +83,7 @@ export function LiveRun({
             {headline}
           </p>
           <p className="live-run-meta">
-            {kind === "coding" ? "Code" : "Rouge Agent"}
+            {kind === "coding" ? "Code" : "Osirus"}
             {time ? ` · seit ${time}` : ""}
             {view.evidence.length > 1
               ? ` · ${view.evidence.length} Aktionen`
@@ -121,7 +121,7 @@ export function LiveRunStarting({ kind }: { kind: LiveKind }) {
           <p className="live-run-meta">
             {kind === "coding"
               ? "Code bereitet die Arbeitsumgebung vor"
-              : "Rouge Agent plant die Schritte"}
+              : "Osirus plant die Schritte"}
           </p>
         </div>
       </div>

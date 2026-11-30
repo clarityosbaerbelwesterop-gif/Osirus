@@ -24,11 +24,7 @@ import {
 import { measuredPenalty, rankByMeasure } from "@/lib/gateway/measured";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
 import { isGatewayRef } from "@/lib/gateway/providers";
-import {
-  candidatesFor,
-  classifyDifficulty,
-  higherTier,
-} from "@/lib/gateway/routing";
+import { candidatesFor } from "@/lib/gateway/routing";
 import { env, serverKeys } from "@/lib/env";
 import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
 import { routeCapabilities } from "@/lib/runtime/router";
@@ -54,8 +50,6 @@ const inputSchema = z.object({
   mode: z.enum(["auto", "research", "coding", "reasoning", "agent"]).optional(),
   surface: z.enum(["ai", "agent", "bot", "coding"]).optional(),
   modelId: z.string().trim().min(1).max(200).optional(),
-  /** Rouge Agent: approve the task as a whole ("task") or every step ("ask"). */
-  autonomy: z.enum(["task", "ask"]).optional(),
   coding: z
     .object({
       repository: z.string().trim().max(300),
@@ -105,6 +99,19 @@ export async function POST(request: Request) {
   const parsed = inputSchema.safeParse(body.value);
   if (!parsed.success) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
+  }
+  // The Rouge Agent left the product (owner's decision 2026-11-30): its
+  // surface takes no new task and no new turn, on any plan. Past tasks stay
+  // readable. Automations start their runs on the server and are not
+  // affected.
+  if (parsed.data.surface === "agent") {
+    return Response.json(
+      {
+        error: "surface_retired",
+        message: publicRuntimeErrorMessage({ code: "surface_retired" }),
+      },
+      { status: 410 },
+    );
   }
 
   const identity = await bootstrapProductIdentity({
@@ -157,18 +164,6 @@ export async function POST(request: Request) {
       );
     }
   }
-  // The Rouge Agent runs on premium models and is part of the paid plans
-  // (owner's decision 2026-11-25: on free models it stalled and erred).
-  // The page shows the plan offer instead of the composer; this is the lock.
-  if (parsed.data.surface === "agent" && access.freeOnly) {
-    return Response.json(
-      {
-        error: "plan_required",
-        message: publicRuntimeErrorMessage({ code: "plan_required" }),
-      },
-      { status: 402 },
-    );
-  }
   let pinnedModel: string | undefined;
   let modelFallback: "unavailable" | "not_in_plan" | null = null;
   const requestedModel = parsed.data.coding?.model ?? parsed.data.modelId ?? "";
@@ -220,37 +215,22 @@ export async function POST(request: Request) {
     }
     pinnedModel = modelId;
   }
-  const surface = parsed.data.surface;
-  if (!pinnedModel && (surface === "agent" || surface === "coding")) {
-    // One model for the whole run. The Rouge Agent's is chosen by how hard
-    // and how large the task is (never below "balanced": weak models cannot
-    // follow the agent protocol); Code defaults to the strongest coding model.
+  // A request that names no surface is a plain run, not an agent task (the
+  // runtime's own default, kept for automations).
+  const surface = parsed.data.surface ?? "ai";
+  if (!pinnedModel && surface === "coding") {
+    // One model for the whole run: Code defaults to the strongest coding
+    // model of the plan.
     const listing = await listGatewayModels().catch(() => null);
     if (listing) {
       const allowed = listing.models.filter(
         (model) =>
           modelAllowed(model, access) && model.provider !== "unorouter",
       );
-      // A paid plan's Rouge Agent and Code start on the strongest class.
-      const tier =
-        surface === "coding" || surface === "agent"
-          ? "top"
-          : higherTier(
-              "balanced",
-              classifyDifficulty({
-                message: parsed.data.objective,
-                attachments: parsed.data.attachmentIds?.length ?? 0,
-              }).tier,
-            );
-      // The Rouge Agent takes premium models only (paid per call); free ones
-      // only when the gateway lists no premium model at all.
-      const premium =
-        surface === "agent" ? allowed.filter((model) => !model.free) : [];
-      const pool = premium.length
-        ? premium
-        : allowed.length
-          ? allowed
-          : listing.models.filter((model) => modelAllowed(model, access));
+      const tier = "top";
+      const pool = allowed.length
+        ? allowed
+        : listing.models.filter((model) => modelAllowed(model, access));
       // What production measured for agent decisions (latency, failures):
       // a model that is slow or failing steps back, even among verified ones.
       const measured = await measuredModelStats();
@@ -342,10 +322,6 @@ export async function POST(request: Request) {
       mode: surface === "coding" ? "coding" : parsed.data.mode,
       surface,
       pinnedModel,
-      // The Rouge Agent works on its own within a task unless asked not to.
-      ...(surface === "agent"
-        ? { autonomy: parsed.data.autonomy === "ask" ? "ask" : "task" }
-        : {}),
       coding:
         surface === "coding" && coding && coding.effort
           ? {

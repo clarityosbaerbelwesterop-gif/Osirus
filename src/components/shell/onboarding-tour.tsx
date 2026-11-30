@@ -9,8 +9,8 @@ import {
   Gauge,
   MessageSquare,
   Plug,
+  Search,
   Sparkles,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -41,8 +41,6 @@ const TASK =
 
 const chatHref = (prompt: string) =>
   `/app?prompt=${encodeURIComponent(prompt)}`;
-const agentHref = (prompt: string) =>
-  `/app/agent?new=1&prompt=${encodeURIComponent(prompt)}`;
 
 function steps(name: string | null): Step[] {
   return [
@@ -50,7 +48,7 @@ function steps(name: string | null): Step[] {
       id: "welcome",
       icon: Sparkles,
       title: name ? `Willkommen bei Osirus, ${name}` : "Willkommen bei Osirus",
-      body: "Dein KI-Team mit Freigabeknopf: Osirus beantwortet Fragen, erledigt Aufgaben selbstständig und arbeitet in deinen Repositories. Riskante Schritte führt es erst aus, wenn du sie freigibst.",
+      body: "Dein KI-Team mit Freigabeknopf: Osirus beantwortet Fragen mit Quellen, arbeitet mit deinen Bots und in deinen Repositories. Riskante Schritte führt es erst aus, wenn du sie freigibst.",
       points: [
         "In einer Minute siehst du, was wo ist.",
         "Am Ende wartet eine erste Aufgabe auf dich.",
@@ -75,13 +73,6 @@ function steps(name: string | null): Step[] {
       action: { label: "Bots ansehen", href: "/app/agents" },
     },
     {
-      id: "rouge",
-      icon: Zap,
-      title: "Rouge Agent: erledigt Aufgaben",
-      body: "Gib ein Ziel statt einer Frage. Der Agent plant, recherchiert, nutzt Werkzeuge und arbeitet Schritt für Schritt. Vor riskanten Aktionen fragt er dich; du entscheidest unter Freigaben.",
-      action: { label: "Beispielaufgabe starten", href: agentHref(TASK) },
-    },
-    {
       id: "code",
       icon: Code2,
       title: "Code: dein Entwickler",
@@ -92,7 +83,7 @@ function steps(name: string | null): Step[] {
       id: "connections",
       icon: Plug,
       title: "Verbindungen: deine Werkzeuge",
-      body: "GitHub, Neon, Vercel, Cloudflare oder eigene MCP-Server: einmal verbinden, dann nutzen Rouge Agent und Code sie für dich, mit deiner Freigabe.",
+      body: "GitHub, Neon, Vercel, Cloudflare oder eigene MCP-Server: einmal verbinden, dann nutzt Code sie für dich, mit deiner Freigabe.",
       action: { label: "Verbindungen öffnen", href: "/app/connections" },
     },
     {
@@ -123,15 +114,15 @@ const STARTS = [
     href: chatHref(ASK),
   },
   {
-    icon: Zap,
-    label: "Eine Aufgabe übergeben",
-    detail: "Recherche mit Quellen",
-    href: agentHref(TASK),
+    icon: Search,
+    label: "Eine Recherche starten",
+    detail: "Mit Quellen belegt",
+    href: chatHref(TASK),
   },
   {
     icon: Plug,
     label: "GitHub verbinden",
-    detail: "Für Code und den Agenten",
+    detail: "Für Code und deine Repositories",
     href: "/app/connections",
   },
 ];

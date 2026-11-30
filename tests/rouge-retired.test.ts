@@ -14,10 +14,10 @@ import {
   type TestIdentity,
 } from "./helpers/pglite";
 
-// Owner's decision 2026-11-25: on free models the Rouge Agent stalled and
-// erred ("Antwort des Modells war unbrauchbar"); it is part of the paid
-// plans and runs on premium models. The route against a real Postgres with
-// every migration; the plan comes from modelAccessFor.
+// Owner's decision 2026-11-30: the Rouge Agent leaves the product. Its
+// surface takes no new task and no new turn, on any plan; past tasks stay
+// readable; Code is untouched. The route against a real Postgres with every
+// migration; the plan comes from modelAccessFor.
 
 const state = vi.hoisted(() => ({
   user: null as { id: string; email: string; name: string } | null,
@@ -71,13 +71,13 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   tenant = await db.seedTenant(
-    `rouge-plan-${Math.random().toString(36).slice(2, 8)}`,
+    `rouge-retired-${Math.random().toString(36).slice(2, 8)}`,
   );
   state.identity = tenant;
   state.user = {
     id: tenant.userId,
-    email: "rouge@example.test",
-    name: "Rouge",
+    email: "retired@example.test",
+    name: "Retired",
   };
   process.env.OPENROUTER_API_KEY = "or-test-key";
   resetGatewayModelCache();
@@ -100,7 +100,7 @@ afterEach(() => {
   delete process.env.OPENROUTER_API_KEY;
 });
 
-function post(surface: "agent" | "coding") {
+function post(body: Record<string, unknown>) {
   return POST(
     new Request("https://osirus.test/api/runtime", {
       method: "POST",
@@ -111,50 +111,75 @@ function post(surface: "agent" | "coding") {
       body: JSON.stringify({
         objective: "Baue eine Landingpage mit Anmeldeformular.",
         requestId: crypto.randomUUID(),
-        surface,
+        ...body,
       }),
     }),
   );
 }
 
 async function runs() {
-  return db.raw<{ input: Record<string, unknown> | string }>(
-    `select input from osirus.runs where workspace_id = $1`,
+  return db.raw<{ id: string }>(
+    `select id from osirus.runs where workspace_id = $1`,
     [tenant.workspaceId],
   );
 }
 
-describe("the Rouge Agent and the plan", () => {
-  it("is part of the paid plans: the free plan gets the plan offer, no run", async () => {
-    state.freeOnly = true;
-    const response = await post("agent");
-    expect(response.status).toBe(402);
-    expect(await response.json()).toMatchObject({
-      error: "plan_required",
-      message: expect.stringContaining("ab Pro"),
+async function sessions() {
+  return db.raw<{ id: string; surface: string | null }>(
+    `select id, surface from osirus.sessions where workspace_id = $1`,
+    [tenant.workspaceId],
+  );
+}
+
+describe("the retired Rouge Agent", () => {
+  for (const freeOnly of [true, false])
+    it(`takes no new task (${freeOnly ? "free" : "paid"} plan)`, async () => {
+      state.freeOnly = freeOnly;
+      const response = await post({ surface: "agent", mode: "agent" });
+      expect(response.status).toBe(410);
+      expect(await response.json()).toEqual({
+        error: "surface_retired",
+        message: expect.stringContaining("nicht mehr Teil von Osirus"),
+      });
+      expect(await runs()).toHaveLength(0);
+      expect(await sessions()).toHaveLength(0);
     });
+
+  it("takes no new turn in a past task, which stays as it was", async () => {
+    state.freeOnly = false;
+    const [past] = await db.raw<{ id: string }>(
+      `insert into osirus.sessions (organization_id, workspace_id, title, created_by, surface)
+       values ($1, $2, 'Früherer Auftrag', $3, 'agent') returning id`,
+      [tenant.organizationId, tenant.workspaceId, tenant.userId],
+    );
+    const again = await post({ surface: "agent", sessionId: past!.id });
+    expect(again.status).toBe(410);
+    // Nor through another surface: the conversation belongs to its own.
+    const other = await post({ surface: "ai", sessionId: past!.id });
+    expect(other.status).toBe(409);
     expect(await runs()).toHaveLength(0);
+  });
+
+  it("does not come back through a request that names no surface", async () => {
+    state.freeOnly = false;
+    const response = await post({});
+    expect(response.status).toBe(200);
+    // The session exists before the answer streams; the run itself is not
+    // under test here.
+    await response.body?.cancel();
+    const list = await sessions();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.surface).toBe("ai");
   });
 
   it("leaves Code on the free plan", async () => {
     state.freeOnly = true;
-    const response = await post("coding");
+    const response = await post({ surface: "coding" });
     // (This request lacks Code's repository; whatever else it says, it is
-    // not the Rouge Agent's plan lock.)
-    expect(response.status).not.toBe(402);
+    // neither the retirement nor a plan lock.)
+    expect([402, 410]).not.toContain(response.status);
     expect(await response.json().catch(() => ({}))).not.toMatchObject({
-      error: "plan_required",
+      error: expect.stringMatching(/surface_retired|plan_required/),
     });
-  });
-
-  it("runs on a premium model on a paid plan, not on a free one", async () => {
-    state.freeOnly = false;
-    const response = await post("agent");
-    expect(response.status).toBe(200);
-    await response.text();
-    const [run] = await runs();
-    const input =
-      typeof run!.input === "string" ? JSON.parse(run!.input) : run!.input;
-    expect(input.pinnedModel).toBe("openrouter:acme/premium-70b");
   });
 });

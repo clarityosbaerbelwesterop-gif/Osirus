@@ -15,12 +15,12 @@ export const metadata: Metadata = { title: "Verlauf" };
 const KIND = {
   ai: "chat",
   bot: "bot",
-  agent: "rouge",
-  work: "rouge",
+  agent: "task",
+  work: "task",
   coding: "code",
 } as const;
 
-/** Every conversation of the workspace: chats, bots, groups, Rouge, Code. */
+/** Every conversation of the workspace: chats, bots, groups, tasks, Code. */
 export default async function HistoryPage() {
   const { identity } = await requireProductSession();
   const repository = new RuntimeRepository(identity.userId);
@@ -53,7 +53,7 @@ export default async function HistoryPage() {
   return (
     <PageFrame
       title="Verlauf"
-      lede="Alles, was du mit Osirus besprochen und erledigt hast: Chats, Bots, Gruppen, Rouge Agent und Code."
+      lede="Alles, was du mit Osirus besprochen und erledigt hast: Chats, Bots, Gruppen, Aufträge und Code."
     >
       <HistoryBrowser entries={entries} />
     </PageFrame>

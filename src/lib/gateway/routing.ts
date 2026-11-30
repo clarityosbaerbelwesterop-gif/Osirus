@@ -64,9 +64,6 @@ export function classifyDifficulty(input: {
 const EXPERT_ROLE =
   /(engineer|ingenieur|entwickler|developer|programm|software|code|coding|database|datenbank|\bdb\b|sql|architect|architekt|devops|security|sicherheit|analyst|analys|data scien|research|forsch|wissenschaft|scien|legal|jurist|anwalt|recht|finance|finanz|steuer|accountant|buchhalt|mathemat|arzt|doctor|medic|cto|ceo|cfo|strateg|consult|berater|manufact|hersteller|produktion)/i;
 
-const LIGHT_ROLE =
-  /(übersetz|translat|smalltalk|chit-?chat|begrüß|greeter|faq|zusammenfass|summari[sz]|social|caption|emoji|witz|joke)/i;
-
 const CODING_ROLE =
   /(engineer|ingenieur|entwickler|developer|programm|software|code|coding|database|datenbank|\bdb\b|sql|devops|frontend|backend|fullstack|api)/i;
 
@@ -80,12 +77,27 @@ function botText(bot: BotLike) {
   return `${bot.name} ${bot.description ?? ""} ${(bot.system_prompt ?? "").slice(0, 2000)}`;
 }
 
-/** A bot's fixed class, from what it does: experts get the top class. */
+/**
+ * A bot's own class, from what it does: experts get the top class, every
+ * other bot at least the everyday class (owner's request 2026-11-30: every
+ * bot gets enough capacity; a light role is no reason for a weak model).
+ */
 export function botTier(bot: BotLike): ModelTier {
   const text = botText(bot);
   if (EXPERT_ROLE.test(text)) return "top";
-  if (LIGHT_ROLE.test(text)) return "fast";
   return "balanced";
+}
+
+/**
+ * The class for one message to a bot: its own class, or higher when the
+ * message is harder than its role suggests (a hard question to a friendly
+ * helper bot gets a top model).
+ */
+export function botTierFor(
+  bot: BotLike,
+  input: { message: string; historyChars?: number; attachments?: number },
+): ModelTier {
+  return higherTier(botTier(bot), classifyDifficulty(input).tier);
 }
 
 /** Bots whose work is software or data prefer the strongest coding models. */

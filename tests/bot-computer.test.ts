@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  COMPUTER_COMMAND_SECONDS,
+  COMPUTER_MAX_STEPS,
   computerMaterial,
   computerName,
+  computerPlanMessages,
   computerWorthwhile,
   parseComputerStep,
   publicStep,
+  stepCommand,
 } from "../src/lib/agents/bot-computer-plan";
 import {
   runComputer,
@@ -169,6 +173,102 @@ describe("a bot's cloud computer", () => {
     expect(seen).toEqual([0, 1, 2]);
     expect(run.steps.map((step) => step.output)).toEqual(["", "42"]);
     await run.release();
+  });
+
+  // Owner's request 2026-11-30: enough capacity for every bot. Install,
+  // write, run, read the error, fix, run again, check: four steps cut real
+  // work off half way.
+  it("has room for real work: eight steps, a minute and a half per command", async () => {
+    expect(COMPUTER_MAX_STEPS).toBe(8);
+    expect(COMPUTER_COMMAND_SECONDS).toBe(90);
+    const driver = new LocalWorkspaceDriver();
+    const run = await runComputer({
+      driver,
+      workspaceId: "w",
+      botId: "busy",
+      plan: async (steps) => ({
+        command: `echo ${steps.length + 1}`,
+        reason: "",
+      }),
+    });
+    expect(run.steps.map((step) => step.output)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+    ]);
+    await run.release();
+  });
+
+  it("starts no step it could not finish in time, and the planner knows when", async () => {
+    const driver = new LocalWorkspaceDriver();
+    const deadlines: number[] = [];
+    // Each planning call takes 0.6 s; a step starts only with 10 s left.
+    const plan: ComputerPlanner = async (_steps, context) => {
+      deadlines.push(context!.deadline);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return { command: "echo hi", reason: "" };
+    };
+    const started = Date.now();
+    // 11 s: after two steps less than 10 s are left, so no third starts.
+    const run = await runComputer({
+      driver,
+      workspaceId: "w",
+      botId: "late",
+      plan,
+      budgetMs: 11_000,
+    });
+    expect(run.steps).toHaveLength(2);
+    expect(new Set(deadlines).size).toBe(1);
+    expect(deadlines[0]! - started).toBeGreaterThanOrEqual(10_900);
+    expect(deadlines[0]! - started).toBeLessThanOrEqual(11_100);
+    await run.release();
+    // Too little time: no planning, no machine.
+    const create = vi.spyOn(driver, "create");
+    const none = await runComputer({
+      driver,
+      workspaceId: "w",
+      botId: "none",
+      plan,
+      budgetMs: 5_000,
+    });
+    expect(none.steps).toEqual([]);
+    expect(deadlines).toHaveLength(2);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("cuts a command's own limit to what is left of the phase", () => {
+    expect(stepCommand(30).args[1]).toContain("timeout -k 2 30 bash");
+    expect(stepCommand(30).seconds).toBe(30);
+    expect(stepCommand(10_000).seconds).toBe(COMPUTER_COMMAND_SECONDS);
+    expect(stepCommand(0).seconds).toBe(1);
+  });
+
+  it("shows the planner every step, the latest in full", () => {
+    const step = (index: number) => ({
+      command: `cat > main.py <<'EOF'\n${"x = 1\n".repeat(400)}EOF\npython3 main.py # ${index}`,
+      reason: "",
+      exitCode: index === 7 ? 1 : 0,
+      output: `${"log line\n".repeat(800)}RESULT-${index}`,
+      durationMs: 10,
+    });
+    const steps = Array.from({ length: 8 }, (_, index) => step(index));
+    const [, user] = computerPlanMessages({
+      botName: "B",
+      message: "m",
+      steps,
+    });
+    const text = String(user!.content);
+    for (let index = 0; index < 8; index += 1)
+      expect(text).toContain(`Step ${index + 1}:`);
+    // The latest error is there in full; the whole stays readable.
+    expect(text).toContain("RESULT-7");
+    expect(text).toContain("[exit 1]");
+    expect(text.length).toBeLessThan(30_000);
   });
 
   it("does not start a machine when the planner needs none", async () => {

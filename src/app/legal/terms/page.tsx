@@ -13,7 +13,7 @@ export default function TermsPage() {
   return (
     <article className="legal-body" lang="de">
       <h1>Allgemeine Geschäftsbedingungen</h1>
-      <p>Stand: 29. Oktober 2026</p>
+      <p>Stand: 30. November 2026</p>
 
       <h2>§ 1 Geltungsbereich und Anbieterin</h2>
       <p>
@@ -55,12 +55,6 @@ export default function TermsPage() {
           <strong>Bots:</strong> eigene Assistenten mit Rolle, eigenem Raum,
           Gedächtnis früherer Unterhaltungen, Gruppenchats sowie optionalem
           Diktieren und Vorlesen über den Browser;
-        </li>
-        <li>
-          <strong>Rouge Agent:</strong> Aufträge, die in mehreren Schritten
-          selbständig geplant und ausgeführt werden, mit Werkzeugen wie
-          Websuche, Berechnungen, Zugriff auf verbundene Dienste, Befragung der
-          eigenen Bots und Übergabe an Code;
         </li>
         <li>
           <strong>Code:</strong> Arbeit an einem verbundenen GitHub-Repository

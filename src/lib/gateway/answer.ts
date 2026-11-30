@@ -11,7 +11,7 @@ import {
 } from "./models";
 import { chatSystemPrompt } from "./prompt";
 import {
-  botTier,
+  botTierFor,
   botWantsCoding,
   candidatesFor,
   FALLBACK_CODES,
@@ -47,7 +47,10 @@ export async function botAnswer(input: {
     listGatewayModels(),
   ]);
   const allowed = listing.models.filter((model) => modelAllowed(model, access));
-  const tier = botTier(input.bot);
+  const tier = botTierFor(input.bot, {
+    message: input.content,
+    historyChars: input.context?.length ?? 0,
+  });
   const candidates: GatewayModel[] = candidatesFor(allowed, tier, {
     coding: botWantsCoding(input.bot),
     limit: 4,

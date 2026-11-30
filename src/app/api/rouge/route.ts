@@ -2,6 +2,7 @@ import { z } from "zod";
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
 import { bootstrapProductIdentity } from "@/lib/auth/bootstrap";
 import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
+import { isOwnerEmail } from "@/lib/gateway/access";
 import { serializeQuota } from "@/lib/billing/quota";
 import { createRougeRuntime } from "@/lib/rouge";
 import { rougeErrorMessage } from "@/lib/rouge/errors";
@@ -15,6 +16,11 @@ import {
 } from "@/lib/security/rate-limit";
 
 // Rouge 1, AI mode (M57): one conversation turn in, one streamed answer out.
+//
+// Operator only. Nothing in the product calls this route (the Rouge Agent
+// left the product on 2026-11-30, and Rouge is locked by the owner); per the
+// audit it stays behind an operator check instead of being deleted. Anyone
+// else gets 404, as if it did not exist, before any model is called.
 //
 // Stateless on purpose until M61/M72: the client sends the conversation it
 // shows, and nothing is stored but the rate-limit counter. The same guards
@@ -55,6 +61,15 @@ export async function POST(request: Request) {
   const { data: session } = await auth.getSession();
   if (!session?.user) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+  const verified = (session.user as { emailVerified?: unknown }).emailVerified;
+  if (
+    !isOwnerEmail(
+      session.user.email,
+      typeof verified === "boolean" ? verified : undefined,
+    )
+  ) {
+    return Response.json({ error: "not_found" }, { status: 404 });
   }
   if (!hasSameOrigin(request)) {
     return Response.json({ error: "invalid_origin" }, { status: 403 });

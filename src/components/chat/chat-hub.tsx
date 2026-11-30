@@ -172,17 +172,17 @@ export function ChatHub(props: {
   freeQuotaEmpty?: boolean;
   /** When the spent free quota refills (ISO), if known. */
   freeQuotaAvailableAt?: string | null;
-  /** Rouge Agent: the gateway model ("provider:model") the run is pinned to. */
+  /** Agent surface: the gateway model ("provider:model") the run is pinned to. */
   agentModelRef?: string | null;
-  /** Rouge Agent: approve the task as a whole ("task") or every step. */
+  /** Agent surface: approve the task as a whole ("task") or every step. */
   agentAutonomy?: "task" | "ask";
-  /** Shown above the composer (the Rouge Agent's model and options). */
+  /** Shown above the composer (a surface's model and options). */
   accessory?: ReactNode;
   /** Replaces the empty-state home. */
   emptySlot?: ReactNode;
   /**
-   * Shown instead of the composer when the plan does not include this
-   * surface (the Rouge Agent on the free plan): past tasks stay readable.
+   * Shown instead of the composer when this surface takes no new turn (a
+   * past agent task, read-only): the conversation stays readable.
    */
   locked?: ReactNode;
   /** Puts text into the composer; a new nonce applies it again. */

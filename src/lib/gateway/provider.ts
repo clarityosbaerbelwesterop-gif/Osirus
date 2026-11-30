@@ -35,7 +35,7 @@ import {
 } from "./stream";
 
 // The runtime's ModelProvider on top of the gateway: one gateway model for
-// every role (or one per role), so Rouge Agent and Code can run on any
+// every role (or one per role), so agent tasks and Code can run on any
 // model a configured key can call.
 
 /** Usage with the cost the person is charged (same rule as the chat). */
@@ -181,7 +181,7 @@ export class GatewayProvider implements ModelProvider {
           lead: verifiedBackup(pool),
         }).map((model) => model.ref);
         if (pinnedFree || freePlanPin) return same;
-        // A paid pin (the Rouge Agent's premium model) whose service refuses
+        // A paid pin (a premium model picked in Code) whose service refuses
         // (a rejected key, no credit) still answers: free models last, at no
         // extra cost. Provider diagnostics 2026-11-25: Kunya, the premium
         // models' service, rejected its key with HTTP 401.

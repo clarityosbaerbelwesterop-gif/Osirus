@@ -2,10 +2,10 @@
 
 import {
   Code2,
+  ListChecks,
   MessageSquare,
   Search,
   Users,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -15,7 +15,8 @@ import { groupSessions } from "@/lib/product/session-groups";
 import { cx } from "../ui/cx";
 import { BotOrb } from "./bot-orb";
 
-export type HistoryKind = "chat" | "bot" | "group" | "rouge" | "code";
+/** "task": a past agent task (an automation's, or the retired Rouge Agent's). */
+export type HistoryKind = "chat" | "bot" | "group" | "task" | "code";
 
 export type HistoryEntry = {
   id: string;
@@ -33,7 +34,7 @@ const FILTERS: { id: HistoryKind | "all"; label: string }[] = [
   { id: "chat", label: "Chats" },
   { id: "bot", label: "Bots" },
   { id: "group", label: "Gruppen" },
-  { id: "rouge", label: "Rouge Agent" },
+  { id: "task", label: "Aufträge" },
   { id: "code", label: "Code" },
 ];
 
@@ -41,7 +42,7 @@ const ICON: Record<HistoryKind, LucideIcon> = {
   chat: MessageSquare,
   bot: MessageSquare,
   group: Users,
-  rouge: Zap,
+  task: ListChecks,
   code: Code2,
 };
 
@@ -49,7 +50,7 @@ const KIND_LABEL: Record<HistoryKind, string> = {
   chat: "Chat",
   bot: "Bot",
   group: "Gruppe",
-  rouge: "Rouge Agent",
+  task: "Auftrag",
   code: "Code",
 };
 

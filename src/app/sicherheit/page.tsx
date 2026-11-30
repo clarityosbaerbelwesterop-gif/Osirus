@@ -24,7 +24,7 @@ const POINTS: Array<{ title: string; body: string }> = [
   },
   {
     title: "Freigabe vor jeder Aktion nach außen",
-    body: "Agent und Code lesen selbstständig, aber alles, was in verbundenen Systemen etwas verändert, wartet auf deine ausdrückliche Freigabe. Jede Aktion wird mit Zeitpunkt protokolliert.",
+    body: "Code und Automationen lesen selbstständig, aber alles, was in verbundenen Systemen etwas verändert, wartet auf deine ausdrückliche Freigabe. Jede Aktion wird mit Zeitpunkt protokolliert.",
   },
   {
     title: "Deine Inhalte bleiben deine",

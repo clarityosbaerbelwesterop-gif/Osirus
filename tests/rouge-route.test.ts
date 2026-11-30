@@ -2,13 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // M57: /api/rouge -- the AI mode endpoint. The runtime itself is covered by
 // the kernel and foundation suites; this covers the door: who may call it,
-// what they may send, and what comes back.
+// what they may send, and what comes back. Since 2026-11-30 the door is the
+// operator's only (the Rouge Agent left the product; Rouge is locked).
+
+const OPERATOR = vi.hoisted(() => ({
+  id: "u1",
+  email: "u@example.test",
+  name: "U",
+  emailVerified: true,
+}));
 
 const state = vi.hoisted(() => ({
-  user: { id: "u1", email: "u@example.test", name: "U" } as {
+  user: OPERATOR as {
     id: string;
     email: string;
     name: string;
+    emailVerified?: boolean;
   } | null,
   rateLimited: false,
   runtimeCalls: [] as Array<Record<string, unknown>>,
@@ -94,7 +103,8 @@ async function events(response: Response) {
 }
 
 beforeEach(() => {
-  state.user = { id: "u1", email: "u@example.test", name: "U" };
+  process.env.OSIRUS_OWNER_EMAILS = "u@example.test";
+  state.user = { ...OPERATOR };
   state.rateLimited = false;
   state.runtimeCalls = [];
   state.fail = null;
@@ -102,6 +112,28 @@ beforeEach(() => {
 });
 
 describe("/api/rouge (M57)", () => {
+  it("is closed to everyone but the operator, before any model call", async () => {
+    for (const user of [
+      {
+        id: "u2",
+        email: "someone@example.test",
+        name: "S",
+        emailVerified: true,
+      },
+      // An unconfirmed sign-up with the operator's address proves nothing.
+      { ...OPERATOR, emailVerified: false },
+    ]) {
+      state.user = user;
+      const response = await POST(request(body()));
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
+    }
+    delete process.env.OSIRUS_OWNER_EMAILS;
+    state.user = { ...OPERATOR };
+    expect((await POST(request(body()))).status).toBe(404);
+    expect(state.runtimeCalls).toHaveLength(0);
+  });
+
   it("streams Rouge's answer to a signed-in, same-origin request", async () => {
     const response = await POST(request(body()));
     expect(response.status).toBe(200);
@@ -117,7 +149,7 @@ describe("/api/rouge (M57)", () => {
   it("refuses a stranger, another origin and the wrong content type", async () => {
     state.user = null;
     expect((await POST(request(body()))).status).toBe(401);
-    state.user = { id: "u1", email: "u@example.test", name: "U" };
+    state.user = { ...OPERATOR };
     expect(
       (
         await POST(

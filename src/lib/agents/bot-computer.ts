@@ -15,6 +15,7 @@ import {
   COMPUTER_BUDGET_MS,
   COMPUTER_COMMAND_SECONDS,
   COMPUTER_MAX_STEPS,
+  COMPUTER_MIN_STEP_MS,
   computerName,
   computerPlanMessages,
   parseComputerStep,
@@ -32,8 +33,16 @@ const MACHINE_TIMEOUT_MS = 10 * 60 * 1000;
 // 2026-11-25, both candidates were free models of one provider, both rate
 // limited, and the bot answered without its computer.
 const PLAN_MODELS = 5;
+/** Room for a whole program written with a heredoc in one command. */
+const PLAN_MAX_TOKENS = 3_000;
+/** One planning call, at most (writing a program takes a while). */
+const PLAN_CALL_MS = 45_000;
 
-export type ComputerPlanner = (steps: ComputerStep[]) => Promise<{
+export type ComputerPlanner = (
+  steps: ComputerStep[],
+  /** When the computer phase ends (epoch ms): no call may run past it. */
+  context?: { deadline: number },
+) => Promise<{
   command: string;
   reason: string;
 } | null>;
@@ -47,7 +56,7 @@ export function modelPlanner(input: {
   message: string;
   signal?: AbortSignal;
 }): ComputerPlanner {
-  return async (steps) => {
+  return async (steps, context) => {
     const messages = computerPlanMessages({
       botName: input.botName,
       message: input.message,
@@ -57,16 +66,17 @@ export function modelPlanner(input: {
     for (const model of input.models.slice(0, PLAN_MODELS)) {
       if (input.signal?.aborted) return null;
       if (skipped.has(model.provider)) continue;
+      const left = context ? context.deadline - Date.now() : PLAN_CALL_MS;
+      if (left < 3_000) return null;
+      const limit = AbortSignal.timeout(Math.min(PLAN_CALL_MS, left));
       const started = Date.now();
       try {
         const result = await completeGateway({
           ref: model.ref,
           messages,
-          maxTokens: 900,
+          maxTokens: PLAN_MAX_TOKENS,
           temperature: 0,
-          signal: input.signal
-            ? AbortSignal.any([input.signal, AbortSignal.timeout(20_000)])
-            : AbortSignal.timeout(20_000),
+          signal: input.signal ? AbortSignal.any([input.signal, limit]) : limit,
         });
         await recordGatewayCall({
           identity: input.identity,
@@ -230,18 +240,23 @@ export async function saveFolder(machine: SandboxHandle, files: ComputerFiles) {
   return files.save(encoded.stdout.trim());
 }
 
-/** Run one step: the script goes in as a file, never into the shell line. */
+/**
+ * Run one step: the script goes in as a file, never into the shell line.
+ * `seconds` cuts the command's own limit when the computer phase is nearly
+ * over, so the machine stops it in time and its output still counts.
+ */
 export async function runStep(
   machine: SandboxHandle,
   command: string,
   signal?: AbortSignal,
+  seconds = COMPUTER_COMMAND_SECONDS,
 ) {
-  const line = stepCommand();
+  const line = stepCommand(seconds);
   await machine.writeFiles([{ path: line.file, content: `${command}\n` }]);
   const result = await machine.runCommand({
     cmd: line.cmd,
     args: line.args,
-    timeoutMs: (COMPUTER_COMMAND_SECONDS + 15) * 1000,
+    timeoutMs: (line.seconds + 15) * 1000,
     signal,
   });
   return {
@@ -274,6 +289,8 @@ export async function runComputer(input: {
   signal?: AbortSignal;
   /** Where the bot's working folder is kept between uses. */
   files?: ComputerFiles;
+  /** Less than COMPUTER_BUDGET_MS when the caller has less time left. */
+  budgetMs?: number;
 }): Promise<ComputerRun> {
   const steps: ComputerStep[] = [];
   let machine: SandboxHandle | null = null;
@@ -282,13 +299,17 @@ export async function runComputer(input: {
     if (input.files) await saveFolder(machine, input.files).catch(() => false);
     await machine.stop().catch(() => undefined);
   };
-  const deadline = Date.now() + COMPUTER_BUDGET_MS;
+  const deadline =
+    Date.now() + Math.min(COMPUTER_BUDGET_MS, input.budgetMs ?? Infinity);
   if (!input.driver.availability().configured)
     return { steps, error: "not_configured", release };
   try {
-    while (steps.length < COMPUTER_MAX_STEPS && Date.now() < deadline) {
+    while (
+      steps.length < COMPUTER_MAX_STEPS &&
+      deadline - Date.now() >= COMPUTER_MIN_STEP_MS
+    ) {
       if (input.signal?.aborted) break;
-      const next = await input.plan(steps);
+      const next = await input.plan(steps, { deadline });
       if (!next) break;
       if (!machine) {
         input.onOpen?.();
@@ -299,7 +320,16 @@ export async function runComputer(input: {
           input.files,
         );
       }
-      const ran = await runStep(machine, next.command, input.signal);
+      // Planning (and starting the machine) may have used up the time: no
+      // command starts that the machine could not finish before the deadline.
+      const seconds = Math.floor((deadline - Date.now() - 5_000) / 1000);
+      if (seconds < 3) break;
+      const ran = await runStep(
+        machine,
+        next.command,
+        input.signal,
+        Math.min(COMPUTER_COMMAND_SECONDS, seconds),
+      );
       const step: ComputerStep = { ...next, ...ran };
       steps.push(step);
       input.onStep?.(step);

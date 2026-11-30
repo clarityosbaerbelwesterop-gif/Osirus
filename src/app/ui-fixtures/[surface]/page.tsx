@@ -4,8 +4,8 @@ import { AgentsChat } from "@/components/agents-chat/agents-chat";
 import { BotsHub } from "@/components/bots/bots-hub";
 import { GroupRoom } from "@/components/bots/group-room";
 import { HistoryBrowser } from "@/components/bots/history-browser";
-import { RougeAgentSurface } from "@/components/rouge/rouge-agent-surface";
 import { ChatHub } from "@/components/chat/chat-hub";
+import { PastTaskNotice } from "@/components/chat/past-task-notice";
 import { WorkStudio } from "@/components/work/work-studio";
 import { CodingSurface } from "@/components/coding/coding-surface";
 import { AppShell } from "@/components/shell/app-shell";
@@ -84,15 +84,30 @@ export default async function FixturePage({
           <AgentsChat initialThread={null} bots={bots} greetingName="Bärbel" />
         </AppShell>
       );
-    case "rouge-empty":
+    case "agent-archive":
       return (
         <AppShell data={shell}>
-          <RougeAgentSurface
+          <ChatHub
+            kind="agent"
+            titleFallback="Auftrag"
             workspaceName={shell.workspaceName}
-            initialSessionId={null}
-            initialMessages={[]}
+            initialSessionId="55555555-5555-4555-8555-555555555555"
+            initialMessages={[
+              {
+                id: "t1",
+                role: "user",
+                content: "Schreibe die Release-Notes für Version 2.4.",
+              },
+              {
+                id: "t2",
+                role: "assistant",
+                content:
+                  "**Version 2.4**\n\n- Fotos in Chat, Bots und Code\n- Antworten gehen nicht mehr verloren, wenn die App in den Hintergrund geht",
+              },
+            ]}
             initialRunId={null}
             initialSnapshotRunId={null}
+            locked={<PastTaskNotice />}
           />
         </AppShell>
       );
@@ -279,7 +294,7 @@ export default async function FixturePage({
                   id: "h4",
                   title: "Release-Notes schreiben",
                   updatedAt: ago(400_000_000),
-                  kind: "rouge",
+                  kind: "task",
                   href: "/app/agent?session=h4",
                   seeds: [],
                   detail: null,

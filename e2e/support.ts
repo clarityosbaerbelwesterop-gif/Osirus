@@ -30,7 +30,7 @@ export const SURFACES = [
   "agents-room",
   "agents-group",
   "history",
-  "rouge-empty",
+  "agent-archive",
   "tour",
 ] as const;
 export type Surface = (typeof SURFACES)[number];

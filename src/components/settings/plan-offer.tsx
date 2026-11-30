@@ -52,10 +52,10 @@ export function PlanCards({ proTrial = false }: { proTrial?: boolean }) {
             {proTrial && plan.id === "pro" ? (
               <p className="price-trial">Die ersten 7 Tage kostenlos</p>
             ) : null}
-            {/* The free plan has Chat, Bots and Code; the Rouge Agent runs
-                on premium models and comes with every paid plan. */}
+            {/* The free plan runs on free models; every paid plan adds the
+                premium ones, in Agents, Bots and Code. */}
             <p className="price-feature">
-              Mit Rouge Agent auf Premium-Modellen
+              Premium-Modelle in Agents, Bots und Code
             </p>
             <PlanCheckoutButton planId={plan.id} planName={plan.name} />
           </li>
