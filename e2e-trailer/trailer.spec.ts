@@ -141,6 +141,10 @@ async function pause(ms: number) {
 test.beforeAll(async ({ browser }) => {
   mkdirSync(out, { recursive: true });
   context = await browser.newContext({
+    // The site's CSP admits only nonce'd <style> elements, so the overlay's
+    // own stylesheet needs the bypass. It applies to this recording browser
+    // only; the site and its headers stay as they are.
+    bypassCSP: true,
     viewport: { width: 1280, height: 720 },
     colorScheme: "dark",
     locale: "de-DE",
@@ -261,6 +265,19 @@ test("Osirus in use, recorded on the live site", async () => {
     "Code: Aufgaben in deinem GitHub-Repository",
     "jede Änderung erst nach deiner Freigabe",
   );
+  // A fresh test account has no GitHub yet: show where it gets connected.
+  const connect = page
+    .locator(".composer-error")
+    .getByRole("link", { name: "GitHub verbinden" });
+  if (
+    await connect
+      .waitFor({ state: "visible", timeout: 6_000 })
+      .then(() => true)
+      .catch(() => false)
+  ) {
+    await pause(600);
+    await connect.hover();
+  }
   await pause(3_200);
 
   // 5. Prices and trust.

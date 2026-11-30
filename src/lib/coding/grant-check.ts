@@ -20,7 +20,7 @@ export async function verifyCodingSelection(
   if (!parsed)
     return {
       ok: false,
-      message: "Choose a repository from the connected grant.",
+      message: "Wähle ein Repository aus deiner GitHub-Verbindung.",
     };
   const listed = await listGrantedRepositories(identity);
   if (!listed.ok)
@@ -36,7 +36,7 @@ export async function verifyCodingSelection(
   if (!match)
     return {
       ok: false,
-      message: "That repository is not in the connected grant.",
+      message: "Dieses Repository gehört nicht zu deiner GitHub-Verbindung.",
     };
   const branches = await listGrantedBranches(identity, {
     owner: match.owner,
@@ -50,7 +50,7 @@ export async function verifyCodingSelection(
   if (!branches.branches.includes(selection.branch))
     return {
       ok: false,
-      message: "That branch is not on the repository.",
+      message: "Diesen Branch gibt es im Repository nicht.",
     };
   return { ok: true };
 }

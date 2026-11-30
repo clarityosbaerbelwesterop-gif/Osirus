@@ -492,6 +492,33 @@ test("coding surface lists repos from the connected grant and does not start wit
   await expect(page.locator(".effort-motion")).toHaveCount(0);
 });
 
+test("coding surface without GitHub says so in German and links to Verbindungen", async ({
+  page,
+}) => {
+  await mockApis(page);
+  // Registered after mockApis, so this answer wins for the repos route.
+  await page.route("**/api/connectors/github/repos", (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: false,
+        error: "not_connected",
+        message: "GitHub ist noch nicht verbunden.",
+      }),
+    }),
+  );
+  await openSurface(page, "coding");
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "GitHub ist noch nicht verbunden." });
+  await expect(alert).toBeVisible();
+  await expect(
+    alert.getByRole("link", { name: "GitHub verbinden" }),
+  ).toHaveAttribute("href", "/app/connections");
+  await expect(page.getByLabel("Repository")).toBeDisabled();
+});
+
 test("work recommends a model, a reviewer and sub-agents", async ({ page }) => {
   await mockApis(page);
   await openSurface(page, "work");

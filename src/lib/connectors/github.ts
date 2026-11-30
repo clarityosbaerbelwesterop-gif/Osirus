@@ -378,16 +378,16 @@ export async function listGrantedBranches(
 export function githubListMessage(error: GithubListError, status?: number) {
   switch (error) {
     case "not_configured":
-      return "GitHub is not available in this deployment.";
+      return "GitHub ist in dieser Umgebung nicht verfügbar.";
     case "not_connected":
-      return "GitHub is not connected.";
+      return "GitHub ist noch nicht verbunden.";
     case "grant_missing":
-      return "The connected GitHub grant cannot read repositories.";
+      return "Die GitHub-Verbindung darf keine Repositories lesen.";
     case "github_unreachable":
-      return "GitHub could not be reached.";
+      return "GitHub ist gerade nicht erreichbar.";
     case "github_rejected":
       return status
-        ? `GitHub refused the connected grant (${status}).`
-        : "GitHub refused the connected grant.";
+        ? `GitHub lehnt die Verbindung ab (HTTP ${status}).`
+        : "GitHub lehnt die Verbindung ab.";
   }
 }

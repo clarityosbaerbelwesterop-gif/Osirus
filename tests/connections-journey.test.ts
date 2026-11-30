@@ -379,7 +379,7 @@ describe("GitHub repository connector (fine-grained PAT, separate from GitHub lo
     provider.valid.delete(token);
     const failed = await checkGithubHealth({ ...alice });
     expect(failed).toMatchObject({ ok: false });
-    expect(failed!.error).toMatch(/no longer accepts this token/);
+    expect(failed!.error).toMatch(/nimmt den Zugang nicht mehr an/);
     expect(failed!.error).not.toContain(token);
     const [notice] = await db.raw<{ kind: string }>(
       `select kind from osirus.notifications where workspace_id = $1`,
