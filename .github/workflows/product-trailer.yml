@@ -2,13 +2,15 @@ name: Product trailer
 
 # Records the landing page's product trailer: one real session on the live
 # site with a fresh test account (trailer-<run id>@example.com), deleted at
-# the end. The video, its poster and German captions are uploaded as an
-# artifact; a person reviews them before they go into public/trailer.
+# the end. Encodes it for the web (VP9 WebM, H.264 MP4, JPEG poster, German
+# captions). Run on main: the files are an artifact to review. Run on any
+# other branch: they are committed to that branch under public/trailer,
+# reviewed in its pull request like any other change.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: osirus-product-trailer
@@ -17,11 +19,9 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -34,22 +34,39 @@ jobs:
         env:
           PROD_BASE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL != '' && vars.NEXT_PUBLIC_SITE_URL || 'https://osirus-ai.com' }}
         run: npx playwright test --config playwright.trailer.config.ts
-      - name: Encode for the web (VP9, small)
-        if: always()
+      - name: Encode for the web
         run: |
           set -eu
-          if [ -f trailer-out/osirus-trailer.webm ]; then
-            ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
-              -c:v libvpx-vp9 -b:v 0 -crf 36 -row-mt 1 -an \
-              trailer-out/osirus-trailer.vp9.webm
-            ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
-              -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -movflags +faststart -an \
-              trailer-out/osirus-trailer.mp4
-            ls -la trailer-out
-          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p public/trailer
+          ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
+            -c:v libvpx-vp9 -b:v 0 -crf 38 -row-mt 1 -deadline good -an \
+            public/trailer/osirus-trailer.webm
+          ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
+            -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+            -movflags +faststart -an public/trailer/osirus-trailer.mp4
+          ffmpeg -loglevel error -y -i trailer-out/osirus-trailer-poster.png \
+            -q:v 4 public/trailer/osirus-trailer-poster.jpg
+          cp trailer-out/osirus-trailer.de.vtt public/trailer/
+          ls -la public/trailer
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: product-trailer
-          path: trailer-out/
+          path: |
+            public/trailer/
+            trailer-out/*.vtt
           retention-days: 14
+      - name: Commit to the branch that asked for it
+        if: github.ref != 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/trailer
+          if git diff --cached --quiet; then
+            echo "Trailer unchanged."
+            exit 0
+          fi
+          git commit -m "Product trailer recorded on the live site"
+          git push
