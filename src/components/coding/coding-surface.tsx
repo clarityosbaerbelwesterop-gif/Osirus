@@ -18,7 +18,7 @@ import { deriveRunView } from "@/lib/ui/run-view";
 import { MessageList, type ChatMessage } from "../chat/message-list";
 import { FreeQuotaPanel } from "../settings/plan-offer";
 import { RunCard } from "../run-status/run-card";
-import { LiveRunStarting } from "../run-status/live-run";
+import { CodeConsoleStarting } from "../run-status/code-console";
 import { useShell } from "../shell/shell-context";
 import { TopBar } from "../shell/top-bar";
 import { Badge } from "../ui/badge";
@@ -551,7 +551,7 @@ export function CodingSurface(props: {
                 </ol>
               </div>
             )}
-            {running && !view ? <LiveRunStarting kind="coding" /> : null}
+            {running && !view ? <CodeConsoleStarting /> : null}
             {status ? (
               <p className="sr-only" role="status">
                 {status.label}.{" "}

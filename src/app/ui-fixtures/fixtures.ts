@@ -1294,7 +1294,25 @@ export function liveRunFixture(kind: "agent" | "coding"): RunSnapshot {
       row.id === "s-deliver" ? { ...row, status: "running" } : row,
     ),
     events: steps.map(([type, summary, min], index) =>
-      event(run, index + 1, type, summary, minutes(min, now)),
+      event(
+        run,
+        index + 1,
+        type,
+        summary,
+        minutes(min, now),
+        // Code's own task list, as its latest step sent it.
+        kind === "coding" && index === steps.length - 1
+          ? {
+              todos: [
+                { text: "Repository erkunden", done: true },
+                { text: "Fehler in median() finden", done: true },
+                { text: "Test für gerade Längen schreiben", done: false },
+                { text: "Tests ausführen", done: false },
+                { text: "Pull Request öffnen", done: false },
+              ],
+            }
+          : {},
+      ),
     ),
   };
 }

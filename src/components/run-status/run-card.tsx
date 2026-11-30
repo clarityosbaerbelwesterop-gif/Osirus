@@ -8,7 +8,8 @@ import { resumeSummary } from "@/lib/ui/run-view";
 import { ApprovalCard } from "../approvals/approval-card";
 import { Badge } from "../ui/badge";
 import { StatusIcon } from "../ui/status-icon";
-import { LiveRun } from "./live-run";
+import { CodeConsole } from "./code-console";
+import { LiveRun, liveKindOf } from "./live-run";
 
 /**
  * The run, inline in the conversation. While it is in progress the chat
@@ -85,7 +86,11 @@ export function RunCard({
       ) : null}
 
       {view.live && !legacyLive ? (
-        <LiveRun view={view} line={statusLine} />
+        liveKindOf(view) === "coding" ? (
+          <CodeConsole view={view} line={statusLine} />
+        ) : (
+          <LiveRun view={view} line={statusLine} />
+        )
       ) : null}
 
       {(
