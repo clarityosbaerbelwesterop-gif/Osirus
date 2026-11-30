@@ -6,7 +6,7 @@ import {
 } from "./model";
 import type { ToolTrust } from "../tools/registry";
 
-// Task autonomy for the Rouge Agent: the person approves the task, not every
+// Task autonomy for agent-surface runs: the person approves the task, not every
 // step of it. Within the task the agent works on its own -- pull requests,
 // issues, branches, previews, files on a work branch. It still asks before
 // what matters: anything on a protected class (production deploy, database,
@@ -25,7 +25,7 @@ const PROTECTED: ReadonlySet<ActionClass> = new Set([
 
 const MAIN_BRANCHES = new Set(["main", "master", "trunk", "production"]);
 
-/** The task's autonomy, for Rouge Agent runs only; null elsewhere. */
+/** The task's autonomy, for agent-surface runs only; null elsewhere. */
 export function taskAutonomyFromInput(input: unknown): TaskAutonomy | null {
   let value = input;
   if (typeof value === "string") {

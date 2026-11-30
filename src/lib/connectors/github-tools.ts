@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ToolDefinition } from "../tools/registry";
 import { githubCredential, parseGithubRepository } from "./github";
 
-// The connected GitHub grant as tools for the Rouge Agent and Code.
+// The connected GitHub grant as tools for Code and agent tasks.
 //
 // Reads (list, inspect, read a file, list a tree) need the read grant and
 // change nothing, so they never ask. Writes (create a repository, write a

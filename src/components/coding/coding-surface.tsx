@@ -59,7 +59,7 @@ export function CodingSurface(props: {
   initialPaused?: boolean;
   initialModel?: string | null;
   initialPermission?: CodingPermission;
-  /** A task the Rouge Agent handed over: repository, branch and text. */
+  /** A task handed over (a chat answer, a bot): repository, branch and text. */
   handoff?: {
     repo: string | null;
     branch: string | null;
@@ -243,7 +243,7 @@ export function CodingSurface(props: {
         setBranches(body.branches);
         if (body.branches.length === 0) {
           setFailure(
-            "Dieses Repository hat noch keinen Branch. Lege zuerst einen ersten Commit an, etwa über den Rouge Agent.",
+            "Dieses Repository hat noch keinen Branch. Lege zuerst auf GitHub einen ersten Commit an, etwa mit einer README.",
           );
         } else {
           setFailure(null);

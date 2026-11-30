@@ -209,7 +209,7 @@ export function databasePolicy(actorId: string): ToolPolicy {
         toolId: tool.id,
       }),
     );
-    // A Rouge Agent task the person approved as a whole: only what matters
+    // An agent task the person approved as a whole: only what matters
     // is asked about (src/lib/policy/task-autonomy.ts).
     return taskAutonomyDecision({
       autonomy: policy.autonomy,
@@ -244,7 +244,7 @@ function adjustmentOf(request: unknown) {
   return trimmed ? trimmed.slice(0, 400) : null;
 }
 
-/** The run's task autonomy (Rouge Agent runs), read once per call. */
+/** The run's task autonomy (agent-surface runs), read once per call. */
 async function runAutonomy(actorId: string, runId: string) {
   const rows = await queryAs<{ input: unknown }>(
     actorId,

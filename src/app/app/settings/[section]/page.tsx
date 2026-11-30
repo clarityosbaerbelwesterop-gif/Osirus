@@ -181,7 +181,7 @@ export default async function SettingsSection({
           <Group
             id="models"
             title="Modelle"
-            lede="Osirus wählt für Agents, Bots und den Rouge Agent automatisch das passende Modell: nach Schwierigkeit und Umfang der Aufgabe und nach der Rolle eines Bots. In Code wählst du das Modell selbst."
+            lede="Osirus wählt für Agents und Bots automatisch das passende Modell: nach Schwierigkeit und Umfang der Aufgabe und nach der Rolle eines Bots. In Code wählst du das Modell selbst."
           >
             <p className="subtle">
               Deinen Verbrauch siehst du unter Verbrauch und in der

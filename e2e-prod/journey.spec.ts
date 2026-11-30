@@ -397,8 +397,8 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     expect(listed.freeOnly).toBe(true);
     expect(pick).toBeTruthy();
     const started = Date.now();
-    // The runtime's own free-plan lock (Code's path; the Rouge Agent is a
-    // paid plan's since 2026-11-25, so the "ai" surface carries the run).
+    // The runtime's own free-plan lock (Code's path; the "ai" surface
+    // carries the run).
     const response = await send(page, "/api/runtime", {
       objective: "Antworte nur mit dem Wort OK.",
       requestId: randomUUID(),
@@ -428,9 +428,10 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     expect(run.status).toBe("completed");
   });
 
-  // Owner's decision 2026-11-25: the Rouge Agent runs on premium models and
-  // is part of the paid plans. A free account gets the plan offer, no run.
-  await test.step("the Rouge Agent offers Pro to a free account", async () => {
+  // Owner's decision 2026-11-30: the Rouge Agent left the product. Its
+  // surface takes no task, its page opens Agents, the navigation has no
+  // entry for it.
+  await test.step("the Rouge Agent is gone from the product", async () => {
     const response = await send(page, "/api/runtime", {
       objective: "Hallo",
       requestId: randomUUID(),
@@ -440,15 +441,12 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
       error?: string;
       message?: string;
     };
-    console.log(
-      `Rouge on the free plan: HTTP ${response.status()} ${body.error}`,
-    );
-    expect(response.status()).toBe(402);
-    expect(body.error).toBe("plan_required");
+    console.log(`Rouge surface: HTTP ${response.status()} ${body.error}`);
+    expect(response.status()).toBe(410);
+    expect(body.error).toBe("surface_retired");
     await page.goto(`${base}/app/agent`);
-    await expect(
-      page.getByText("Der Rouge Agent ist ab Pro enthalten."),
-    ).toBeVisible();
+    await page.waitForURL((url) => url.pathname === "/app");
+    await expect(page.getByRole("link", { name: /Rouge/ })).toHaveCount(0);
   });
 
   // Scheduled runs skip it: every checkout creates a live Stripe customer.

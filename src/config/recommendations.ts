@@ -74,7 +74,7 @@ export const NVIDIA_TOP_MODELS = [
 
 export type NvidiaTopModelId = (typeof NVIDIA_TOP_MODELS)[number];
 
-/** Dedicated default models for Rouge Agent & internal verification roles. */
+/** Dedicated default models for internal verification roles (and the unexposed src/lib/rouge-agent library). */
 export const ROUGE_AGENT_DEFAULT_MODEL: NvidiaTopModelId =
   "nvidia/llama-3.1-nemotron-ultra-253b-v1";
 export const ROUGE_AGENT_REVIEWER_MODEL: NvidiaTopModelId =

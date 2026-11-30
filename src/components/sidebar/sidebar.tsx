@@ -10,7 +10,6 @@ import {
   Code2,
   Inbox,
   MessageSquare,
-  Zap,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -53,7 +52,6 @@ type NavItem = {
 
 const SURFACES: NavItem[] = [
   { href: "/app" as Route, label: "Agents", icon: MessageSquare },
-  { href: "/app/agent" as Route, label: "Rouge Agent", icon: Zap },
   { href: "/app/coding" as Route, label: "Code", icon: Code2 },
   { href: "/app/agents" as Route, label: "Bots", icon: Bot },
 ];
@@ -406,22 +404,12 @@ export function SidebarContent({
     onNavigate?.();
     if (shell.chat) shell.chat.newTask();
     else {
-      const path =
-        area === "rouge"
-          ? "/app/agent?new=1"
-          : area === "code"
-            ? "/app/coding?new=1"
-            : "/app";
+      const path = area === "code" ? "/app/coding?new=1" : "/app";
       router.push(path as Route);
     }
   };
 
-  const newLabel =
-    area === "rouge"
-      ? "Neuer Auftrag"
-      : area === "code"
-        ? "Neue Code-Aufgabe"
-        : "Neuer Chat";
+  const newLabel = area === "code" ? "Neue Code-Aufgabe" : "Neuer Chat";
 
   const toggleCollapsed = () => {
     const next = collapsed ? "expanded" : "collapsed";

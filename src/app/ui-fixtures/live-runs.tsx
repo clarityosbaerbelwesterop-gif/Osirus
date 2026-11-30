@@ -4,7 +4,7 @@ import { RunCard } from "@/components/run-status/run-card";
 import type { RunSnapshot } from "@/lib/runtime/types";
 import { deriveRunView } from "@/lib/ui/run-view";
 
-/** Fixture only: the Rouge Agent and Code at work, side by side. */
+/** Fixture only: an agent task and Code at work, side by side. */
 export function LiveRunsFixture({ snapshots }: { snapshots: RunSnapshot[] }) {
   return (
     <div className="chat-page">

@@ -4,7 +4,7 @@ import { queryAs } from "../db/client";
 import type { ToolDefinition } from "../tools/registry";
 import { repositoryRef } from "../connectors/github-tools";
 
-// How the Rouge Agent works with the rest of the team.
+// How an agent task (an automation's) works with the rest of the team.
 //
 // It can see the workspace's bots and ask one of them, by name, for its
 // view; the bot answers with its own role and model, exactly as in its
@@ -108,7 +108,7 @@ export function collaborationTools(identity: Identity): ToolDefinition[] {
             name: bot.name,
             system_prompt: bot.system_prompt,
           },
-          content: `Frage des Rouge Agent im Auftrag der Person:\n\n${args.question}`,
+          content: `Frage von Osirus im Auftrag der Person:\n\n${args.question}`,
           surface: "agent",
         });
         if ("error" in result)

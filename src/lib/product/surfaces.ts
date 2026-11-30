@@ -132,10 +132,13 @@ export function sessionsForSurface<T extends { surface?: string | null }>(
   return sessions.filter((item) => (item.surface || "ai") === wanted);
 }
 
-/** The three product areas in the navigation and the thread surfaces each lists. */
+/**
+ * The product areas in the navigation and the thread surfaces each lists.
+ * Past agent tasks (the Rouge Agent left the product on 2026-11-30) are in
+ * the history, not beside an area.
+ */
 export const NAV_AREAS = {
   agents: ["ai", "bot"],
-  rouge: ["agent", "work"],
   code: ["coding"],
 } as const satisfies Record<string, readonly SessionSurface[]>;
 
@@ -143,9 +146,6 @@ export type NavArea = keyof typeof NAV_AREAS;
 
 export function navAreaForPath(pathname: string): NavArea | null {
   if (pathname === "/app" || pathname.startsWith("/app/bots")) return "agents";
-  if (pathname.startsWith("/app/agent") && !pathname.startsWith("/app/agents"))
-    return "rouge";
-  if (pathname.startsWith("/app/work")) return "rouge";
   if (pathname.startsWith("/app/coding")) return "code";
   return null;
 }

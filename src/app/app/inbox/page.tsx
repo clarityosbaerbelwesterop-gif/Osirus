@@ -46,7 +46,7 @@ export default async function InboxPage({
     listApprovals(identity, "pending", 50),
   ]);
 
-  // A Code or Rouge Agent run opens on its own page, where its approval
+  // A Code run or an agent task opens on its own page, where its approval
   // card is; a plain link to /app would open the chat instead.
   const sessionHref = (sessionId: string | null, surface?: unknown) =>
     sessionId

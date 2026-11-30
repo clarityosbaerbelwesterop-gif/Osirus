@@ -256,12 +256,12 @@ export const Composer = forwardRef<
           placeholder={
             props.running
               ? chrome === "agent"
-                ? "Der Rouge Agent arbeitet …"
+                ? "Osirus arbeitet …"
                 : "Osirus arbeitet…"
               : chrome === "chat"
                 ? "Nachricht"
                 : chrome === "agent"
-                  ? "Beschreibe das Ziel – der Rouge Agent erledigt den Rest …"
+                  ? "Beschreibe die Aufgabe …"
                   : "Beschreibe, was erledigt werden soll…"
           }
           disabled={props.running}

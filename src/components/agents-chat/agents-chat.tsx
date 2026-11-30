@@ -6,6 +6,7 @@ import {
   Bot,
   Check,
   ChevronRight,
+  Code2,
   Copy,
   FileText,
   Globe,
@@ -20,7 +21,6 @@ import {
   VolumeX,
   Wrench,
   X,
-  Zap,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -510,15 +510,17 @@ const MessageView = memo(function MessageView(props: {
                 <span>Neu</span>
               </button>
             ) : null}
-            <button
-              type="button"
-              className="ac-action"
-              onClick={() => props.onHandoff(message.content)}
-              title="Als Auftrag an den Rouge Agent übergeben"
-            >
-              <Zap size={14} aria-hidden="true" />
-              <span>Rouge Agent</span>
-            </button>
+            {message.content.includes("```") ? (
+              <button
+                type="button"
+                className="ac-action"
+                onClick={() => props.onHandoff(message.content)}
+                title="Als Aufgabe an Code übergeben: Code arbeitet sie in deinem Repository ab"
+              >
+                <Code2 size={14} aria-hidden="true" />
+                <span>An Code</span>
+              </button>
+            ) : null}
             {message.partial ? (
               <span className="ac-model-tag">abgebrochen</span>
             ) : null}
@@ -1207,20 +1209,21 @@ export function AgentsChat(props: {
       });
   };
 
+  // An answer with code goes to Code as a task: the question, then the
+  // answer as context (Code takes up to 1,500 characters; the person picks
+  // the repository there).
   const handoff = (answer: string) => {
     const lastUser = [...messages]
       .reverse()
       .find((message) => message.role === "user");
-    const prompt = [
-      lastUser ? `Aufgabe: ${lastUser.content}` : "",
+    const task = [
+      lastUser ? `Aufgabe: ${lastUser.content.slice(0, 600)}` : "",
       `Kontext aus dem Chat:\n${answer}`,
     ]
       .filter(Boolean)
       .join("\n\n")
-      .slice(0, 6000);
-    router.push(
-      `/app/agent?new=1&prompt=${encodeURIComponent(prompt)}` as Route,
-    );
+      .slice(0, 1500);
+    router.push(`/app/coding?new=1&task=${encodeURIComponent(task)}` as Route);
   };
 
   const empty = messages.length === 0;

@@ -5,8 +5,7 @@ import { listGatewayModels, type GatewayModel } from "../gateway/models";
 import { completeGateway } from "../gateway/stream";
 import { recordGatewayCall } from "../gateway/usage";
 
-// Photos in every surface (owner's request 2026-11-25: Chat, Code, Rouge
-// Agent, Bots). An image is read once, at upload, by a model that sees
+// Photos in every surface (owner's request 2026-11-25: Chat, Code, Bots). An image is read once, at upload, by a model that sees
 // images: all visible text word for word, then what the picture shows. The
 // result is stored as the attachment's text, so every surface that reads
 // attachments (chat context, the runtime's retrieval) reads the photo too,

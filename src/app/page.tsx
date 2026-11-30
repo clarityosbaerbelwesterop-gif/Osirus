@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Osirus – Dein KI-Team mit Freigabeknopf",
   description:
-    "Osirus von ClarityCompassAI ist dein KI-Team für Chat, Aufgaben und Code. Antworten mit Quellen, das passende Modell wählt Osirus selbst, jede Aktion nach außen erst nach deiner Freigabe. Gehostet in der EU.",
+    "Osirus von ClarityCompassAI ist dein KI-Team für Chat, Bots und Code. Antworten mit Quellen, das passende Modell wählt Osirus selbst, jede Aktion nach außen erst nach deiner Freigabe. Gehostet in der EU.",
   alternates: { canonical: "/" },
 };
 
@@ -34,7 +34,7 @@ export default async function HomePage() {
     operatingSystem: "Web",
     url: absoluteUrl("/"),
     description:
-      "KI-Team für Chat, autonome Aufgaben und Code, mit Freigabe vor jeder Aktion nach außen.",
+      "KI-Team für Chat, Bots und Code, mit Freigabe vor jeder Aktion nach außen.",
     publisher: { "@type": "Organization", name: "ClarityCompassAI" },
   };
 
@@ -106,10 +106,9 @@ export default async function HomePage() {
           </h1>
           <div className="ln-hero-foot">
             <p className="ln-lede">
-              Osirus antwortet mit Quellen, erledigt Aufgaben selbstständig und
-              arbeitet in deinen Repositories. Für jede Aufgabe wählt es das
-              passende Modell; alles, was nach außen wirkt, wartet auf deine
-              Freigabe.
+              Osirus antwortet mit Quellen, arbeitet mit deinen Bots und in
+              deinen Repositories. Für jede Aufgabe wählt es das passende
+              Modell; alles, was nach außen wirkt, wartet auf deine Freigabe.
               {freeTier
                 ? " Zum Einstieg steht ein begrenztes kostenloses Kontingent bereit."
                 : ""}
@@ -171,20 +170,9 @@ export default async function HomePage() {
                 Gruppenchat arbeiten mehrere zusammen.
               </p>
             </li>
-            <li id="agent">
-              <span className="ln-num" aria-hidden="true">
-                03
-              </span>
-              <h3>Agent</h3>
-              <p>
-                Ziele statt Prompts. Der Agent plant, recherchiert und arbeitet
-                mit GitHub, Datenbanken oder eigenen MCP-Servern; vor jedem
-                schreibenden Schritt fragt er dich.
-              </p>
-            </li>
             <li id="code">
               <span className="ln-num" aria-hidden="true">
-                04
+                03
               </span>
               <h3>Code</h3>
               <p>

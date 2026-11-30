@@ -29,7 +29,7 @@ export function BotOrb({
   size?: number;
   state?: OrbState;
   className?: string;
-  /** Fixed colours for a surface's own orb (Rouge Agent, Code). */
+  /** Fixed colours for a surface's own orb (an agent task, Code). */
   hues?: [number, number, number];
 }) {
   const [h1, h2, h3] = hues ?? orbHues(seed);

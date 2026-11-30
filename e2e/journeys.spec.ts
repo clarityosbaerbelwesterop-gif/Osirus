@@ -501,7 +501,7 @@ test("work recommends a model, a reviewer and sub-agents", async ({ page }) => {
   await expect(
     page.getByText(/Platzhalter PLACEHOLDER_EXECUTOR_S/),
   ).toBeVisible();
-  // No retired model name in the studio ("Rouge Agent" in the navigation is the product area).
+  // No retired model name in the studio.
   await expect(page.getByText("ROUGE", { exact: true })).toHaveCount(0);
   const count = page.getByRole("spinbutton", { name: "Anzahl Subagents" });
   await count.fill("1");
@@ -594,7 +594,7 @@ test("history: every area is listed and can be filtered", async ({ page }) => {
   await mockApis(page);
   await openSurface(page, "history");
   await expect(page.getByRole("link", { name: /Launch-Team/ })).toBeVisible();
-  await page.getByRole("button", { name: /^Rouge Agent/ }).click();
+  await page.getByRole("button", { name: /^Aufträge/ }).click();
   await expect(
     page.getByRole("link", { name: /Release-Notes schreiben/ }),
   ).toBeVisible();
@@ -676,45 +676,40 @@ test("agents: a refused message explains why and offers a retry", async ({
   ).toBeVisible();
 });
 
-test("agents: an answer can go to the Rouge Agent as a task", async ({
+test("agents: an answer with code can go to Code as a task", async ({
   page,
 }) => {
   await mockApis(page);
   await openSurface(page, "agents-thread");
-  await page.getByRole("button", { name: "Rouge Agent" }).last().click();
-  await page.waitForURL(/\/app\/agent\?new=1&prompt=/);
-  expect(
-    decodeURIComponent(new URL(page.url()).searchParams.get("prompt") ?? ""),
-  ).toContain("Aufgabe: Wie migriere ich eine Postgres Job-Queue");
+  // The Rouge Agent left the product (2026-11-30): no handoff to it.
+  await expect(page.getByRole("button", { name: /Rouge/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "An Code" }).last().click();
+  await page.waitForURL(/\/app\/coding\?new=1&task=/);
+  const task = new URL(page.url()).searchParams.get("task") ?? "";
+  expect(task).toContain("Aufgabe: Wie migriere ich eine Postgres Job-Queue");
+  expect(task.length).toBeLessThanOrEqual(1500);
 });
 
-test("rouge agent: a suggested task fills the composer and Osirus picks the model", async ({
+test("a past agent task is read-only and points to Agents and Code", async ({
   page,
 }) => {
   await mockApis(page);
-  let runBody: unknown = null;
-  await page.route("**/api/runtime", (route) => {
-    runBody = route.request().postDataJSON();
-    return route.fulfill({
-      status: 200,
-      contentType: "text/event-stream",
-      body: "",
-    });
-  });
-  await openSurface(page, "rouge-empty");
+  await openSurface(page, "agent-archive");
+  await expect(page.getByText("Schreibe die Release-Notes")).toBeVisible();
+  const notice = page.getByRole("region", { name: "Früherer Auftrag" });
+  await expect(notice).toContainText("nur zum Lesen");
+  await expect(notice.getByRole("link", { name: "Zu Agents" })).toHaveAttribute(
+    "href",
+    "/app",
+  );
   await expect(
-    page.getByRole("heading", { name: "Rouge Agent", level: 2 }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: /Plane eine Datenbank-Migration/ })
-    .click();
-  const composer = page.getByRole("textbox", { name: "Nachricht an Osirus" });
-  await expect(composer).toHaveValue(/Plane eine Datenbank-Migration/);
-  await composer.press("Enter");
-  await expect
-    .poll(() => runBody)
-    .toMatchObject({ surface: "agent", mode: "agent" });
-  expect(runBody).not.toHaveProperty("modelId");
+    notice.getByRole("link", { name: "Code öffnen" }),
+  ).toHaveAttribute("href", "/app/coding");
+  await expect(
+    page.getByRole("textbox", { name: "Nachricht an Osirus" }),
+  ).toHaveCount(0);
+  // Nothing in the navigation leads to the Rouge Agent any more.
+  await expect(page.getByRole("link", { name: /Rouge/ })).toHaveCount(0);
 });
 
 test("tour: a new account is walked through every part and can start a first task", async ({
@@ -727,14 +722,13 @@ test("tour: a new account is walked through every part and can start a first tas
   await expect(
     tour.getByRole("heading", { name: "Willkommen bei Osirus, Bärbel" }),
   ).toBeVisible();
-  await expect(tour.getByText("Schritt 1 von 8")).toBeVisible();
+  await expect(tour.getByText("Schritt 1 von 7")).toBeVisible();
   // Focus is inside the dialog, and the keyboard drives it.
   await expect(tour.getByRole("button", { name: "Los geht's" })).toBeVisible();
   await tour.getByRole("button", { name: "Los geht's" }).click();
   const titles = [
     "Agents: einfach fragen",
     "Bots: deine Spezialisten",
-    "Rouge Agent: erledigt Aufgaben",
     "Code: dein Entwickler",
     "Verbindungen: deine Werkzeuge",
     "Kontingent, Pläne und Sicherheit",
@@ -742,7 +736,7 @@ test("tour: a new account is walked through every part and can start a first tas
   ];
   for (const [index, title] of titles.entries()) {
     await expect(tour.getByRole("heading", { name: title })).toBeVisible();
-    await expect(tour.getByText(`Schritt ${index + 2} von 8`)).toBeVisible();
+    await expect(tour.getByText(`Schritt ${index + 2} von 7`)).toBeVisible();
     if (index < titles.length - 1)
       await tour.getByRole("button", { name: "Weiter" }).click();
   }
@@ -755,8 +749,8 @@ test("tour: a new account is walked through every part and can start a first tas
   const ask = tour.getByRole("link", { name: /Eine Frage stellen/ });
   await expect(ask).toHaveAttribute("href", /^\/app\?prompt=/);
   await expect(
-    tour.getByRole("link", { name: /Eine Aufgabe übergeben/ }),
-  ).toHaveAttribute("href", /^\/app\/agent\?new=1&prompt=/);
+    tour.getByRole("link", { name: /Eine Recherche starten/ }),
+  ).toHaveAttribute("href", /^\/app\?prompt=/);
   await tour.getByRole("button", { name: "Fertig" }).click();
   await expect(tour).toBeHidden();
 });
@@ -771,7 +765,7 @@ test("tour: skipping closes it and Escape does too after a replay", async ({
   await expect(tour).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new Event("osirus:tour")));
   await expect(tour).toBeVisible();
-  await expect(tour.getByText("Schritt 1 von 8")).toBeVisible();
+  await expect(tour.getByText("Schritt 1 von 7")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(tour).toBeHidden();
 });
@@ -898,23 +892,23 @@ test("agents: a chat is shared as a read-only link and can be turned off", async
   ).toBeVisible();
 });
 
-test("live runs: the Rouge Agent and Code show their orb, the current step and what they just did", async ({
+test("live runs: a task and Code show their orb, the current step and what they just did", async ({
   page,
 }) => {
   await mockApis(page);
   await page.goto("/ui-fixtures/live-runs");
   const runs = page.locator(".live-run");
   await expect(runs).toHaveCount(2);
-  const rouge = runs.nth(0);
-  await expect(rouge).toHaveAttribute("data-kind", "agent");
-  await expect(rouge.locator(".orb")).toHaveCount(1);
-  await expect(rouge.getByRole("status")).toHaveText(
+  const task = runs.nth(0);
+  await expect(task).toHaveAttribute("data-kind", "agent");
+  await expect(task.locator(".orb")).toHaveCount(1);
+  await expect(task.getByRole("status")).toHaveText(
     "Denise nach dem Deployment gefragt",
   );
   await expect(
-    rouge.getByText("Florian nach dem Datenmodell gefragt"),
+    task.getByText("Florian nach dem Datenmodell gefragt"),
   ).toBeVisible();
-  await expect(rouge.getByText(/Rouge Agent · seit/)).toBeVisible();
+  await expect(task.getByText(/Osirus · seit/)).toBeVisible();
   const code = runs.nth(1);
   await expect(code).toHaveAttribute("data-kind", "coding");
   await expect(code.getByRole("status")).toHaveText(

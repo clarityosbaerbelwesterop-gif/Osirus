@@ -1254,7 +1254,7 @@ export function ago(ms: number) {
   return new Date(Date.now() - ms).toISOString();
 }
 
-/** A run at work, for the live activity of the Rouge Agent and Code. */
+/** A run at work, for the live activity of an agent task and Code. */
 export function liveRunFixture(kind: "agent" | "coding"): RunSnapshot {
   const base = codingRunFixture("active");
   const now = Date.now();

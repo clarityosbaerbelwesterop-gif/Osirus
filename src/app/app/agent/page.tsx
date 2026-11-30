@@ -1,48 +1,47 @@
-import { RougeAgentSurface } from "@/components/rouge/rouge-agent-surface";
-import { currentSubscription } from "@/lib/billing/store";
-import { modelAccessFor } from "@/lib/gateway/access";
+import type { Route } from "next";
+import { redirect } from "next/navigation";
+import { ChatHub } from "@/components/chat/chat-hub";
+import { PastTaskNotice } from "@/components/chat/past-task-notice";
 import { loadSurfaceThread } from "@/lib/product/surface-thread";
 import { requireProductSession } from "@/lib/product/session";
 
 export const dynamic = "force-dynamic";
 
-/** Rouge Agent: autonomous runs with tools, approvals and a reviewer pass. */
-export default async function RougeAgentPage({
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Past tasks of the agent surface, read-only. The Rouge Agent left the
+ * product (owner's decision 2026-11-30): this page takes no new task, and a
+ * visit without a past task opens Agents. Tasks an automation ran stay here
+ * too, with their results.
+ */
+export default async function AgentArchivePage({
   searchParams,
 }: {
-  searchParams: Promise<{ session?: string; new?: string; prompt?: string }>;
+  searchParams: Promise<{ session?: string }>;
 }) {
-  const { identity, user } = await requireProductSession();
   const params = await searchParams;
-  const [state, access, subscription] = await Promise.all([
-    loadSurfaceThread({
-      userId: identity.userId,
-      workspaceId: identity.workspaceId,
-      surface: "agent",
-      session: params.session,
-      // A new page visit starts a new task; old tasks open from the sidebar.
-      fresh: params.session ? params.new : "1",
-    }),
-    modelAccessFor({
-      userId: identity.userId,
-      email: user.email,
-      emailVerified: user.emailVerified,
-    }),
-    currentSubscription(identity.userId).catch(() => null),
-  ]);
+  if (!params.session || !UUID.test(params.session)) redirect("/app" as Route);
+  const { identity } = await requireProductSession();
+  const state = await loadSurfaceThread({
+    userId: identity.userId,
+    workspaceId: identity.workspaceId,
+    surface: "agent",
+    session: params.session,
+  });
+  if (!state.sessionId) redirect("/app" as Route);
 
   return (
-    <RougeAgentSurface
-      key={`agent:${state.sessionId ?? `new:${params.prompt ?? ""}`}`}
+    <ChatHub
+      key={`agent:${state.sessionId}`}
+      kind="agent"
+      titleFallback="Auftrag"
       workspaceName={identity.workspaceName}
       initialSessionId={state.sessionId}
       initialMessages={state.messages}
       initialRunId={state.activeRunId}
       initialSnapshotRunId={state.recentRunId}
-      initialPrompt={params.prompt?.slice(0, 8000) ?? null}
-      // The Rouge Agent runs on premium models: a paid plan's (owner's
-      // decision 2026-11-25). Past tasks stay readable on the free plan.
-      planLocked={access.freeOnly ? { trialEligible: !subscription } : null}
+      locked={<PastTaskNotice />}
     />
   );
 }
