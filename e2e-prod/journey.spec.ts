@@ -117,6 +117,8 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     await page.locator('input[name="name"]').fill("Journey Prüfung");
     await page.locator('input[name="email"]').fill(email);
     await page.locator('input[name="password"]').fill(password);
+    // Age verification (2026-11-30): 18 or over, only the confirmation is kept.
+    await page.locator('input[name="birthDate"]').fill("1990-05-17");
     await page.locator("#accept-terms").check();
     await page.locator("#accept-privacy").check();
     await page.getByRole("button", { name: "Konto erstellen" }).click();

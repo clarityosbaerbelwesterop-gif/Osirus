@@ -73,7 +73,8 @@ vi.mock("../src/lib/billing/stripe", async (importOriginal) => {
 });
 
 const { POST } = await import("../src/app/api/billing/webhook/route");
-const { handleStripeEvent } = await import("../src/lib/billing/webhook");
+const { handleStripeEvent, planOfSubscription, syncCheckoutSession } =
+  await import("../src/lib/billing/webhook");
 const { planForPrice } = await import("../src/lib/billing/stripe");
 const { quotaStatusFor } = await import("../src/lib/billing/enforce");
 const store = await import("../src/lib/billing/store");
@@ -527,5 +528,177 @@ describe("billing tables and usage", () => {
     expect(status.reason).toBe("quota_exhausted");
     expect(status.retryAfterMs).toBeGreaterThan(3.9 * 3_600_000);
     expect(status.retryAfterMs).toBeLessThanOrEqual(4 * 3_600_000);
+  });
+});
+
+// Back from Stripe Checkout (owner's question 2026-11-30: does every payment
+// unlock safely?). The plan is unlocked at once from what Stripe reports for
+// the Checkout Session; the browser supplies only the id to look up.
+describe("back from Checkout", () => {
+  function checkoutSession(input: {
+    id?: string;
+    userId: string;
+    customer: string;
+    subscription?: string;
+    status?: string;
+  }) {
+    return {
+      id: input.id ?? "cs_test_return",
+      object: "checkout.session",
+      mode: "subscription",
+      status: input.status ?? "complete",
+      client_reference_id: input.userId,
+      customer: input.customer,
+      subscription: input.subscription ?? null,
+    } as unknown as Stripe.Checkout.Session;
+  }
+
+  const deps = {
+    retrieveSubscription: async (id: string) =>
+      holder.subscriptions.get(id) as Stripe.Subscription,
+    planForPrice: (id: string | null | undefined) => planForPrice(id),
+    upsertSubscription: store.upsertSubscription,
+  };
+
+  function sync(session: Stripe.Checkout.Session, userId = tenant.userId) {
+    return syncCheckoutSession(
+      {
+        sessionId: session.id,
+        userId,
+        now: new Date(),
+        retrieveCheckoutSession: async () => session,
+        customerIdFor: store.customerIdFor,
+      },
+      deps,
+    );
+  }
+
+  it("unlocks the plan at once from Stripe's own session", async () => {
+    await store.saveCustomer(tenant.userId, "cus_return");
+    holder.subscriptions.set(
+      "sub_return",
+      subscription({
+        id: "sub_return",
+        customer: "cus_return",
+        price: PRICES.STRIPE_PRICE_PRO,
+        status: "trialing",
+      }),
+    );
+    expect(
+      await sync(
+        checkoutSession({
+          userId: tenant.userId,
+          customer: "cus_return",
+          subscription: "sub_return",
+        }),
+      ),
+    ).toEqual({ state: "active", plan: "pro", status: "trialing" });
+    expect((await quotaStatusFor(tenant.userId)).plan).toBe("pro");
+  });
+
+  it("refuses another person's session or customer, and stores nothing", async () => {
+    await store.saveCustomer(tenant.userId, "cus_mine");
+    const other = await db.seedTenant("billing-other");
+    await store.saveCustomer(other.userId, "cus_theirs");
+    holder.subscriptions.set(
+      "sub_theirs",
+      subscription({
+        id: "sub_theirs",
+        customer: "cus_theirs",
+        price: PRICES.STRIPE_PRICE_ULTRA_200,
+        status: "active",
+      }),
+    );
+    // Someone else's session id, pasted into my return address.
+    expect(
+      await sync(
+        checkoutSession({
+          userId: other.userId,
+          customer: "cus_theirs",
+          subscription: "sub_theirs",
+        }),
+      ),
+    ).toEqual({ state: "refused", reason: "not_this_person" });
+    // A session that names me but pays from another customer.
+    expect(
+      await sync(
+        checkoutSession({
+          userId: tenant.userId,
+          customer: "cus_theirs",
+          subscription: "sub_theirs",
+        }),
+      ),
+    ).toEqual({ state: "refused", reason: "not_this_customer" });
+    expect(await rowsFor(tenant.userId)).toEqual([]);
+    expect((await quotaStatusFor(tenant.userId)).plan).not.toBe("ultra_200");
+  });
+
+  it("waits while Stripe has not completed the session", async () => {
+    await store.saveCustomer(tenant.userId, "cus_open");
+    expect(
+      await sync(
+        checkoutSession({
+          userId: tenant.userId,
+          customer: "cus_open",
+          status: "open",
+        }),
+      ),
+    ).toEqual({ state: "pending" });
+    expect(await rowsFor(tenant.userId)).toEqual([]);
+  });
+
+  it("lets every later webhook event apply over it", async () => {
+    await store.saveCustomer(tenant.userId, "cus_later");
+    const base = {
+      id: "sub_later",
+      customer: "cus_later",
+      price: PRICES.STRIPE_PRICE_PRO,
+      userId: tenant.userId,
+    };
+    holder.subscriptions.set(
+      "sub_later",
+      subscription({ ...base, status: "active" }),
+    );
+    await sync(
+      checkoutSession({
+        userId: tenant.userId,
+        customer: "cus_later",
+        subscription: "sub_later",
+      }),
+    );
+    // Cancelled in the same second (Stripe's times are whole seconds).
+    holder.subscriptions.set(
+      "sub_later",
+      subscription({ ...base, status: "canceled" }),
+    );
+    const response = await deliver(
+      event(
+        "customer.subscription.deleted",
+        { id: "sub_later", customer: "cus_later" },
+        Math.floor(Date.now() / 1000),
+      ),
+    );
+    expect(await response.json()).toMatchObject({ handled: true });
+    expect(await rowsFor(tenant.userId)).toEqual([
+      expect.objectContaining({ status: "canceled" }),
+    ]);
+    expect((await quotaStatusFor(tenant.userId)).plan).toBe("free");
+  });
+
+  it("counts the plan the price pays for, not the checkout's old tag", () => {
+    const changed = {
+      ...subscription({
+        id: "sub_tag",
+        customer: "cus_tag",
+        price: "price_not_configured",
+        status: "active",
+      }),
+      metadata: { plan: "pro" },
+    } as unknown as Stripe.Subscription;
+    (changed.items.data[0]!.price as { metadata?: unknown }).metadata = {
+      osirus_plan: "developer",
+    };
+    expect(planOfSubscription(changed, () => null)).toBe("developer");
+    expect(planOfSubscription(changed, () => "ultra_100")).toBe("ultra_100");
   });
 });

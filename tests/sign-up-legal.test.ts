@@ -83,6 +83,7 @@ describe("sign-up legal acceptance", () => {
           password: "long-enough",
           acceptTerms: "on",
           acceptPrivacy: "on",
+          birthDate: "1990-05-17",
         }),
       ),
     ).rejects.toThrow("redirect:/app");
@@ -92,6 +93,47 @@ describe("sign-up legal acceptance", () => {
       email: "ada@example.com",
       password: "long-enough",
     });
+  });
+});
+
+// Age verification (owner's request 2026-11-30): 18 or over, from the date
+// of birth, before any account exists.
+describe("sign-up age verification", () => {
+  beforeEach(() => {
+    email.mockClear();
+    requireAuthConfiguration.mockClear();
+  });
+
+  const legal = {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "long-enough",
+    acceptTerms: "on",
+    acceptPrivacy: "on",
+  };
+
+  it("asks for the date of birth on the form", () => {
+    const html = renderToStaticMarkup(createElement(SignUpForm, {}));
+    expect(html).toContain("Geburtsdatum");
+    expect(html).toMatch(
+      /name="birthDate"[^>]*type="date"|type="date"[^>]*name="birthDate"/,
+    );
+    expect(html).toContain("nicht das Datum");
+  });
+
+  it("creates no account without a date of birth or for someone under 18", async () => {
+    const missing = await signUpWithEmail(null, form(legal));
+    expect(missing?.error).toMatch(/Geburtsdatum/);
+    const young = new Date();
+    young.setFullYear(young.getFullYear() - 17);
+    const minor = await signUpWithEmail(
+      null,
+      form({ ...legal, birthDate: young.toISOString().slice(0, 10) }),
+    );
+    expect(minor?.error).toMatch(/erst ab 18 Jahren/);
+    expect(minor?.values).toEqual({ name: "Ada", email: "ada@example.com" });
+    expect(email).not.toHaveBeenCalled();
+    expect(requireAuthConfiguration).not.toHaveBeenCalled();
   });
 });
 
@@ -110,6 +152,7 @@ describe("sign-up failures", () => {
         password: "long-enough",
         acceptTerms: "on",
         acceptPrivacy: "on",
+        birthDate: "1990-05-17",
       }),
     );
     expect(result?.exists).toBe(true);

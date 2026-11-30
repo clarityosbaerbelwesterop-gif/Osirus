@@ -1027,3 +1027,59 @@
     background: none;
   }
 }
+
+/* Back from Stripe Checkout: one line on the plan's unlock. */
+.billing-return {
+  position: fixed;
+  z-index: 60;
+  top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(calc(100% - 2 * var(--space-4)), 34rem);
+  padding: var(--space-3) var(--space-4);
+  transform: translateX(-50%);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 18%));
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  animation: billing-return-in 280ms var(--ease-spring, ease-out) both;
+}
+
+.billing-return p {
+  flex: 1;
+  margin: 0;
+}
+
+.billing-return-active {
+  border-color: color-mix(
+    in srgb,
+    var(--color-success, #16a34a) 45%,
+    var(--color-border)
+  );
+}
+
+.billing-return-close {
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+@keyframes billing-return-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .billing-return {
+    animation: none;
+  }
+}

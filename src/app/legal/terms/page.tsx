@@ -109,8 +109,9 @@ export default function TermsPage() {
       <h2>§ 4 Registrierung und Konto</h2>
       <p>
         (1) Die Nutzung setzt ein Konto voraus, per E-Mail und Passwort oder
-        über GitHub. Osirus richtet sich an Personen ab 18 Jahren. Die Angaben
-        bei der Registrierung müssen zutreffen.
+        über GitHub. Osirus richtet sich an Personen ab 18 Jahren; vor der
+        ersten Nutzung bestätigst du dein Alter mit deinem Geburtsdatum. Die
+        Angaben bei der Registrierung müssen zutreffen.
       </p>
       <p>
         (2) Du hältst deine Zugangsdaten geheim und informierst uns

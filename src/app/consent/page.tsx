@@ -2,8 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { OsirusMark } from "@/components/shell/osirus-mark";
 import { ensureOsirusUser } from "@/lib/auth/bootstrap";
-import { consentIsCurrent } from "@/lib/legal/store";
-import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { consentIsCurrent, legalAcceptances } from "@/lib/legal/store";
+import { LEGAL_VERSIONS, staleLegalDocuments } from "@/lib/legal/versions";
 import { loadAuthUser } from "@/lib/product/session";
 import { ConsentForm } from "./consent-form";
 
@@ -19,6 +19,8 @@ export default async function ConsentPage() {
   if (!authUser) redirect("/auth/sign-in");
   await ensureOsirusUser(authUser);
   if (await consentIsCurrent(authUser.id)) redirect("/app");
+  const missing = staleLegalDocuments(await legalAcceptances(authUser.id));
+  const onlyAge = missing.length === 1 && missing[0] === "age";
   return (
     <main className="auth-page">
       <section className="auth-card">
@@ -26,12 +28,13 @@ export default async function ConsentPage() {
           <OsirusMark size={24} />
           Osirus
         </p>
-        <h1>Zustimmung</h1>
+        <h1>{onlyAge ? "Altersbestätigung" : "Zustimmung"}</h1>
         <p className="auth-lede">
-          Bevor du Osirus nutzt, bestätigst du die aktuellen Texte. Jedes
-          Häkchen gilt nur für die genannte Fassung und ist nicht vorausgewählt.
+          {onlyAge
+            ? "Osirus ist ab 18 Jahren. Bitte gib einmal dein Geburtsdatum an; gespeichert wird nur, dass du volljährig bist."
+            : "Bevor du Osirus nutzt, bestätigst du die aktuellen Texte. Jedes Häkchen gilt nur für die genannte Fassung und ist nicht vorausgewählt."}
         </p>
-        <ConsentForm versions={LEGAL_VERSIONS} />
+        <ConsentForm versions={LEGAL_VERSIONS} missing={missing} />
         <p className="auth-footer">
           <Link href="/legal/terms">AGB</Link>
           {" · "}

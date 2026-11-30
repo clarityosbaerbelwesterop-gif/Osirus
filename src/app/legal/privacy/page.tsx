@@ -124,6 +124,12 @@ export default function PrivacyPage() {
           Text wesentlich, bitten wir erneut um Bestätigung.
         </li>
         <li>
+          <strong>Altersbestätigung:</strong> Vor der ersten Nutzung gibst du
+          dein Geburtsdatum an. Wir prüfen damit, dass du mindestens 18 Jahre
+          alt bist, und speichern nur diese Bestätigung mit Zeitpunkt, nicht das
+          Datum selbst.
+        </li>
+        <li>
           <strong>Zweck:</strong> Konto bereitstellen, dich sicher anmelden,
           Passwort zurücksetzen, Nachweis der Zustimmungen.
         </li>
@@ -620,7 +626,9 @@ export default function PrivacyPage() {
 
       <h2>25. Mindestalter</h2>
       <p>
-        Osirus richtet sich an Personen ab 18 Jahren. Wir verarbeiten nicht
+        Osirus richtet sich an Personen ab 18 Jahren. Vor der ersten Nutzung
+        bestätigst du dein Alter mit deinem Geburtsdatum (Abschnitt 4); wer
+        unter 18 ist, kann kein Konto einrichten. Wir verarbeiten nicht
         wissentlich Daten von Kindern. Erfahren wir davon, löschen wir das
         Konto.
       </p>
