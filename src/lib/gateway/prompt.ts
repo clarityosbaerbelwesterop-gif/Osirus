@@ -41,6 +41,8 @@ export function chatErrorMessage(code: string) {
       return "Osirus ist gerade stark ausgelastet. Bitte in einem Moment noch einmal senden.";
     case "timeout":
       return "Die Antwort hat zu lange gedauert. Bitte noch einmal senden.";
+    case "time_limit":
+      return "Die Antwort hat das Zeitlimit von fünf Minuten erreicht. Der geschriebene Teil ist gespeichert; schreib „weiter“, dann geht es an dieser Stelle weiter.";
     case "empty_response":
     case "invalid_stream":
       return "Die Antwort kam unvollständig an. Bitte noch einmal senden.";

@@ -4,10 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // not end the plan; the next model gets the question. A clear "no command"
 // is respected.
 
-const replies = vi.hoisted(() => ({ queue: [] as Array<string | Error> }));
+const replies = vi.hoisted(() => ({
+  queue: [] as Array<string | Error>,
+  calls: [] as Array<{ maxTokens?: number; signal?: AbortSignal }>,
+}));
 
 vi.mock("../src/lib/gateway/stream", () => ({
-  completeGateway: async () => {
+  completeGateway: async (call: {
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }) => {
+    replies.calls.push(call);
     const next = replies.queue.shift();
     if (next instanceof Error) throw next;
     return { text: next ?? "", usage: {} };
@@ -31,7 +38,7 @@ const limited = [
   { ref: "nv:llama", provider: "nv" },
 ] as never;
 
-async function plan(list: never = models) {
+async function plan(list: never = models, deadline?: number) {
   const { modelPlanner } = await import("../src/lib/agents/bot-computer");
   return modelPlanner({
     identity: {} as never,
@@ -39,11 +46,12 @@ async function plan(list: never = models) {
     models: list,
     botName: "Rechner",
     message: "Rechne mit Python auf deinem Computer 2 hoch 64 aus",
-  })([]);
+  })([], deadline === undefined ? undefined : { deadline });
 }
 
 beforeEach(() => {
   replies.queue = [];
+  replies.calls = [];
   vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
 
@@ -82,6 +90,27 @@ describe("the bot computer's planner", () => {
     expect(await plan()).toBeNull();
     expect(replies.queue).toEqual([]);
   });
+
+  // Owner's request 2026-11-30: enough capacity for every bot. A command
+  // that writes a whole program (a heredoc) needs room; 900 tokens cut it.
+  it("gives a model room for a whole program", async () => {
+    replies.queue = ['{"command": "echo 1", "reason": ""}'];
+    await plan();
+    expect(replies.calls[0]!.maxTokens).toBeGreaterThanOrEqual(3_000);
+  });
+
+  it("asks nothing when the computer phase is over, and no call outlives it", async () => {
+    replies.queue = ['{"command": "echo 1", "reason": ""}'];
+    expect(await plan(models, Date.now() + 1_000)).toBeNull();
+    expect(replies.calls).toHaveLength(0);
+    // With time left, the call carries a signal that ends with the phase.
+    replies.queue = ['{"command": "echo 1", "reason": ""}'];
+    await plan(models, Date.now() + 4_000);
+    const signal = replies.calls[0]!.signal!;
+    expect(signal.aborted).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 4_300));
+    expect(signal.aborted).toBe(true);
+  }, 10_000);
 
   it("tells the planner that an explicit request needs a command", async () => {
     const { computerPlanMessages } =

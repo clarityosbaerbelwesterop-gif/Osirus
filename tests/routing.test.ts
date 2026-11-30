@@ -10,6 +10,7 @@ import {
 } from "@/lib/gateway/models";
 import {
   botTier,
+  botTierFor,
   botWantsCoding,
   candidatesFor,
   classifyDifficulty,
@@ -115,10 +116,24 @@ describe("bots", () => {
     expect(botTier({ name: "Rechtsberater", system_prompt: "Jurist" })).toBe(
       "top",
     );
-    expect(botTier({ name: "Übersetzer" })).toBe("fast");
+    // Every bot at least the everyday class (owner's request 2026-11-30).
+    expect(botTier({ name: "Übersetzer" })).toBe("balanced");
     expect(botTier({ name: "Mia", system_prompt: "Sei freundlich." })).toBe(
       "balanced",
     );
+  });
+
+  it("moves a bot up a class for a message harder than its role", () => {
+    const helper = { name: "Mia", system_prompt: "Sei freundlich." };
+    expect(botTierFor(helper, { message: "Hallo" })).toBe("balanced");
+    expect(
+      botTierFor(helper, {
+        message:
+          "Vergleiche die Architektur von drei Datenbanken für unsere Migration und beweise, welche bei 10 Mio. Zeilen am besten skaliert.",
+      }),
+    ).toBe("top");
+    // An expert stays on top for a greeting.
+    expect(botTierFor({ name: "Jurist" }, { message: "Hallo" })).toBe("top");
   });
 
   it("prefers coding models for engineering bots", () => {

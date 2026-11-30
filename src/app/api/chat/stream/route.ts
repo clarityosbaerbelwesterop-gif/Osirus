@@ -35,7 +35,7 @@ import {
   type GatewayModel,
 } from "@/lib/gateway/models";
 import {
-  botTier,
+  botTierFor,
   botWantsCoding,
   candidatesFor,
   classifyDifficulty,
@@ -45,6 +45,7 @@ import {
   tierOf,
   wantsReasoning,
 } from "@/lib/gateway/routing";
+import { CHAT_LIMITS } from "@/lib/gateway/chat-limits";
 import { chatErrorMessage, chatSystemPrompt } from "@/lib/gateway/prompt";
 import { estimateTokens, recordGatewayCall } from "@/lib/gateway/usage";
 import {
@@ -126,6 +127,7 @@ function retryAfterOf(error: unknown) {
 }
 
 export async function POST(request: Request) {
+  const requestStarted = Date.now();
   const session = await loadProductSession();
   if (!session) return json({ error: "unauthorized" }, 401);
   if (!hasSameOrigin(request)) return json({ error: "invalid_origin" }, 403);
@@ -247,16 +249,17 @@ export async function POST(request: Request) {
   // A bot answers on one model chosen by what it does; the plain chat on one
   // chosen by how hard the thread is. A thread keeps its model and only moves
   // up a class for a harder follow-up.
+  const difficulty = {
+    message: body.message,
+    historyChars: history.turns.reduce(
+      (sum, turn) => sum + turn.content.length,
+      0,
+    ),
+    attachments: body.attachmentIds.length,
+  };
   const wanted = bot
-    ? botTier(bot)
-    : classifyDifficulty({
-        message: body.message,
-        historyChars: history.turns.reduce(
-          (sum, turn) => sum + turn.content.length,
-          0,
-        ),
-        attachments: body.attachmentIds.length,
-      }).tier;
+    ? botTierFor(bot, difficulty)
+    : classifyDifficulty(difficulty).tier;
   // Reading web sources well needs at least the everyday class.
   const asked = body.web ? higherTier(wanted, "balanced") : wanted;
   const tier = previous ? higherTier(tierOf(previous), asked) : asked;
@@ -454,11 +457,25 @@ export async function POST(request: Request) {
   } catch {
     // Outside a request scope (unit tests) nothing is kept alive.
   }
+  // The time limit: past it the answer stops and its written part is saved
+  // and shown with a note, instead of the platform cutting the function off.
+  let timedOut = false;
+  const timeLimit = setTimeout(
+    () => {
+      timedOut = true;
+      work.abort();
+    },
+    Math.max(
+      1_000,
+      requestStarted + CHAT_LIMITS.answerEndsAfterMs - Date.now(),
+    ),
+  );
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
         await answer(controller);
       } finally {
+        clearTimeout(timeLimit);
         stopWatch.stop();
         finish();
       }
@@ -518,6 +535,8 @@ export async function POST(request: Request) {
           files: databaseComputerFiles(identity, bot.id),
           onStep: (step) => send({ type: "computer", step: publicStep(step) }),
           signal: work.signal,
+          budgetMs:
+            requestStarted + CHAT_LIMITS.computerEndsAfterMs - Date.now(),
         });
         computerSteps = run.steps;
         console.info(
@@ -644,9 +663,10 @@ export async function POST(request: Request) {
         if (!computerWanted) storeAnswer(cacheKey, { text, reasoning });
       }
     } catch (error) {
-      errorCode = refusalCode(error);
-      status =
-        work.signal.aborted || errorCode === "cancelled"
+      errorCode = timedOut ? "time_limit" : refusalCode(error);
+      status = timedOut
+        ? "failed"
+        : work.signal.aborted || errorCode === "cancelled"
           ? "cancelled"
           : "failed";
       if (status === "failed") {
