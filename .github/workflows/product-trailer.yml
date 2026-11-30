@@ -1,0 +1,55 @@
+name: Product trailer
+
+# Records the landing page's product trailer: one real session on the live
+# site with a fresh test account (trailer-<run id>@example.com), deleted at
+# the end. The video, its poster and German captions are uploaded as an
+# artifact; a person reviews them before they go into public/trailer.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osirus-product-trailer
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: scripts/install-playwright.sh
+        env:
+          PLAYWRIGHT_DEPS: skip
+      - name: Record the session on the live site
+        env:
+          PROD_BASE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL != '' && vars.NEXT_PUBLIC_SITE_URL || 'https://osirus-ai.com' }}
+        run: npx playwright test --config playwright.trailer.config.ts
+      - name: Encode for the web (VP9, small)
+        if: always()
+        run: |
+          set -eu
+          if [ -f trailer-out/osirus-trailer.webm ]; then
+            ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
+              -c:v libvpx-vp9 -b:v 0 -crf 36 -row-mt 1 -an \
+              trailer-out/osirus-trailer.vp9.webm
+            ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
+              -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -movflags +faststart -an \
+              trailer-out/osirus-trailer.mp4
+            ls -la trailer-out
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: product-trailer
+          path: trailer-out/
+          retention-days: 14

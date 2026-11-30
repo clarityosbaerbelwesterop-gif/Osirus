@@ -19,3 +19,5 @@ ai-lab/var/
 
 # Python bytecode from the GitOps worker tests.
 __pycache__/
+test-results-trailer
+trailer-out

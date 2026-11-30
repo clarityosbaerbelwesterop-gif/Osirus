@@ -892,7 +892,7 @@ test("agents: a chat is shared as a read-only link and can be turned off", async
   ).toBeVisible();
 });
 
-test("live runs: a task and Code show their orb, the current step and what they just did", async ({
+test("live runs: a task shows its orb; Code shows its console with steps, timing and task list", async ({
   page,
 }) => {
   await mockApis(page);
@@ -909,14 +909,38 @@ test("live runs: a task and Code show their orb, the current step and what they 
     task.getByText("Florian nach dem Datenmodell gefragt"),
   ).toBeVisible();
   await expect(task.getByText(/Osirus · seit/)).toBeVisible();
+  // Code: the console (2026-11-30). Every step is a row with its kind,
+  // finished ones with their time; between steps the model is thinking.
   const code = runs.nth(1);
   await expect(code).toHaveAttribute("data-kind", "coding");
+  await expect(code).toHaveClass(/code-console/);
+  await expect(code.locator(".cc-spark")).toHaveCount(1);
   await expect(code.getByRole("status")).toHaveText(
-    "Fehlenden Test für gerade Längen geschrieben",
+    /^(Überlegt|Wägt ab|Plant den nächsten Schritt|Liest sich ein|Formt die Lösung|Prüft die Idee|Feilt|Verknüpft)$/,
   );
+  const steps = code.getByRole("list", { name: "Schritte von Code" });
+  const wrote = steps.getByRole("listitem").filter({
+    hasText: "Fehlenden Test für gerade Längen geschrieben",
+  });
+  await expect(wrote.locator(".cc-kind")).toHaveText("Schreiben");
+  await expect(
+    steps
+      .getByRole("listitem")
+      .filter({ hasText: "src/median.ts gelesen" })
+      .locator(".cc-kind"),
+  ).toHaveText("Lesen");
   // Fixed runtime lines read in German, not as internal event names.
   await expect(
     code.getByText("Arbeitsumgebung bereit: osirus-demo/stats-lib"),
   ).toBeVisible();
+  // Its own task list: two done, one in progress, the next one named.
+  const todos = code.getByRole("list", { name: "Aufgabenliste von Code" });
+  await expect(todos.getByRole("listitem")).toHaveCount(5);
+  await expect(todos.locator('[data-state="done"]')).toHaveCount(2);
+  await expect(todos.locator('[data-state="current"]')).toHaveText(
+    /Test für gerade Längen schreiben/,
+  );
+  await expect(code.getByText("Als Nächstes: Tests ausführen")).toBeVisible();
+  await expect(code.getByText(/2 von 5 Aufgaben/)).toBeVisible();
   await expect(page.locator(".effort-motion")).toHaveCount(0);
 });

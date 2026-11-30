@@ -167,3 +167,200 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* Code's live console (2026-11-30): a coding harness feel in the browser.
+   Monospace rows, a status dot per step, the spark while it works. */
+.code-console {
+  --cc-accent: var(--color-accent-text);
+  --cc-ok: var(--color-success, #16a34a);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.code-console .cc-now {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.code-console .cc-spark {
+  flex: none;
+  margin-top: 4px;
+  color: var(--cc-accent);
+  animation: cc-spark 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  transform-origin: 50% 50%;
+}
+
+.code-console .cc-spark[data-still] {
+  animation: none;
+  opacity: 0.7;
+}
+
+@keyframes cc-spark {
+  0% {
+    transform: rotate(0deg) scale(0.8);
+    opacity: 0.75;
+  }
+  50% {
+    transform: rotate(180deg) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(360deg) scale(0.8);
+    opacity: 0.75;
+  }
+}
+
+.code-console .cc-now-text {
+  min-width: 0;
+}
+
+.code-console .cc-headline {
+  margin: 0;
+  color: var(--cc-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+  animation: cc-rise 260ms var(--ease-spring, ease-out) both;
+}
+
+/* The trailing dots belong to the moment, not to the words. */
+.code-console:not([data-waiting="true"]) .cc-headline::after {
+  content: "…";
+}
+
+.code-console .cc-meta,
+.code-console .cc-next {
+  margin: 2px 0 0;
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
+.code-console .cc-next {
+  color: var(--color-text-muted);
+}
+
+.code-console .cc-steps,
+.code-console .cc-todos {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-console .cc-step {
+  display: grid;
+  grid-template-columns: 12px auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  padding: 3px 0;
+  font-size: var(--text-xs);
+  animation: cc-rise 240ms var(--ease-spring, ease-out) both;
+}
+
+.code-console .cc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cc-ok);
+  transform: translateY(-1px);
+}
+
+.code-console .cc-step[data-state="running"] .cc-dot {
+  background: var(--cc-accent);
+  animation: cc-pulse 1.1s ease-in-out infinite;
+}
+
+.code-console .cc-kind {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.code-console .cc-label {
+  min-width: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.code-console .cc-took {
+  color: var(--color-text-subtle);
+}
+
+.code-console .cc-hidden {
+  padding: 2px 0 2px 20px;
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
+.code-console .cc-todos {
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border);
+}
+
+.code-console .cc-todos li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 2px 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.code-console .cc-todos .cc-check {
+  display: inline-flex;
+  justify-content: center;
+  width: 12px;
+  color: var(--cc-ok);
+}
+
+.code-console .cc-todos [data-state="done"] > span:nth-child(2) {
+  color: var(--color-text-subtle);
+  text-decoration: line-through;
+}
+
+.code-console .cc-todos [data-state="current"] {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.code-console .cc-todos [data-state="current"] .cc-check::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--cc-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cc-turn 0.8s linear infinite;
+}
+
+@keyframes cc-pulse {
+  50% {
+    transform: translateY(-1px) scale(1.6);
+    opacity: 0.55;
+  }
+}
+
+@keyframes cc-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code-console .cc-spark,
+  .code-console .cc-headline,
+  .code-console .cc-step,
+  .code-console .cc-step[data-state="running"] .cc-dot,
+  .code-console .cc-todos [data-state="current"] .cc-check::before {
+    animation: none;
+  }
+}
+
+.code-console .cc-todos [data-state="open"] .cc-check {
+  color: var(--color-text-subtle);
+}
