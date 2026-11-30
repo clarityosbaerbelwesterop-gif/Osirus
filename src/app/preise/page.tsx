@@ -1,0 +1,165 @@
+import type { Metadata, Route } from "next";
+import Link from "next/link";
+import { PLANS, PRICE_TAX_NOTE } from "@/components/marketing/plans";
+import { BILLING_CONFIG, type PaidPlan } from "@/lib/billing/config";
+import { absoluteUrl } from "../site-url";
+
+export const dynamic = "force-static";
+
+export const metadata: Metadata = {
+  title: "Preise",
+  description:
+    "Osirus kostenlos nutzen oder monatlich kündbar upgraden: Pro 20 €, Developer 50 €, Ultra 100 € und Ultra 200 € im Monat. Zahlung über Stripe, keine automatischen Zusatzkosten.",
+  alternates: { canonical: "/preise" },
+};
+
+const PLAN_KEY: Record<(typeof PLANS)[number]["id"], PaidPlan> = {
+  pro: "pro",
+  developer: "developer",
+  "ultra-100": "ultra_100",
+  "ultra-200": "ultra_200",
+};
+
+/** The plan's usage relative to Pro, rounded to halves ("2,5×"). */
+function multipleOfPro(plan: PaidPlan) {
+  const ratio =
+    BILLING_CONFIG.plans[plan].weeklyBudgetUsd /
+    BILLING_CONFIG.plans.pro.weeklyBudgetUsd;
+  const rounded = Math.round(ratio * 2) / 2;
+  return `${rounded.toLocaleString("de-DE")}×`;
+}
+
+const FEATURES = [
+  "Agents: Chat mit Quellen, Dateien und Fotos",
+  "Bots mit eigener Rolle und eigenem Cloud-Computer",
+  "Code: Aufgaben im eigenen GitHub-Repository",
+  "Automationen und Verbindungen (GitHub, MCP)",
+];
+
+export default function PricingPage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: "Osirus",
+    description:
+      "KI-Team für Chat, Bots und Code, mit Freigabe vor jeder Aktion nach außen.",
+    brand: { "@type": "Organization", name: "ClarityCompassAI" },
+    offers: PLANS.map((plan) => ({
+      "@type": "Offer",
+      name: plan.name,
+      price: BILLING_CONFIG.plans[PLAN_KEY[plan.id]].monthlyPriceEur,
+      priceCurrency: "EUR",
+      url: absoluteUrl("/preise"),
+      availability: "https://schema.org/InStock",
+    })),
+  };
+  return (
+    <article className="legal-body pricing" lang="de">
+      <script
+        type="application/ld+json"
+        // Structured data for search; built from the same plan list.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <h1>Preise</h1>
+      <p className="security-lede">
+        Kostenlos starten, jederzeit monatlich kündbar upgraden. Bezahlt wird
+        über Stripe; es entstehen nie automatisch Zusatzkosten.
+      </p>
+
+      <ul className="price-grid pricing-grid" aria-label="Pläne">
+        <li className="price-card">
+          <h2>Kostenlos</h2>
+          <p className="price-amount">
+            0 € <span>/ Monat</span>
+          </p>
+          <ul className="pricing-points">
+            <li>Agents, Bots und Code mit kostenlosen Modellen</li>
+            <li>Begrenztes Kontingent, füllt sich von selbst wieder auf</li>
+            <li>Keine Zahlungsdaten nötig</li>
+          </ul>
+          <Link className="btn btn-secondary" href="/auth/sign-up">
+            Kostenlos starten
+          </Link>
+        </li>
+        {PLANS.map((plan) => {
+          const key = PLAN_KEY[plan.id];
+          return (
+            <li key={plan.id} className="price-card">
+              <h2>{plan.name}</h2>
+              <p className="price-amount">
+                {plan.price} <span>/ Monat</span>
+              </p>
+              {key === "pro" ? (
+                <p className="price-trial">
+                  Die ersten {BILLING_CONFIG.proTrialDays} Tage kostenlos
+                </p>
+              ) : null}
+              <ul className="pricing-points">
+                <li>Premium-Modelle in Agents, Bots und Code</li>
+                <li>
+                  Kontingent: <strong>{multipleOfPro(key)}</strong>{" "}
+                  {key === "pro" ? "(Grundmaß)" : "von Pro"}
+                </li>
+                <li>Monatlich kündbar</li>
+              </ul>
+              <Link className="btn btn-primary" href={plan.href}>
+                {plan.name} wählen
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="plan-tax">
+        Preise sind Endpreise. {PRICE_TAX_NOTE} Die Testphase gibt es einmal je
+        Person; endet sie ohne Kündigung, beginnt das Pro-Abo.
+      </p>
+
+      <h2>In jedem Plan</h2>
+      <ul>
+        {FEATURES.map((feature) => (
+          <li key={feature}>{feature}</li>
+        ))}
+      </ul>
+
+      <h2>So funktioniert das Kontingent</h2>
+      <p>
+        Jeder Plan hat zwei Kontingente: eines für fünf Stunden und eines für
+        eine Woche. Beide füllen sich laufend von selbst wieder auf. Gezählt
+        werden die Modellkosten deiner Anfragen: Eine kurze Antwort eines
+        schnellen Modells verbraucht wenig, eine lange Ausarbeitung eines
+        Top-Modells mehr. Wie viel noch frei ist, zeigen die Balken unten in der
+        Seitenleiste.
+      </p>
+      <p>
+        Ist ein Kontingent aufgebraucht, wartest du, bis es sich wieder füllt,
+        oder wechselst in einen größeren Plan. Es gibt keine Nachzahlung und
+        keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis.
+      </p>
+
+      <h2>Bezahlung und Kündigung</h2>
+      <ul>
+        <li>
+          Bezahlt wird über <strong>Stripe</strong> (Karte und weitere
+          Zahlarten); Osirus sieht und speichert keine Zahlungsdaten.
+        </li>
+        <li>
+          Der Plan wird freigeschaltet, sobald Stripe die Zahlung bestätigt, in
+          der Regel in Sekunden.
+        </li>
+        <li>
+          Wechsel, Rechnungen und Kündigung zum Ende des Monats im Kundenportal
+          unter Einstellungen, oder ohne Anmeldung über{" "}
+          <Link href="/kuendigen">Verträge hier kündigen</Link>.
+        </li>
+      </ul>
+
+      <h2>Fragen</h2>
+      <p>
+        Antworten zu Kontingent, Daten und Kündigung stehen in der{" "}
+        <Link href={"/hilfe" as Route}>Hilfe</Link>. Für Unternehmen gibt es
+        einen{" "}
+        <Link href={"/legal/avv" as Route}>Auftragsverarbeitungsvertrag</Link>.
+      </p>
+    </article>
+  );
+}

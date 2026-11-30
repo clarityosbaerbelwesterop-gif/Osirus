@@ -12,6 +12,17 @@ const PAGES = [
   ["/legal/impressum", "Impressum"],
   ["/auth/sign-up", "Konto erstellen"],
   ["/kuendigen", "Verträge hier kündigen"],
+  ["/preise", "Preise"],
+  ["/hilfe", "Hilfe"],
+  ["/status", "Status"],
+  ["/docs/mcp", "MCP-Server verbinden"],
+  ["/sicherheit", "Sicherheit und Datenschutz"],
+  [
+    "/legal/unterauftragsverarbeiter",
+    "Unterauftragsverarbeiter und Datenfluss",
+  ],
+  ["/legal/toms", "Technische und organisatorische Maßnahmen"],
+  ["/legal/avv", "Vertrag zur Auftragsverarbeitung"],
   ["/gibt-es-nicht", "Diese Seite gibt es nicht"],
 ] as const;
 
@@ -38,6 +49,15 @@ for (const viewport of [
           contentType: "application/json",
         });
       }
+      if (viewport.name === "phone")
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+          "no horizontal page scroll",
+        ).toBeLessThanOrEqual(0);
       expect(
         blocking.map(
           (violation) =>

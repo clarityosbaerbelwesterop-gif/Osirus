@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import "@fontsource-variable/geist";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Osirus – Dein KI-Team mit Freigabeknopf",
   description:
-    "Osirus von ClarityCompassAI ist dein KI-Team für Chat, Bots und Code. Antworten mit Quellen, das passende Modell wählt Osirus selbst, jede Aktion nach außen erst nach deiner Freigabe. Gehostet in der EU.",
+    "Osirus von ClarityCompassAI ist dein KI-Team für Chat, Bots und Code. Antworten mit Quellen, das passende Modell wählt Osirus selbst, jede Aktion nach außen erst nach deiner Freigabe. Gespeichert in Frankfurt (EU).",
   alternates: { canonical: "/" },
 };
 
@@ -100,7 +100,7 @@ export default async function HomePage() {
 
       <div id="inhalt">
         <section className="ln-wrap ln-hero" aria-labelledby="hero-title">
-          <p className="ln-overline">Gehostet in Frankfurt · EU</p>
+          <p className="ln-overline">Gespeichert in Frankfurt · EU</p>
           <h1 id="hero-title" className="ln-display">
             Dein KI-Team mit <span className="ln-accent">Freigabeknopf</span>.
           </h1>
@@ -216,8 +216,12 @@ export default async function HomePage() {
             </li>
           </ol>
           <p className="ln-facts">
-            Daten in Frankfurt · Jeder Workspace auf Datenbankebene getrennt ·{" "}
-            <Link href="/sicherheit">Sicherheit im Detail</Link>
+            Gespeichert in Frankfurt · Jeder Workspace auf Datenbankebene
+            getrennt · Anfragen gehen nur an das antwortende Modell ·{" "}
+            <Link href="/sicherheit">Sicherheit im Detail</Link> ·{" "}
+            <Link href={"/legal/unterauftragsverarbeiter" as Route}>
+              Wer was verarbeitet
+            </Link>
           </p>
         </section>
 
@@ -238,8 +242,14 @@ export default async function HomePage() {
 
       <footer className="ln-wrap ln-footer">
         <span className="ln-footer-credit">
-          Ein Produkt von ClarityCompassAI
+          Ein Produkt von ClarityCompassAI · Moers
         </span>
+        <Link href={"/preise" as Route}>Preise</Link>
+        <Link href={"/hilfe" as Route}>Hilfe</Link>
+        <Link href={"/status" as Route}>Status</Link>
+        <Link href={"/legal/unterauftragsverarbeiter" as Route}>
+          Unterauftragsverarbeiter
+        </Link>
         <Link href="/legal/impressum">Impressum</Link>
         <Link href="/legal/privacy">Datenschutz</Link>
         <Link href="/legal/terms">AGB</Link>

@@ -170,7 +170,14 @@ describe("seo surface", () => {
     const urls = sitemap().map((entry) => entry.url);
     expect(urls).toEqual([
       "https://osirus-ai.com/",
+      "https://osirus-ai.com/preise",
+      "https://osirus-ai.com/hilfe",
+      "https://osirus-ai.com/status",
+      "https://osirus-ai.com/docs/mcp",
       "https://osirus-ai.com/sicherheit",
+      "https://osirus-ai.com/legal/unterauftragsverarbeiter",
+      "https://osirus-ai.com/legal/toms",
+      "https://osirus-ai.com/legal/avv",
       "https://osirus-ai.com/legal/impressum",
       "https://osirus-ai.com/legal/privacy",
       "https://osirus-ai.com/legal/terms",

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s · Osirus",
   },
   description:
-    "Osirus von ClarityCompassAI ist dein KI-Team für Chat, Aufgaben und Code. Antworten mit Quellen, das passende Modell wählt Osirus selbst, jede Aktion nach außen erst nach deiner Freigabe. Gehostet in der EU.",
+    "Osirus von ClarityCompassAI ist dein KI-Team für Chat, Bots und Code. Antworten mit Quellen, das passende Modell wählt Osirus selbst, jede Aktion nach außen erst nach deiner Freigabe. Gespeichert in Frankfurt (EU).",
   robots: { index: true, follow: true },
   verification: searchVerification(),
   // Stable, crawlable icons for the Google Search result favicon.

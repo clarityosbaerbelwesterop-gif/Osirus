@@ -770,3 +770,268 @@
     font-size: 12pt;
   }
 }
+
+/* Public documents (AVV, TOM, sub-processors): tables scroll in their box. */
+.legal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.legal-table {
+  max-width: 100%;
+  margin-top: var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.legal-table:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.legal-table table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.legal-table th,
+.legal-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  text-align: left;
+  vertical-align: top;
+}
+
+.legal-table thead th,
+.legal-table tbody th {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.legal-table tbody tr:last-child th,
+.legal-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.legal-markdown blockquote {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-surface-sunken);
+}
+
+.legal-markdown blockquote p {
+  margin: 0;
+}
+
+.legal-markdown ol {
+  padding-left: var(--space-5);
+  list-style: decimal;
+}
+
+.legal-markdown code {
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  .legal-nav,
+  .legal-footer,
+  .legal-actions,
+  .cookie-banner {
+    display: none !important;
+  }
+
+  .legal-table {
+    overflow: visible;
+    border: 0;
+  }
+
+  .legal-table table {
+    min-width: 0;
+  }
+}
+
+/* Public pricing page (/preise): five plans, wider than a legal text. */
+.legal:has(.pricing) {
+  max-width: 1080px;
+}
+
+.legal-body.pricing .pricing-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  margin-top: var(--space-6);
+  padding: 0;
+}
+
+.legal-body.pricing .price-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  list-style: none;
+}
+
+.legal-body.pricing .price-card h2 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.legal-body.pricing .pricing-points {
+  flex: 1;
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.legal-body.pricing .pricing-points li {
+  margin-top: var(--space-1-5);
+  font-size: var(--text-sm);
+}
+
+.legal-body.pricing .price-card .btn {
+  margin-top: var(--space-3);
+  text-decoration: none;
+}
+
+/* Help centre (/hilfe): one question per line, the answer opens below. */
+.legal-body .help-entry {
+  margin-top: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.legal-body .help-entry summary {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.legal-body .help-entry summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
+}
+
+.legal-body .help-entry p {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* Status page (/status). */
+.legal-body .status-summary {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.legal-body .status-summary.status-ok {
+  background: color-mix(
+    in srgb,
+    var(--color-success, #16a34a) 14%,
+    transparent
+  );
+}
+
+.legal-body .status-summary.status-down {
+  background: color-mix(in srgb, var(--color-danger, #dc2626) 14%, transparent);
+}
+
+.legal-body .status-list {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legal-body .status-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.status-badge {
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.status-badge.status-ok {
+  background: color-mix(
+    in srgb,
+    var(--color-success, #16a34a) 16%,
+    transparent
+  );
+  color: var(--color-text);
+}
+
+.status-badge.status-down {
+  background: color-mix(in srgb, var(--color-danger, #dc2626) 16%, transparent);
+  color: var(--color-text);
+}
+
+.status-badge.status-unknown {
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+}
+
+/* Docs (/docs/…): numbered steps. */
+.legal-body .docs-steps {
+  padding-left: var(--space-5);
+  list-style: decimal;
+}
+
+.legal-body .docs-steps li {
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
+  line-height: var(--leading-normal);
+}
+
+/* Buttons inside a text page keep their own colours (not the link style). */
+.legal-body a.btn {
+  text-decoration: none;
+}
+
+.legal-body a.btn-primary {
+  color: var(--color-text-on-accent);
+}
+
+.legal-body a.btn-secondary {
+  color: var(--color-text);
+}
+
+.legal-body.pricing .price-card .price-amount {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.legal-body.pricing .price-card .price-amount span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.legal-body.pricing .price-card .price-trial {
+  margin: 0;
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.legal-body.pricing .plan-tax {
+  margin: var(--space-3) 0 var(--space-6);
+}
