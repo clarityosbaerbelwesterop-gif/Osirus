@@ -87,7 +87,8 @@ export default function McpDocsPage() {
         ein Zugangstoken und verbinde den Client mit{" "}
         <code>https://osirus-ai.com/api/mcp-server</code>:
       </p>
-      <pre>
+      {/* Scrolls sideways on a phone, so it takes keyboard focus. */}
+      <pre tabIndex={0} aria-label="Befehl für Claude Code">
         <code>{CLAUDE_CODE_LINE}</code>
       </pre>
       <ul>
