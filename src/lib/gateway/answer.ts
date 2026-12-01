@@ -14,6 +14,7 @@ import {
   botTierFor,
   botWantsCoding,
   candidatesFor,
+  classifyDifficulty,
   FALLBACK_CODES,
   planTier,
   PROVIDER_WIDE_CODES,
@@ -33,12 +34,13 @@ function codeOf(error: unknown) {
 export async function botAnswer(input: {
   identity: ProductIdentity;
   user: { email: string | null; emailVerified?: boolean };
-  bot: { id: string; name: string; system_prompt: string | null };
+  /** Null: Osirus itself answers (Agents), e.g. through the MCP server. */
+  bot: { id: string; name: string; system_prompt: string | null } | null;
   content: string;
   /** Earlier turns of a group chat, as one block the bot reads first. */
   context?: string | null;
   surface: string;
-}): Promise<{ text: string } | { error: string }> {
+}): Promise<{ text: string; modelName: string } | { error: string }> {
   const [access, listing] = await Promise.all([
     modelAccessFor({
       userId: input.identity.userId,
@@ -49,15 +51,18 @@ export async function botAnswer(input: {
   ]);
   const allowed = listing.models.filter((model) => modelAllowed(model, access));
   // Paid plans answer on the top class, as in the chat (routing.planTier).
+  const difficulty = {
+    message: input.content,
+    historyChars: input.context?.length ?? 0,
+  };
   const tier = planTier(
     access.freeOnly,
-    botTierFor(input.bot, {
-      message: input.content,
-      historyChars: input.context?.length ?? 0,
-    }),
+    input.bot
+      ? botTierFor(input.bot, difficulty)
+      : classifyDifficulty(difficulty).tier,
   );
   const candidates: GatewayModel[] = candidatesFor(allowed, tier, {
-    coding: botWantsCoding(input.bot),
+    coding: input.bot ? botWantsCoding(input.bot) : false,
     limit: 4,
     perProvider: 2,
     penalty: (ref) => modelPenalty(ref),
@@ -68,10 +73,10 @@ export async function botAnswer(input: {
       role: "system",
       content:
         chatSystemPrompt({
-          botName: input.bot.name,
-          botPrompt: input.bot.system_prompt,
+          botName: input.bot?.name ?? null,
+          botPrompt: input.bot?.system_prompt ?? null,
         }) +
-        (input.context
+        (input.context && input.bot
           ? `\n\nDu bist Teil eines Gruppenchats. Antworte als ${input.bot.name} auf die letzte Nachricht; beziehe dich, wo es hilft, auf das bisher Gesagte.\n\n${input.context}`
           : ""),
     },
@@ -103,7 +108,7 @@ export async function botAnswer(input: {
         },
         latencyMs: Date.now() - started,
       }).catch(() => undefined);
-      return { text: result.text };
+      return { text: result.text, modelName: model.name };
     } catch (error) {
       last = codeOf(error);
       if (last === "model_not_configured") hideModel(model.ref);

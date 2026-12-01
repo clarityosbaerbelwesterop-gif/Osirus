@@ -1,6 +1,9 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 
+const CLAUDE_CODE_LINE =
+  'claude mcp add --transport http osirus https://osirus-ai.com/api/mcp-server --header "Authorization: Bearer osk_…"';
+
 export const metadata: Metadata = {
   title: "MCP-Server verbinden",
   description:
@@ -74,12 +77,42 @@ export default function McpDocsPage() {
         weiter.
       </p>
 
-      <h2>Eine API für Osirus?</h2>
+      <h2 id="osirus-als-server">Osirus als MCP-Server</h2>
       <p>
-        Eine öffentliche Programmierschnittstelle (API) bietet Osirus derzeit
-        nicht; Osirus nutzt deine Werkzeuge über MCP, nicht umgekehrt. Wenn du
-        eine API brauchst, schreib uns über die{" "}
-        <Link href={"/hilfe" as Route}>Hilfe</Link>.
+        Umgekehrt geht es auch: Claude Code, Cursor und andere MCP-Clients
+        können Osirus nutzen. Erstelle unter{" "}
+        <Link href={"/app/settings/mcp" as Route}>
+          Einstellungen → KI-Tools (MCP)
+        </Link>{" "}
+        ein Zugangstoken und verbinde den Client mit{" "}
+        <code>https://osirus-ai.com/api/mcp-server</code>:
+      </p>
+      <pre>
+        <code>{CLAUDE_CODE_LINE}</code>
+      </pre>
+      <ul>
+        <li>
+          <strong>ask_osirus</strong>: eine Frage an Osirus (Agents); Osirus
+          wählt das Modell selbst.
+        </li>
+        <li>
+          <strong>list_bots</strong> und <strong>ask_bot</strong>: deine Bots
+          und eine Frage an einen von ihnen, in seiner Rolle.
+        </li>
+        <li>
+          <strong>list_approvals</strong>: was auf deine Freigabe wartet.
+          Entschieden wird nur in Osirus selbst, nie über den Server, damit kein
+          Agent seine eigene Aktion freigeben kann.
+        </li>
+        <li>
+          <strong>get_quota</strong>: wie viel deines Kontingents frei ist.
+        </li>
+      </ul>
+      <p>
+        Ein Token handelt in deinem Namen in einem Arbeitsbereich; Fragen zählen
+        gegen dein Kontingent. Osirus speichert nur einen Hash des Tokens. Du
+        kannst jedes Token jederzeit widerrufen; es wirkt dann sofort nicht
+        mehr.
       </p>
 
       <h2>Datenschutz</h2>

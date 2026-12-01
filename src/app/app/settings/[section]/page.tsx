@@ -3,6 +3,9 @@ import type { Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppearanceSettings } from "@/components/settings/appearance";
+import { McpAccess } from "@/components/settings/mcp-access";
+import { publicSiteUrl } from "@/app/site-url";
+import { listAccessTokens } from "@/lib/mcp-server/tokens";
 import {
   MemoryConflictList,
   MemoryList,
@@ -42,6 +45,7 @@ const TITLES: Record<string, string> = {
   privacy: "Datenschutz",
   usage: "Verbrauch",
   appearance: "Darstellung",
+  mcp: "KI-Tools (MCP)",
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -389,6 +393,21 @@ export default async function SettingsSection({
           <AppearanceSettings />
         </Group>
       );
+    case "mcp": {
+      const tokens = await listAccessTokens(identity);
+      return (
+        <Group
+          id="mcp"
+          title="KI-Tools (MCP)"
+          lede="Nutze Osirus aus Claude Code, Cursor und anderen MCP-Clients: Agents fragen, deine Bots fragen, offene Freigaben und dein Kontingent sehen. Ein Zugang handelt in deinem Namen in diesem Arbeitsbereich und zählt gegen dein Kontingent; Freigaben entscheidest du weiterhin nur hier in Osirus."
+        >
+          <McpAccess
+            tokens={tokens}
+            endpoint={`${publicSiteUrl().origin}/api/mcp-server`}
+          />
+        </Group>
+      );
+    }
     default:
       notFound();
   }
