@@ -28,7 +28,9 @@ for (const file of DEMO_FILES) {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 function runTests() {
-  const run = spawnSync(process.execPath, ["--test"], {
+  // TAP explicitly: Node 24 (CI) defaults to the spec reporter ("ℹ pass 3"),
+  // Node 22 to TAP ("# pass 3") when the output is not a terminal.
+  const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap"], {
     cwd: dir,
     encoding: "utf8",
     env: { ...process.env, NODE_OPTIONS: "" },
