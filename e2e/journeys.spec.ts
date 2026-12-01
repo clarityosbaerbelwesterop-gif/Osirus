@@ -516,7 +516,62 @@ test("coding surface without GitHub says so in German and links to Verbindungen"
   await expect(
     alert.getByRole("link", { name: "GitHub verbinden" }),
   ).toHaveAttribute("href", "/app/connections");
-  await expect(page.getByLabel("Repository")).toBeDisabled();
+  // Without GitHub the demo project is still there to try (2026-12-01).
+  await expect(page.getByLabel("Repository")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Start" })).toBeDisabled();
+});
+
+test("code: the demo project starts without GitHub and asks GitHub nothing", async ({
+  page,
+}) => {
+  await mockApis(page);
+  await page.route("**/api/connectors/github/repos", (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: false,
+        error: "not_connected",
+        message: "GitHub ist noch nicht verbunden.",
+      }),
+    }),
+  );
+  const branchCalls: string[] = [];
+  await page.route("**/api/connectors/github/branches**", (route) => {
+    branchCalls.push(route.request().url());
+    return route.fulfill({ status: 500, body: "{}" });
+  });
+  let started: Record<string, unknown> | null = null;
+  await page.route("**/api/runtime", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    started = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "coding_not_started",
+        message: "Test: angehalten",
+      }),
+    });
+  });
+  await openSurface(page, "coding");
+  await page
+    .getByLabel("Repository")
+    .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
+  await expect(page.getByLabel("Branch")).toHaveValue("main");
+  // The not-connected line gives way: the demo needs no GitHub.
+  await expect(page.locator(".composer-error")).toHaveCount(0);
+  const task = page.getByRole("textbox").filter({ hasText: "" }).last();
+  await expect(task).toHaveValue(/Die Tests schlagen fehl/);
+  const start = page.getByRole("button", { name: "Start" });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect.poll(() => started).not.toBeNull();
+  expect(started).toMatchObject({
+    surface: "coding",
+    coding: { repository: "osirus:demo", branch: "main" },
+  });
+  expect(branchCalls).toEqual([]);
 });
 
 test("work recommends a model, a reviewer and sub-agents", async ({ page }) => {

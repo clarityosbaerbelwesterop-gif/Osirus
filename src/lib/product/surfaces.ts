@@ -3,6 +3,7 @@
 
 import { isPlaceholderModelId } from "@/config/recommendations";
 import { catalogModel, isRetiredProductModel } from "@/lib/models/catalog";
+import { DEMO_REPOSITORY } from "../coding/demo-project";
 
 export const SESSION_SURFACES = [
   "ai",
@@ -88,6 +89,31 @@ export function codingGrantFromRunInput(
   return {
     repository,
     branch,
+    effort,
+    model: parseProductModel(coding.model),
+    effortChosen: coding.effortChosen === true,
+  };
+}
+
+/**
+ * A Code run on the demo project (coding/demo-project.ts): no GitHub, no
+ * grant. Never a CodingGrantTarget, so no GitHub token or tool is ever
+ * reached for it; the coding arm builds the repository from the demo files.
+ */
+export function codingDemoFromRunInput(
+  input: unknown,
+): CodingGrantTarget | null {
+  if (!input || typeof input !== "object") return null;
+  const row = input as { surface?: unknown; coding?: unknown };
+  if (row.surface !== "coding" || !row.coding || typeof row.coding !== "object")
+    return null;
+  const coding = row.coding as Record<string, unknown>;
+  if (coding.repository !== DEMO_REPOSITORY) return null;
+  const effort = parseEffort(coding.effort);
+  if (!effort) return null;
+  return {
+    repository: DEMO_REPOSITORY,
+    branch: "main",
     effort,
     model: parseProductModel(coding.model),
     effortChosen: coding.effortChosen === true,
