@@ -3,6 +3,8 @@ import { queryAs } from "@/lib/db/client";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import { callCostUsd } from "./cost";
 import type { GatewayModel } from "./models";
+import { touchOwnKey } from "@/lib/byok/store";
+import { isOwnProviderId } from "./providers";
 import type { GatewayUsage } from "./stream";
 
 // Every gateway call is one osirus.model_calls row without a run. The
@@ -22,7 +24,11 @@ export async function recordGatewayCall(input: {
   errorCode?: string | null;
   cached?: boolean;
 }) {
-  const cost = input.cached ? 0 : callCostUsd(input.model, input.usage);
+  // A person's own key (bring your own key): the provider bills them, so
+  // nothing counts against their Osirus quota.
+  const ownKey = isOwnProviderId(input.model.provider);
+  const cost =
+    input.cached || ownKey ? 0 : callCostUsd(input.model, input.usage);
   await queryAs(
     input.identity.userId,
     `insert into osirus.model_calls
@@ -46,6 +52,7 @@ export async function recordGatewayCall(input: {
       }),
       JSON.stringify({
         cached: Boolean(input.cached),
+        ownKey,
         cachedInputTokens: input.usage.cachedInputTokens ?? 0,
         providerCostUsd: input.usage.costUsd ?? null,
       }),
@@ -56,4 +63,9 @@ export async function recordGatewayCall(input: {
       input.errorCode ?? null,
     ],
   );
+  if (ownKey && input.status === "completed")
+    await touchOwnKey(
+      input.identity,
+      input.model.provider as Parameters<typeof touchOwnKey>[1],
+    );
 }

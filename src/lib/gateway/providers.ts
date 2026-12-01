@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "@/lib/env";
 
 // The model gateway: every OpenAI-compatible provider whose key is set.
@@ -7,6 +8,21 @@ import { env } from "@/lib/env";
 // "openrouter:anthropic/claude-sonnet-4.5" or "nvidia:meta/llama-3.3-70b-instruct".
 // Provider ids contain no colon, so the first colon splits the reference
 // (model ids such as "...:free" keep theirs).
+
+/**
+ * A person's own API keys (bring your own key, migration 038): never set
+ * from the environment, only for the requests of the person they belong
+ * to (withOwnProviders).
+ */
+export const OWN_PROVIDER_IDS = [
+  "own-openrouter",
+  "own-openai",
+  "own-anthropic",
+  "own-xai",
+  "own-google",
+] as const;
+
+export type OwnProviderId = (typeof OWN_PROVIDER_IDS)[number];
 
 export const PROVIDER_IDS = [
   "openrouter",
@@ -18,6 +34,7 @@ export const PROVIDER_IDS = [
   "bai",
   "aihubmix",
   "shortapi",
+  ...OWN_PROVIDER_IDS,
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -52,6 +69,12 @@ const DEFAULTS: Record<ProviderId, string> = {
   bai: "https://api.b.ai/v1/chat/completions",
   aihubmix: "https://aihubmix.com/v1/chat/completions",
   shortapi: "https://api.shortapi.ai/v1/chat/completions",
+  "own-openrouter": "https://openrouter.ai/api/v1/chat/completions",
+  "own-openai": "https://api.openai.com/v1/chat/completions",
+  "own-anthropic": "https://api.anthropic.com/v1/chat/completions",
+  "own-xai": "https://api.x.ai/v1/chat/completions",
+  "own-google":
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
 };
 
 const LABELS: Record<ProviderId, string> = {
@@ -64,7 +87,63 @@ const LABELS: Record<ProviderId, string> = {
   bai: "B.AI",
   aihubmix: "AIHubMix",
   shortapi: "ShortAPI",
+  "own-openrouter": "OpenRouter (eigener Schlüssel)",
+  "own-openai": "OpenAI (eigener Schlüssel)",
+  "own-anthropic": "Anthropic (eigener Schlüssel)",
+  "own-xai": "xAI (eigener Schlüssel)",
+  "own-google": "Google (eigener Schlüssel)",
 };
+
+export function isOwnProviderId(value: string): value is OwnProviderId {
+  return (OWN_PROVIDER_IDS as readonly string[]).includes(value);
+}
+
+/** The model list of a provider reached with a person's own key. */
+export const OWN_MODELS_URL: Record<OwnProviderId, string> = {
+  "own-openrouter": "https://openrouter.ai/api/v1/models",
+  "own-openai": "https://api.openai.com/v1/models",
+  "own-anthropic": "https://api.anthropic.com/v1/models",
+  "own-xai": "https://api.x.ai/v1/models",
+  "own-google":
+    "https://generativelanguage.googleapis.com/v1beta/openai/models",
+};
+
+/** A person's own key as a provider, for their requests only. */
+export function ownProviderSpec(id: OwnProviderId, key: string): ProviderSpec {
+  return {
+    id,
+    label: LABELS[id],
+    chatUrl: DEFAULTS[id],
+    modelsUrl: OWN_MODELS_URL[id],
+    keys: [key],
+    headers:
+      id === "own-anthropic"
+        ? // Anthropic's own list wants its key header; its OpenAI-compatible
+          // chat endpoint takes the Bearer key every request sends.
+          { "x-api-key": key, "anthropic-version": "2023-06-01" }
+        : id === "own-openrouter"
+          ? { "HTTP-Referer": siteUrl(), "X-Title": "Osirus" }
+          : undefined,
+  };
+}
+
+const ownProviders = new AsyncLocalStorage<readonly ProviderSpec[]>();
+
+/**
+ * Runs `work` with the person's own keys reachable by providerById, so
+ * every model call inside (answers, planners, tools) can use them without
+ * threading them through. Nothing outside `work` ever sees them.
+ */
+export function withOwnProviders<T>(
+  specs: readonly ProviderSpec[],
+  work: () => T,
+): T {
+  return ownProviders.run(specs, work);
+}
+
+export function currentOwnProviders(): readonly ProviderSpec[] {
+  return ownProviders.getStore() ?? [];
+}
 
 /** "https://host/v1" or ".../v1/chat/completions" -> the chat completions URL. */
 export function chatCompletionsUrl(base: string): string | null {
@@ -214,6 +293,8 @@ export function configuredProviders(): ProviderSpec[] {
 }
 
 export function providerById(id: string): ProviderSpec | null {
+  if (isOwnProviderId(id))
+    return currentOwnProviders().find((provider) => provider.id === id) ?? null;
   return configuredProviders().find((provider) => provider.id === id) ?? null;
 }
 

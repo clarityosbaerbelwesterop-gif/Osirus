@@ -36,6 +36,7 @@ import {
   RateLimitError,
   RateLimitUnavailableError,
 } from "@/lib/security/rate-limit";
+import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -296,7 +297,12 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  if (surface === "coding" && parsed.data.coding) {
+  // The demo project needs no GitHub: there is no grant to check.
+  if (
+    surface === "coding" &&
+    parsed.data.coding &&
+    parsed.data.coding.repository !== DEMO_REPOSITORY
+  ) {
     const { verifyCodingSelection } = await import("@/lib/coding/grant-check");
     const verified = await verifyCodingSelection(identity, {
       repository: parsed.data.coding.repository,

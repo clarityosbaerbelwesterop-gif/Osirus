@@ -8,6 +8,11 @@ import {
   passesOnAcceptEdits,
   type CodingPermission,
 } from "@/lib/coding/intent";
+import {
+  DEMO_LABEL,
+  DEMO_REPOSITORY,
+  DEMO_TASK,
+} from "@/lib/coding/demo-project";
 import { navigationLeavesCodingTask } from "@/lib/coding/task-bound";
 import {
   codingToolsNeeded,
@@ -228,7 +233,8 @@ export function CodingSurface(props: {
   }, [handoffRepo]);
 
   useEffect(() => {
-    if (!repoKey) return;
+    // The demo project has one branch and no GitHub to ask.
+    if (!repoKey || repoKey === DEMO_REPOSITORY) return;
     const [owner, name] = repoKey.split("/");
     if (!owner || !name) return;
     const controller = new AbortController();
@@ -343,10 +349,11 @@ export function CodingSurface(props: {
   };
 
   const startOnce = async () => {
-    const repo = repos?.find(
-      (item) => `${item.owner}/${item.name}` === repoKey,
-    );
-    if (!repo || !branch || failure || !branches?.includes(branch)) {
+    const demo = repoKey === DEMO_REPOSITORY;
+    const repo = demo
+      ? null
+      : repos?.find((item) => `${item.owner}/${item.name}` === repoKey);
+    if ((!demo && !repo) || !branch || failure || !branches?.includes(branch)) {
       if (!failure)
         setStartFailure("Wähle zuerst ein Repository und einen Branch.");
       setRunning(false);
@@ -354,10 +361,12 @@ export function CodingSurface(props: {
       return;
     }
     const requestId = crypto.randomUUID();
-    const repository = `https://github.com/${repo.owner}/${repo.name}`;
+    const repository = repo
+      ? `https://github.com/${repo.owner}/${repo.name}`
+      : DEMO_REPOSITORY;
     const objective = [
-      task.trim() || "Arbeite im gewählten Repository.",
-      repository,
+      task.trim() || (demo ? DEMO_TASK : "Arbeite im gewählten Repository."),
+      demo ? DEMO_LABEL : repository,
       branch,
     ].join("\n");
     setStartFailure(null);
@@ -429,7 +438,7 @@ export function CodingSurface(props: {
       setSessionId(startedSession);
       shell.upsertSession({
         id: startedSession,
-        title: `${repo.owner}/${repo.name}`,
+        title: repo ? `${repo.owner}/${repo.name}` : DEMO_LABEL,
         updatedAt: new Date().toISOString(),
         surface: "coding",
       });
@@ -610,15 +619,26 @@ export function CodingSurface(props: {
                 <select
                   aria-label="Repository"
                   value={repoKey}
-                  disabled={running || paused || !repos?.length}
+                  disabled={running || paused}
                   onChange={(event) => {
+                    const next = event.target.value;
+                    if (next === DEMO_REPOSITORY) {
+                      // Try Code without GitHub: one branch, a real task.
+                      setFailure(null);
+                      setBranches(["main"]);
+                      setBranch("main");
+                      setRepoKey(next);
+                      if (!task.trim()) setTask(DEMO_TASK);
+                      return;
+                    }
                     setFailure(repos?.length ? null : failure);
                     setBranches(null);
                     setBranch("");
-                    setRepoKey(event.target.value);
+                    setRepoKey(next);
                   }}
                 >
                   <option value="">Repository wählen</option>
+                  <option value={DEMO_REPOSITORY}>{DEMO_LABEL}</option>
                   {repos?.map((repo) => (
                     <option
                       key={`${repo.owner}/${repo.name}`}

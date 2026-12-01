@@ -28,6 +28,7 @@ import {
 import { allowedHiddenTestCommand } from "../coding/hidden-command";
 import type { RuntimePolicy } from "../strategy/runtime";
 import { policyOfStage } from "../strategy/runtime";
+import { DEMO_FILES } from "../coding/demo-project";
 
 type CommandEvidence = {
   command: string;
@@ -318,16 +319,21 @@ export class CodingArm extends BaseArm {
 
     const { WorkspaceSession, repositoryInObjective } =
       await import("../coding/session");
-    const { codingGrantFromRunInput } = await import("../product/surfaces");
+    const { codingDemoFromRunInput, codingGrantFromRunInput } =
+      await import("../product/surfaces");
     const runInput = await context.runtime.repository
       .getRunInput(context.work.runId)
       .catch(() => null);
     const grant = codingGrantFromRunInput(runInput);
+    // The demo project: built from its files, no GitHub at all.
+    const demo = !grant && Boolean(codingDemoFromRunInput(runInput));
     // The GitHub grant is read only for a coding-surface run. Agent, chat,
     // and bot runs never reach githubCredential, even if the text names a URL.
     const repository = grant
       ? grant.repository
-      : repositoryInObjective(context.work.objective);
+      : demo
+        ? undefined
+        : repositoryInObjective(context.work.objective);
     let readToken: string | null = null;
     if (grant) {
       const { githubCredential } = await import("../connectors/github");
@@ -350,8 +356,10 @@ export class CodingArm extends BaseArm {
         readToken,
         fixture: repository
           ? undefined
-          : (context.runtime.stores?.fixture?.() ??
-            fixtureOf(context.work.stageInput)),
+          : demo
+            ? DEMO_FILES
+            : (context.runtime.stores?.fixture?.() ??
+              fixtureOf(context.work.stageInput)),
         signal: context.signal,
       });
       const map = session.record.repositoryMap;

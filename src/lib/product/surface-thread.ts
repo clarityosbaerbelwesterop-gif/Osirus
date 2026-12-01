@@ -1,7 +1,11 @@
 import "server-only";
 import { codingPermissionFromInput } from "../coding/intent";
 import { RuntimeRepository } from "../runtime/repository";
-import { codingGrantFromRunInput, type SessionSurface } from "./surfaces";
+import {
+  codingDemoFromRunInput,
+  codingGrantFromRunInput,
+  type SessionSurface,
+} from "./surfaces";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -77,7 +81,7 @@ export async function codingSelectionForRun(
   if (!runId) return null;
   const repository = new RuntimeRepository(userId);
   const input = await repository.getRunInput(runId).catch(() => null);
-  return codingGrantFromRunInput(input);
+  return codingGrantFromRunInput(input) ?? codingDemoFromRunInput(input);
 }
 
 /** Selection plus whether that coding run is paused. No connector secret. */

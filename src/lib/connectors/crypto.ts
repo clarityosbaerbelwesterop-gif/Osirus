@@ -36,7 +36,8 @@ export type SecretPurpose =
   | "connector:supabase"
   | "mcp"
   | "mcp-url"
-  | "webhook";
+  | "webhook"
+  | "provider-key";
 
 export type SecretContext = { purpose: SecretPurpose; workspaceId: string };
 

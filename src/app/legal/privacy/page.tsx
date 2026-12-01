@@ -301,6 +301,15 @@ export default function PrivacyPage() {
           Ergebnis geht als Material in die Antwort ein.
         </li>
         <li>
+          <strong>Eigene API-Schlüssel:</strong> Hinterlegst du unter
+          Einstellungen → Eigene Schlüssel einen eigenen Schlüssel für
+          OpenRouter, OpenAI, Anthropic, xAI oder Google, gehen Anfragen, die
+          Osirus über ihn beantwortet, direkt an diesen Anbieter, unter deinem
+          eigenen Vertrag mit ihm und nach seinen Bedingungen. Osirus speichert
+          den Schlüssel verschlüsselt und zeigt nur seine letzten vier Zeichen;
+          du kannst ihn jederzeit löschen.
+        </li>
+        <li>
           <strong>Osirus als MCP-Server:</strong> Wenn du unter Einstellungen →
           KI-Tools ein Zugangstoken erstellst, speichert Osirus davon nur einen
           Hash, den Namen, die ersten Zeichen sowie Erstell- und letzte

@@ -18,7 +18,10 @@ import {
   FALLBACK_CODES,
   planTier,
   PROVIDER_WIDE_CODES,
+  tierOf,
 } from "./routing";
+import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
+import { withOwnProviders } from "./providers";
 import { completeGateway, type GatewayMessage } from "./stream";
 import { estimateTokens, recordGatewayCall } from "./usage";
 
@@ -50,6 +53,13 @@ export async function botAnswer(input: {
     listGatewayModels(),
   ]);
   const allowed = listing.models.filter((model) => modelAllowed(model, access));
+  // Bring your own key, as in the chat: paid plans only, own keys first.
+  const own = access.freeOnly
+    ? []
+    : await ownProviderSpecs(input.identity).catch(() => []);
+  const ownModels = own.length
+    ? await ownKeyModels(input.identity, own).catch(() => [])
+    : [];
   // Paid plans answer on the top class, as in the chat (routing.planTier).
   const difficulty = {
     message: input.content,
@@ -66,7 +76,11 @@ export async function botAnswer(input: {
     limit: 4,
     perProvider: 2,
     penalty: (ref) => modelPenalty(ref),
-    lead: [...verifiedLead(allowed, tier), ...verifiedBackup(allowed)],
+    lead: [
+      ...ownModels.filter((model) => tierOf(model) === tier).slice(0, 2),
+      ...verifiedLead(allowed, tier),
+      ...verifiedBackup(allowed),
+    ],
   });
   const messages: GatewayMessage[] = [
     {
@@ -88,7 +102,9 @@ export async function botAnswer(input: {
     if (skipped.has(model.provider)) continue;
     const started = Date.now();
     try {
-      const result = await completeGateway({ ref: model.ref, messages });
+      const result = await withOwnProviders(own, () =>
+        completeGateway({ ref: model.ref, messages }),
+      );
       if (!result.text.trim())
         throw Object.assign(new Error("empty"), { code: "empty_response" });
       await recordGatewayCall({

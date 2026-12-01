@@ -387,6 +387,19 @@ async function fetchList(
 }
 
 /**
+ * The chat models a person's own key can call (bring your own key). Not in
+ * the shared per-provider cache: the list belongs to that key alone.
+ */
+export async function listOwnKeyModels(
+  provider: ProviderSpec,
+  fetchImpl: typeof fetch = fetch,
+  now = Date.now(),
+): Promise<{ ok: boolean; models: GatewayModel[]; status?: number }> {
+  const entry = await fetchList(provider, fetchImpl, now);
+  return { ok: entry.ok, models: entry.models, status: entry.status };
+}
+
+/**
  * A gated provider's measured models, without a list call: only these are
  * offered, so the list (and its rate limit) is needed by the probe alone.
  */
