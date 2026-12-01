@@ -24,7 +24,21 @@ import { sandboxErrorSummary } from "@/lib/sandbox/error-summary";
 import { after } from "next/server";
 import { repositoryMaterial } from "@/lib/gateway/repo-material";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
-import { answerCacheKey, cachedAnswer, storeAnswer } from "@/lib/gateway/cache";
+import {
+  answerCacheKey,
+  cachedAnswer,
+  sharedAnswerKey,
+  storeAnswer,
+} from "@/lib/gateway/cache";
+import {
+  loadStoredAnswer,
+  storeAnswerDurably,
+} from "@/lib/gateway/answer-store";
+import {
+  cacheFriendlyMessages,
+  type TurnContext,
+} from "@/lib/gateway/prompt-cache";
+import { isSharedAnswerPrompt } from "@/lib/product/sample-prompts";
 import {
   hideModel,
   listGatewayModels,
@@ -36,6 +50,7 @@ import {
 } from "@/lib/gateway/models";
 import {
   botTierFor,
+  planTier,
   botWantsCoding,
   candidatesFor,
   classifyDifficulty,
@@ -262,7 +277,14 @@ export async function POST(request: Request) {
     : classifyDifficulty(difficulty).tier;
   // Reading web sources well needs at least the everyday class.
   const asked = body.web ? higherTier(wanted, "balanced") : wanted;
-  const tier = previous ? higherTier(tierOf(previous), asked) : asked;
+  // Paid plans answer on the top class (owner's decision 2026-12-01): its
+  // cost counts against the person's own quota, which the answer and prompt
+  // caches stretch. The free plan keeps the class the message needs, among
+  // the free models.
+  const tier = planTier(
+    access.freeOnly,
+    previous ? higherTier(tierOf(previous), asked) : asked,
+  );
   const thinks = !bot && tier === "top" && wantsReasoning(body.message);
   // The thread's model stays first; then the models the runtime sync measured
   // answering correctly and fast (measured beats ranked), this class's before
@@ -407,22 +429,28 @@ export async function POST(request: Request) {
     }
   }
 
-  const messages: GatewayMessage[] = [
-    {
-      role: "system",
-      content:
-        chatSystemPrompt({
-          botName: bot?.name ?? null,
-          botPrompt: bot?.system_prompt ?? null,
-        }) +
-        (bot ? (recollectionPrompt(bot.name, recalled) ?? "") : "") +
-        material.prompt +
-        repositories +
-        toolMaterial(decided),
-    },
-    ...context,
-    { role: "user", content: body.message },
+  // Ordered for the providers' prompt cache (prompt-cache.ts): what stays
+  // the same from turn to turn first (system prompt, the bot's memory, the
+  // conversation), what changes with this message (files, web, repository,
+  // tool result, computer output) in the last user message.
+  const systemPrompt =
+    chatSystemPrompt({
+      botName: bot?.name ?? null,
+      botPrompt: bot?.system_prompt ?? null,
+    }) + (bot ? (recollectionPrompt(bot.name, recalled) ?? "") : "");
+  const turnContext: TurnContext[] = [
+    { label: "material", text: material.prompt },
+    { label: "repository", text: repositories },
+    { label: "werkzeug", text: toolMaterial(decided) },
   ];
+  const assemble = () =>
+    cacheFriendlyMessages({
+      system: systemPrompt,
+      history: context,
+      context: turnContext,
+      message: body.message,
+    });
+  let messages: GatewayMessage[] = assemble();
   // Every bot has its own cloud computer (files, shell, packages), like
   // Grok's code runner: considered when the message plausibly needs it and
   // no MCP tool was proposed. Such answers are never served from cache.
@@ -431,12 +459,39 @@ export async function POST(request: Request) {
     !body.regenerate &&
     !body.toolMessageId &&
     computerWorthwhile(body.message);
-  const cacheKey = answerCacheKey({
-    scope: identity.workspaceId,
-    ref: candidates[0].ref,
-    messages,
-  });
-  const hit = body.regenerate || computerWanted ? null : cachedAnswer(cacheKey);
+  // The answer cache: this instance's memory first, then the store every
+  // instance shares for a day (answer-store.ts). A sample prompt Osirus
+  // wrote itself, asked first in a plain chat, is shared across workspaces.
+  const shared =
+    !bot &&
+    !body.web &&
+    context.length === 0 &&
+    body.attachmentIds.length === 0 &&
+    turnContext.every((block) => !block.text.trim()) &&
+    isSharedAnswerPrompt(body.message);
+  const cacheKey = shared
+    ? sharedAnswerKey({ ref: candidates[0].ref, messages })
+    : answerCacheKey({
+        scope: identity.workspaceId,
+        ref: candidates[0].ref,
+        messages,
+      });
+  const cacheable = !body.regenerate && !computerWanted;
+  let hit = cacheable ? cachedAnswer(cacheKey) : null;
+  if (cacheable && !hit) {
+    const stored = await loadStoredAnswer(identity, cacheKey, shared).catch(
+      () => null,
+    );
+    if (stored) {
+      hit = {
+        at: Date.now(),
+        text: stored.text,
+        reasoning: stored.reasoning,
+        modelName: stored.modelName,
+      };
+      storeAnswer(cacheKey, stored);
+    }
+  }
   let chosen = candidates[0];
   const started = Date.now();
   const attempts: Array<{
@@ -552,11 +607,13 @@ export async function POST(request: Request) {
         } catch {
           void run.release();
         }
-        if (run.steps.length)
-          messages.splice(1, 0, {
-            role: "system",
-            content: computerMaterial(run.steps),
+        if (run.steps.length) {
+          turnContext.push({
+            label: "computer",
+            text: computerMaterial(run.steps),
           });
+          messages = assemble();
+        }
       } catch (error) {
         console.error(
           "chat.stream computer failed",
@@ -660,7 +717,22 @@ export async function POST(request: Request) {
             usage = {};
           }
         }
-        if (!computerWanted) storeAnswer(cacheKey, { text, reasoning });
+        if (cacheable && text.trim()) {
+          const entry = {
+            text,
+            reasoning,
+            modelRef: chosen.ref,
+            modelName: chosen.name,
+          };
+          storeAnswer(cacheKey, entry);
+          await storeAnswerDurably(identity, cacheKey, entry, shared).catch(
+            (error: unknown) =>
+              console.error(
+                "chat.stream answer cache failed",
+                error instanceof Error ? error.name : "unknown",
+              ),
+          );
+        }
       }
     } catch (error) {
       errorCode = timedOut ? "time_limit" : refusalCode(error);
@@ -737,6 +809,8 @@ export async function POST(request: Request) {
           metadata: {
             surface: "ai",
             model: chosen.ref,
+            // Shown under the answer; a model name, never a service name.
+            modelName: hit?.modelName ?? chosen.name,
             tier: tierOf(chosen),
             botId: bot?.id ?? null,
             reasoning: reasoning ? reasoning.slice(0, 60_000) : null,
@@ -764,6 +838,8 @@ export async function POST(request: Request) {
         type: "done",
         messageId,
         latencyMs,
+        model: hit?.modelName ?? chosen.name,
+        cached: Boolean(hit),
         usage: {
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,

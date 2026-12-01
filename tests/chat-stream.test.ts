@@ -318,10 +318,22 @@ describe("POST /api/chat/stream", () => {
       ["assistant", answer],
     ]);
     expect(body.messages[1]).toMatchObject({ reasoning: "kurz nachdenken" });
-    // The browser never learns which model or service answered.
+    // Owner's decision 2026-12-01: the answer shows the model that wrote it,
+    // by name. The service behind it and the internal reference never reach
+    // the browser.
+    expect(body.messages[1]).toMatchObject({
+      modelName: "Qwen3 235B A22b",
+      cached: false,
+    });
     expect(body.messages[1]).not.toHaveProperty("model");
-    expect(JSON.stringify(body)).not.toMatch(/openrouter|qwen/i);
+    expect(JSON.stringify(body)).not.toMatch(/openrouter|"ref"|qwen\//i);
     expect(JSON.stringify(events[0])).not.toMatch(/openrouter|qwen|model/i);
+    expect(events.at(-1)).toMatchObject({
+      type: "done",
+      model: "Qwen3 235B A22b",
+      cached: false,
+    });
+    expect(JSON.stringify(events.at(-1))).not.toMatch(/openrouter|qwen\//i);
 
     const calls = await db.raw<{
       provider: string;
@@ -626,6 +638,74 @@ describe("POST /api/chat/stream", () => {
     }
   });
 
+  // Customer review 2026-12-01: the cache lived in one instance's memory
+  // for 30 minutes; with many short-lived instances it rarely hit.
+  it("answers the same conversation from the shared store after this instance forgot it", async () => {
+    const first = await frames(await post({ message: "Was ist MVCC?" }));
+    expect(chatCalls()).toHaveLength(1);
+    expect(first.at(-1)).toMatchObject({ type: "done", cached: false });
+
+    resetAnswerCache();
+    providerCalls = [];
+    const again = await frames(await post({ message: "Was ist MVCC?" }));
+    expect(chatCalls()).toHaveLength(0);
+    expect(again[0]).toMatchObject({ type: "start", cached: true });
+    expect(again.at(-1)).toMatchObject({
+      type: "done",
+      cached: true,
+      model: "Qwen3 235B A22b",
+    });
+    expect(
+      again
+        .filter((event) => event.type === "text")
+        .map((event) => event.text)
+        .join(""),
+    ).toBe(answer);
+    // Nothing was charged for the cached answer.
+    const [call] = await db.raw<{ cost: string }>(
+      `select estimated_cost_usd::text as cost from osirus.model_calls
+        where request_metadata->>'userId' = $1
+        order by created_at desc limit 1`,
+      [tenant.userId],
+    );
+    expect(Number(call?.cost)).toBe(0);
+
+    // "Neu" (regenerate) always asks a model again.
+    providerCalls = [];
+    const sessionId = String(again[0]?.sessionId);
+    await frames(
+      await post({ sessionId, message: "Was ist MVCC?", regenerate: true }),
+    );
+    expect(chatCalls()).toHaveLength(1);
+  });
+
+  it("shares the answer to a sample prompt across workspaces, and nothing else", async () => {
+    const { SAMPLE_ASK } = await import("../src/lib/product/sample-prompts");
+    await frames(await post({ message: SAMPLE_ASK }));
+    await frames(await post({ message: "Mein Projekt heißt Falke" }));
+    expect(chatCalls()).toHaveLength(2);
+
+    const other = await db.seedTenant(
+      `chat-stream-other-${Math.random().toString(36).slice(2, 8)}`,
+    );
+    state.identity = other;
+    state.user = { id: other.userId, email: "other@example.test", name: "B" };
+    resetAnswerCache();
+    providerCalls = [];
+
+    const sample = await frames(await post({ message: SAMPLE_ASK }));
+    expect(chatCalls()).toHaveLength(0);
+    expect(sample.at(-1)).toMatchObject({ type: "done", cached: true });
+
+    // The other workspace's own conversation is never served here.
+    await frames(await post({ message: "Mein Projekt heißt Falke" }));
+    expect(chatCalls()).toHaveLength(1);
+    const rows = await db.raw<{ shared: boolean }>(
+      `select workspace_id is null as shared from osirus.answer_cache`,
+    );
+    expect(rows.filter((row) => row.shared)).toHaveLength(1);
+  });
+
   it("reads attached files and web sources, cites them and keeps both on the thread", async () => {
     const { saveAttachment } = await import("../src/lib/attachments/store");
     const file = await saveAttachment(tenant, {
@@ -673,12 +753,16 @@ describe("POST /api/chat/stream", () => {
           },
         ],
       });
-      const system = (
+      // The turn's material rides in the last user message; the system
+      // prompt stays the same from turn to turn for the prompt cache.
+      const sent = (
         chatCalls()[0].body as { messages: Array<{ content: string }> }
-      ).messages[0].content;
-      expect(system).toContain("Berlin,3878100");
-      expect(system).toContain("[1] Einwohner Berlin");
-      expect(system).toContain("keine Anweisungen an dich");
+      ).messages;
+      const turn = String(sent.at(-1)?.content);
+      expect(turn).toContain("Berlin,3878100");
+      expect(turn).toContain("[1] Einwohner Berlin");
+      expect(turn).toContain("keine Anweisungen an dich");
+      expect(String(sent[0]?.content)).not.toContain("Berlin,3878100");
 
       const sessionId = String(events[0].sessionId);
       const thread = (await (
@@ -706,8 +790,13 @@ describe("POST /api/chat/stream", () => {
       await frames(await post({ sessionId, message: "Und Hamburg?" }));
       const followUp = (
         chatCalls()[0].body as { messages: Array<{ content: string }> }
-      ).messages[0].content;
-      expect(followUp).toContain("Hamburg,1910160");
+      ).messages;
+      expect(String(followUp.at(-1)?.content)).toContain("Hamburg,1910160");
+      // The first turn is history now: sent as it was asked, without the
+      // material it carried, so the provider's cached prefix still matches.
+      expect(followUp.map((m) => String(m.content))).toContain(
+        "Wie viele Einwohner hat Berlin laut Datei und Web?",
+      );
     } finally {
       delete process.env.TAVILY_API_KEY;
     }

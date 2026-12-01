@@ -71,11 +71,13 @@ const input = (role: ModelRole) => ({
 });
 
 describe("free tier config", () => {
-  it("is on by default with placeholder budgets and the model lock", () => {
+  // Owner's decision 2026-12-01: three times the first proposal, with the
+  // answer and prompt caches in place.
+  it("is on by default with the owner's budgets and the model lock", () => {
     expect(BILLING_CONFIG.freePlanEnabled).toBe(true);
-    expect(FREE_TIER_AMOUNTS_CONFIRMED).toBe(false);
-    expect(BILLING_CONFIG.plans.free.weeklyBudgetUsd).toBe(0.25);
-    expect(BILLING_CONFIG.plans.free.fiveHourBudgetUsd).toBe(0.05);
+    expect(FREE_TIER_AMOUNTS_CONFIRMED).toBe(true);
+    expect(BILLING_CONFIG.plans.free.weeklyBudgetUsd).toBe(0.75);
+    expect(BILLING_CONFIG.plans.free.fiveHourBudgetUsd).toBe(0.15);
     expect(BILLING_CONFIG.plans.free.priceEnv).toBeNull();
     expect(BILLING_CONFIG.freePlanLimits).toEqual({
       allowedModels: ["glm-5.3-flash"],
@@ -112,8 +114,8 @@ describe("free tier config", () => {
     const ok = quotaStatus({ plan: "free", calls, now });
     expect(ok.allowed).toBe(true);
     expect(ok.windows.map((w) => [w.budgetUsd, w.remainingUsd])).toEqual([
-      [0.05, 0.02],
-      [0.25, 0.22],
+      [0.15, 0.12],
+      [0.75, 0.72],
     ]);
     // The same spend leaves Pro untouched.
     expect(quotaStatus({ plan: "pro", calls, now }).upgradeAvailable).toBe(
@@ -123,12 +125,12 @@ describe("free tier config", () => {
 
   it("an exhausted free window says when it refills and offers upgrading", () => {
     const calls: UsageCall[] = [
-      { at: ago(4 * H), costUsd: 0.03 },
-      { at: ago(2 * H), costUsd: 0.03 },
+      { at: ago(4 * H), costUsd: 0.08 },
+      { at: ago(2 * H), costUsd: 0.08 },
     ];
     const status = quotaStatus({ plan: "free", calls, now });
     expect(status.reason).toBe("quota_exhausted");
-    // Dropping the 4h-old call leaves 0.03 < 0.05: available in 1 hour.
+    // Dropping the 4h-old call leaves 0.08 < 0.15: available in 1 hour.
     expect(status.retryAfterMs).toBe(1 * H);
     expect(status.upgradeAvailable).toBe(true);
     const body = serializeQuota(status);
@@ -164,7 +166,7 @@ describe("free tier enforcement without STRIPE_SECRET_KEY", () => {
     expect(status).toMatchObject({ plan: "free", allowed: true });
     expect(status.upgradeAvailable).toBe(false);
 
-    store.calls = [{ at: ago(2 * H), costUsd: 0.06 }];
+    store.calls = [{ at: ago(2 * H), costUsd: 0.16 }];
     const check = (userId: string) => quotaStatusFor(userId, now);
     const { provider, complete } = fakeProvider({});
     const guarded = quotaGuardedProvider(provider, "u", check);

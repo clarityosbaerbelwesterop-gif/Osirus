@@ -46,6 +46,10 @@ export type ChatStreamEvent =
       type: "done";
       messageId: string | null;
       latencyMs: number;
+      /** The model that wrote the answer (a model name, no service). */
+      model?: string | null;
+      /** Served from the answer cache: no model call, nothing charged. */
+      cached?: boolean;
       usage?: { inputTokens?: number; outputTokens?: number };
     }
   | { type: "error"; code: string; message: string; retryAfterMs?: number };

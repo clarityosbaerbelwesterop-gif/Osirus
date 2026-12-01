@@ -52,11 +52,12 @@ export type FreePlanLimits = {
 };
 
 /**
- * PLACEHOLDER: amount pending owner decision. The free budgets below
- * (0.25 USD / 7 days, 0.05 USD / 5 hours) are AI Trainer's proposal; flip
- * this to true once the owner confirms (or changes) them.
+ * The free budgets are the owner's (2026-12-01): three times the earlier
+ * proposal (0.25 USD / 7 days, 0.05 USD / 5 hours) once the answer and
+ * prompt caches took most of the cost off a conversation. The free plan
+ * runs on free models only, so this is shared capacity, not spend.
  */
-export const FREE_TIER_AMOUNTS_CONFIRMED = false;
+export const FREE_TIER_AMOUNTS_CONFIRMED = true;
 
 export type PlanConfig = {
   /** Shown to users; the UI owns the final copy. */
@@ -153,10 +154,9 @@ export const BILLING_CONFIG = {
     free: {
       label: "Free",
       monthlyPriceEur: 0,
-      // PLACEHOLDER: amount pending owner decision (FREE_TIER_AMOUNTS_CONFIRMED)
-      weeklyBudgetUsd: 0.25,
-      // PLACEHOLDER: amount pending owner decision (FREE_TIER_AMOUNTS_CONFIRMED)
-      fiveHourBudgetUsd: 0.05,
+      // Owner's decision 2026-12-01 (FREE_TIER_AMOUNTS_CONFIRMED).
+      weeklyBudgetUsd: 0.75,
+      fiveHourBudgetUsd: 0.15,
       priceEnv: null,
     },
   } satisfies Record<BillingPlan, PlanConfig>,

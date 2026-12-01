@@ -46,6 +46,7 @@ export async function recordGatewayCall(input: {
       }),
       JSON.stringify({
         cached: Boolean(input.cached),
+        cachedInputTokens: input.usage.cachedInputTokens ?? 0,
         providerCostUsd: input.usage.costUsd ?? null,
       }),
       input.usage.inputTokens ?? null,

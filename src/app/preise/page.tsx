@@ -93,7 +93,7 @@ export default function PricingPage() {
                 </p>
               ) : null}
               <ul className="pricing-points">
-                <li>Premium-Modelle in Agents, Bots und Code</li>
+                <li>Top-Modelle für jede Antwort in Agents, Bots und Code</li>
                 <li>
                   Kontingent: <strong>{multipleOfPro(key)}</strong>{" "}
                   {key === "pro" ? "(Grundmaß)" : "von Pro"}
@@ -127,6 +127,15 @@ export default function PricingPage() {
         schnellen Modells verbraucht wenig, eine lange Ausarbeitung eines
         Top-Modells mehr. Wie viel noch frei ist, zeigen die Balken unten in der
         Seitenleiste.
+      </p>
+      <p>
+        Zwei Zwischenspeicher strecken jedes Kontingent: Eine Antwort, die
+        Osirus für denselben Gesprächsverlauf schon geschrieben hat, kommt bis
+        zu 24 Stunden aus dem Cache und zählt nicht. Der gleichbleibende Teil
+        eines Gesprächs (Anweisungen und bisheriger Verlauf) wird beim
+        Modellanbieter zwischengespeichert und kostet je nach Modell nur ein
+        Zehntel bis die Hälfte; in langen Gesprächen und bei Code reicht das
+        Kontingent dadurch ein Vielfaches weiter.
       </p>
       <p>
         Ist ein Kontingent aufgebraucht, wartest du, bis es sich wieder füllt,

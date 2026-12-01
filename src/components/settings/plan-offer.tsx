@@ -55,7 +55,7 @@ export function PlanCards({ proTrial = false }: { proTrial?: boolean }) {
             {/* The free plan runs on free models; every paid plan adds the
                 premium ones, in Agents, Bots and Code. */}
             <p className="price-feature">
-              Premium-Modelle in Agents, Bots und Code
+              Top-Modelle für jede Antwort in Agents, Bots und Code
             </p>
             <PlanCheckoutButton planId={plan.id} planName={plan.name} />
           </li>

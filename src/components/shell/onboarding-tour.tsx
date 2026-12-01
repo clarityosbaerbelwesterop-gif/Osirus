@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import type { Route } from "next";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SAMPLE_ASK, SAMPLE_TASK } from "@/lib/product/sample-prompts";
 
 /** Dispatch on window to open the tour again (settings, help). */
 export const TOUR_EVENT = "osirus:tour";
@@ -34,10 +35,8 @@ type Step = {
   action?: { label: string; href: string };
 };
 
-const ASK =
-  "Erkläre mir den Zinseszins an einem Beispiel: 10.000 € über 10 Jahre mit 5 % Zinsen.";
-const TASK =
-  "Recherchiere die drei wichtigsten Trends bei KI-Agenten in diesem Jahr und fasse sie mit Quellen auf einer Seite zusammen.";
+const ASK = SAMPLE_ASK;
+const TASK = SAMPLE_TASK;
 
 const chatHref = (prompt: string) =>
   `/app?prompt=${encodeURIComponent(prompt)}`;

@@ -649,6 +649,8 @@ test("agents: an answer streams in, thinking shows its time, the thread joins th
   await expect(
     page.getByRole("button", { name: "Antwort kopieren" }),
   ).toBeVisible();
+  // Owner's decision 2026-12-01: the answer names the model that wrote it.
+  await expect(page.locator(".ac-answered-by")).toHaveText("Claude Sonnet 5.5");
   const sent = log.find((entry) => entry.path === "/api/chat/stream");
   expect(sent?.body).toMatchObject({ message: "Hallo", sessionId: null });
   expect(sent?.body).not.toHaveProperty("model");

@@ -9,7 +9,12 @@ import type { GatewayMessage } from "./stream";
 const MAX_ENTRIES = 400;
 const TTL_MS = 30 * 60 * 1000;
 
-type Entry = { at: number; text: string; reasoning: string };
+type Entry = {
+  at: number;
+  text: string;
+  reasoning: string;
+  modelName?: string | null;
+};
 
 const entries = new Map<string, Entry>();
 
@@ -21,6 +26,18 @@ export function answerCacheKey(input: {
   return createHash("sha256")
     .update(JSON.stringify([input.scope, input.ref, input.messages]))
     .digest("hex");
+}
+
+/**
+ * The key for an answer shared across workspaces: only for a conversation
+ * that is nothing but Osirus' own system prompt and one of its own sample
+ * prompts (sample-prompts.ts), so it holds nothing personal.
+ */
+export function sharedAnswerKey(input: {
+  ref: string;
+  messages: readonly GatewayMessage[];
+}) {
+  return answerCacheKey({ scope: "shared", ...input });
 }
 
 export function cachedAnswer(key: string, now = Date.now()): Entry | null {
@@ -38,7 +55,7 @@ export function cachedAnswer(key: string, now = Date.now()): Entry | null {
 
 export function storeAnswer(
   key: string,
-  value: { text: string; reasoning: string },
+  value: { text: string; reasoning: string; modelName?: string | null },
   now = Date.now(),
 ) {
   if (!value.text.trim()) return;

@@ -192,10 +192,15 @@ export default function PrivacyPage() {
         Bedingungen protokollieren und zur Verbesserung ihrer Dienste verwenden.
         Gib deshalb keine besonderen Kategorien personenbezogener Daten (Art. 9
         DSGVO, etwa Gesundheitsdaten) und keine Geheimnisse Dritter ein. Osirus
-        selbst trainiert keine Modelle mit deinen Inhalten. Gleiche Anfragen
-        können für kurze Zeit zwischengespeichert werden, damit eine wiederholte
-        Frage nicht erneut abgerechnet wird; der Zwischenspeicher ist an deinen
-        Workspace gebunden.
+        selbst trainiert keine Modelle mit deinen Inhalten. Eine Antwort wird
+        bis zu 24 Stunden zwischengespeichert, damit dieselbe Frage im selben
+        Gesprächsverlauf nicht erneut abgerechnet wird; dieser Zwischenspeicher
+        ist an deinen Workspace gebunden und wird danach gelöscht. Nur Antworten
+        auf die von Osirus selbst vorgegebenen Beispielfragen werden für alle
+        geteilt; sie enthalten keine personenbezogenen Daten. Modellanbieter
+        halten gleichbleibende Teile einer Anfrage, etwa den bisherigen
+        Gesprächsverlauf, nach ihren Bedingungen für kurze Zeit (in der Regel
+        Minuten) im Zwischenspeicher, um sie günstiger zu verarbeiten.
       </p>
       <p>
         Hinweis nach Art. 50 der KI-Verordnung (EU) 2024/1689: Du interagierst
@@ -634,7 +639,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>26. Stand und Änderungen</h2>
-      <p>Stand: 30. November 2026.</p>
+      <p>Stand: 1. Dezember 2026.</p>
       <p>
         Ändert sich die Verarbeitung, passen wir diese Erklärung an. Bei
         wesentlichen Änderungen bitten wir dich in der Anwendung, die neue

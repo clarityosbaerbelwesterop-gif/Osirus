@@ -15,6 +15,7 @@ import {
   botWantsCoding,
   candidatesFor,
   FALLBACK_CODES,
+  planTier,
   PROVIDER_WIDE_CODES,
 } from "./routing";
 import { completeGateway, type GatewayMessage } from "./stream";
@@ -47,10 +48,14 @@ export async function botAnswer(input: {
     listGatewayModels(),
   ]);
   const allowed = listing.models.filter((model) => modelAllowed(model, access));
-  const tier = botTierFor(input.bot, {
-    message: input.content,
-    historyChars: input.context?.length ?? 0,
-  });
+  // Paid plans answer on the top class, as in the chat (routing.planTier).
+  const tier = planTier(
+    access.freeOnly,
+    botTierFor(input.bot, {
+      message: input.content,
+      historyChars: input.context?.length ?? 0,
+    }),
+  );
   const candidates: GatewayModel[] = candidatesFor(allowed, tier, {
     coding: botWantsCoding(input.bot),
     limit: 4,
@@ -93,6 +98,7 @@ export async function botAnswer(input: {
             estimateTokens(messages.map((m) => String(m.content)).join("\n")),
           outputTokens:
             result.usage.outputTokens ?? estimateTokens(result.text),
+          cachedInputTokens: result.usage.cachedInputTokens,
           costUsd: result.usage.costUsd,
         },
         latencyMs: Date.now() - started,

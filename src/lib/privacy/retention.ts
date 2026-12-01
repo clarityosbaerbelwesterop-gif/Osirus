@@ -44,6 +44,16 @@ export const RETENTION_RULES: Array<{ name: string; sql: string }> = [
              and received_at < now() - make_interval(days => ${CANCELLATION_HASH_KEEP_DAYS})`,
   },
   {
+    // Answers kept for a day so the same conversation is not paid twice
+    // (migration 036). Expired rows are never served; here they go.
+    name: "answerCache",
+    sql: `delete from osirus.answer_cache
+           where ctid in (
+             select ctid from osirus.answer_cache
+              where expires_at < now()
+              limit ${BATCH})`,
+  },
+  {
     name: "botComputerFiles",
     sql: `delete from osirus.bot_computer_files
            where updated_at < now() - make_interval(days => ${BOT_COMPUTER_FILES_KEEP_DAYS})`,

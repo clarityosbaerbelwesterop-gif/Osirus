@@ -973,6 +973,19 @@
   font-size: var(--text-2xs);
 }
 
+/* Which model wrote the answer (customer review 2026-12-01), at the end of
+   the action row; "aus dem Cache" when no model was called. */
+.ac-answered-by {
+  margin-left: auto;
+  padding-left: var(--space-2);
+  overflow: hidden;
+  color: var(--color-text-subtle);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 50%;
+}
+
 /* Dock */
 
 .ac-dock {

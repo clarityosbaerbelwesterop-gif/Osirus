@@ -12,6 +12,15 @@ export type ModelTier = "top" | "balanced" | "fast";
 
 const TIER_ORDER: Record<ModelTier, number> = { fast: 0, balanced: 1, top: 2 };
 
+/**
+ * The class a plan answers on: paid plans always the top class (owner's
+ * decision 2026-12-01, the cost counts against their own quota); the free
+ * plan the class the message needs.
+ */
+export function planTier(freeOnly: boolean, wanted: ModelTier): ModelTier {
+  return freeOnly ? wanted : "top";
+}
+
 export function higherTier(a: ModelTier, b: ModelTier): ModelTier {
   return TIER_ORDER[a] >= TIER_ORDER[b] ? a : b;
 }
