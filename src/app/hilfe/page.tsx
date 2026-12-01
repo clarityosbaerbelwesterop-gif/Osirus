@@ -127,6 +127,12 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
         a: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Antworten, die bis zu 24 Stunden aus dem Cache kommen („aus dem Cache“ unter der Antwort), zählen nicht; der gleichbleibende Teil eines Gesprächs wird beim Modellanbieter zwischengespeichert und kostet nur einen Bruchteil. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis deines Plans.",
       },
       {
+        id: "eigener-schluessel",
+        q: "Kann ich meinen eigenen API-Schlüssel nutzen?",
+        text: "Ja, ab Pro: unter Einstellungen → Eigene Schlüssel für OpenRouter, Anthropic, OpenAI, xAI oder Google. Antworten darüber zählen nicht gegen dein Kontingent.",
+        a: "Ja, ab Pro (auch in der Testwoche): unter Einstellungen → Eigene Schlüssel für OpenRouter, Anthropic, OpenAI, xAI oder Google. Osirus prüft den Schlüssel, speichert ihn verschlüsselt und antwortet dann zuerst über ihn. Der Anbieter rechnet direkt mit dir ab; diese Antworten zählen nicht gegen dein Osirus-Kontingent.",
+      },
+      {
         id: "zahlung",
         q: "Wie bezahle ich, und wann ist mein Plan freigeschaltet?",
         text: "Über Stripe. Der Plan ist freigeschaltet, sobald Stripe die Zahlung bestätigt, in der Regel in Sekunden. Osirus sieht keine Zahlungsdaten.",

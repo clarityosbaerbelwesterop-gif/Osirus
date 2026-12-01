@@ -54,6 +54,13 @@ const SOURCES: Source[] = [
     column: "secret_sealed",
     purpose: () => "webhook",
   },
+  {
+    // A person's own API keys (migration 038).
+    name: "providerKeys",
+    table: "provider_keys",
+    column: "key_sealed",
+    purpose: () => "provider-key",
+  },
 ];
 
 /**

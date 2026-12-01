@@ -39,6 +39,9 @@ import {
   type TurnContext,
 } from "@/lib/gateway/prompt-cache";
 import { isSharedAnswerPrompt } from "@/lib/product/sample-prompts";
+import type { ProductIdentity } from "@/lib/auth/bootstrap";
+import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
+import { withOwnProviders } from "@/lib/gateway/providers";
 import {
   hideModel,
   listGatewayModels,
@@ -243,6 +246,54 @@ export async function POST(request: Request) {
     );
   }
 
+  // Bring your own key (paid plans): the person's own keys answer first,
+  // billed by their provider and not counted against the quota. Every model
+  // call below (answer, planners, tools) reaches them through
+  // withOwnProviders and nothing outside this request ever does.
+  const own = access.freeOnly
+    ? []
+    : await ownProviderSpecs(identity).catch(() => []);
+  const ownModels = own.length
+    ? await ownKeyModels(identity, own).catch(() => [])
+    : [];
+  return withOwnProviders(own, () =>
+    answerChat({
+      request,
+      requestStarted,
+      body,
+      identity,
+      access,
+      bot,
+      existing,
+      allowed,
+      ownModels,
+    }),
+  );
+}
+
+type ChatContext = {
+  request: Request;
+  requestStarted: number;
+  body: z.infer<typeof schema>;
+  identity: ProductIdentity;
+  access: Awaited<ReturnType<typeof modelAccessFor>>;
+  bot: Awaited<ReturnType<typeof getAgent>> | null;
+  existing: Awaited<ReturnType<typeof chatSession>> | null;
+  allowed: GatewayModel[];
+  ownModels: GatewayModel[];
+};
+
+async function answerChat({
+  request,
+  requestStarted,
+  body,
+  identity,
+  access,
+  bot,
+  existing,
+  allowed,
+  ownModels,
+}: ChatContext) {
   // The answer is the person's whether or not the page stays open: Safari in
   // the background drops the connection, and an answer cut off there was
   // charged and lost (reported 2026-11-25). Everything below runs on `work`,
@@ -259,7 +310,9 @@ export async function POST(request: Request) {
     ? await chatContext(identity, existing.id, 24)
     : { turns: [], lastModelRef: null };
   const previous = history.lastModelRef
-    ? (allowed.find((model) => model.ref === history.lastModelRef) ?? null)
+    ? ([...ownModels, ...allowed].find(
+        (model) => model.ref === history.lastModelRef,
+      ) ?? null)
     : null;
   // A bot answers on one model chosen by what it does; the plain chat on one
   // chosen by how hard the thread is. A thread keeps its model and only moves
@@ -298,6 +351,9 @@ export async function POST(request: Request) {
     penalty: (ref) => modelPenalty(ref),
     lead: [
       ...(previous && tierOf(previous) === tier ? [previous] : []),
+      // The person's own keys first (bring your own key), best two of the
+      // class.
+      ...ownModels.filter((model) => tierOf(model) === tier).slice(0, 2),
       ...verifiedLead(allowed, tier, { reasoning: thinks }),
       ...verifiedBackup(allowed),
     ],

@@ -4,6 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppearanceSettings } from "@/components/settings/appearance";
 import { McpAccess } from "@/components/settings/mcp-access";
+import { OwnKeys } from "@/components/settings/own-keys";
+import { listOwnKeys } from "@/lib/byok/store";
+import { modelAccessFor } from "@/lib/gateway/access";
 import { publicSiteUrl } from "@/app/site-url";
 import { listAccessTokens } from "@/lib/mcp-server/tokens";
 import {
@@ -14,7 +17,11 @@ import { ModelStatusTable } from "@/components/settings/model-status";
 import { ProviderStatusTable } from "@/components/settings/provider-status";
 import { isOwnerEmail } from "@/lib/gateway/access";
 import { listGatewayModels } from "@/lib/gateway/models";
-import { PROVIDER_IDS, providerLabel } from "@/lib/gateway/providers";
+import {
+  isOwnProviderId,
+  PROVIDER_IDS,
+  providerLabel,
+} from "@/lib/gateway/providers";
 import { AgentBehaviorSettings } from "@/components/settings/agent-behavior";
 import { SecurityEventList } from "@/components/settings/security-events";
 import { PrivacyControls } from "@/components/settings/privacy-controls";
@@ -46,6 +53,7 @@ const TITLES: Record<string, string> = {
   usage: "Verbrauch",
   appearance: "Darstellung",
   mcp: "KI-Tools (MCP)",
+  keys: "Eigene Schlüssel",
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -206,7 +214,10 @@ export default async function SettingsSection({
         lightning: "LIGHTNING_AI_API_KEY",
         bytez: "BYTEZ_API_KEY",
       };
-      const providerRows = PROVIDER_IDS.map((id) => {
+      // A person's own keys are theirs, not the deployment's.
+      const providerRows = PROVIDER_IDS.filter(
+        (id) => !isOwnProviderId(id),
+      ).map((id) => {
         const status = listing.providers.find((provider) => provider.id === id);
         return {
           id,
@@ -393,6 +404,25 @@ export default async function SettingsSection({
           <AppearanceSettings />
         </Group>
       );
+    case "keys": {
+      const [keys, access] = await Promise.all([
+        listOwnKeys(identity),
+        modelAccessFor({
+          userId: identity.userId,
+          email: user.email,
+          emailVerified: user.emailVerified,
+        }),
+      ]);
+      return (
+        <Group
+          id="keys"
+          title="Eigene Schlüssel"
+          lede="Hinterlege deinen eigenen API-Schlüssel, und Osirus antwortet zuerst über ihn: Der Anbieter rechnet direkt mit dir ab, dein Osirus-Kontingent wird dafür nicht belastet. Osirus prüft den Schlüssel, speichert ihn verschlüsselt und zeigt danach nur seine letzten vier Zeichen."
+        >
+          <OwnKeys keys={keys} allowed={!access.freeOnly} />
+        </Group>
+      );
+    }
     case "mcp": {
       const tokens = await listAccessTokens(identity);
       return (

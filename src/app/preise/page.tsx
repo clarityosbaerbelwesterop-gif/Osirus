@@ -138,6 +138,12 @@ export default function PricingPage() {
         Kontingent dadurch ein Vielfaches weiter.
       </p>
       <p>
+        Ab Pro kannst du außerdem einen eigenen API-Schlüssel hinterlegen
+        (OpenRouter, Anthropic, OpenAI, xAI oder Google). Antworten über ihn
+        rechnet der Anbieter direkt mit dir ab; sie zählen nicht gegen dein
+        Osirus-Kontingent.
+      </p>
+      <p>
         Ist ein Kontingent aufgebraucht, wartest du, bis es sich wieder füllt,
         oder wechselst in einen größeren Plan. Es gibt keine Nachzahlung und
         keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis.
