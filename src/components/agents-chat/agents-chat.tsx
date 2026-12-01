@@ -49,6 +49,7 @@ import { cx } from "../ui/cx";
 import { BotComputerDrawer } from "./bot-computer-drawer";
 import { ShareDialog } from "./share-dialog";
 import { readChatStream, type ComputerStepView } from "./sse";
+import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
 
 export type AgentsChatMessage = {
   id: string;
@@ -66,6 +67,10 @@ export type AgentsChatMessage = {
   toolRequest?: ToolRequestView;
   /** Commands the bot ran on its own cloud computer for this answer. */
   computer?: ComputerStepView[];
+  /** The model that wrote the answer. */
+  modelName?: string | null;
+  /** Served from the answer cache: nothing was charged. */
+  cached?: boolean;
 };
 
 export type ToolRequestView = {
@@ -247,12 +252,7 @@ type Thread = {
   messages: AgentsChatMessage[];
 };
 
-const SUGGESTIONS = [
-  "Erkläre mir ein Konzept so, dass ich es in 5 Minuten verstehe",
-  "Schreibe eine präzise E-Mail an einen Kunden",
-  "Vergleiche zwei Technologien als Tabelle",
-  "Prüfe meinen Code auf Fehler",
-];
+const SUGGESTIONS = CHAT_SUGGESTIONS;
 
 const subscribeNever = () => () => undefined;
 const localHour = () => new Date().getHours();
@@ -523,6 +523,19 @@ const MessageView = memo(function MessageView(props: {
             ) : null}
             {message.partial ? (
               <span className="ac-model-tag">abgebrochen</span>
+            ) : null}
+            {message.modelName ? (
+              <span
+                className="ac-answered-by"
+                title={
+                  message.cached
+                    ? "Aus dem Antwort-Cache: kein neuer Modellaufruf, zählt nicht gegen dein Kontingent"
+                    : "Das Modell, das diese Antwort geschrieben hat"
+                }
+              >
+                {message.modelName}
+                {message.cached ? " · aus dem Cache" : ""}
+              </span>
             ) : null}
           </div>
         ) : null}
@@ -1057,6 +1070,8 @@ export function AgentsChat(props: {
               ...message,
               id: event.messageId ?? message.id,
               streaming: false,
+              modelName: event.model ?? message.modelName ?? null,
+              cached: Boolean(event.cached),
               thinkingMs:
                 thinkingMs ??
                 (thinkingStartedAt ? doneAt - thinkingStartedAt : null),

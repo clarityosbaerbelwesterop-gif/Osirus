@@ -71,15 +71,27 @@ describe("retention", () => {
               ($1, $3, '\\x00'::bytea, 1, now() - interval '6 days')`,
       [owner.workspaceId, bots[0]!.id, bots[1]!.id],
     );
+    // A cached answer lives a day (migration 036).
+    await db.raw(
+      `insert into osirus.answer_cache (key, workspace_id, model_ref, answer, expires_at)
+       values (repeat('a', 64), $1, 'openrouter:x/y', 'alt', now() - interval '1 minute'),
+              (repeat('b', 64), $1, 'openrouter:x/y', 'frisch', now() + interval '23 hours')`,
+      [owner.workspaceId],
+    );
 
     const result = await applyRetention();
     expect(result).toEqual({
       rateLimitCounters: 1,
       // K-NEW and K-OLD (whose row then goes as a whole).
       cancellationNetworkHashes: 2,
+      answerCache: 1,
       botComputerFiles: 1,
       cancellations: 1,
     });
+    const answers = await db.raw<{ answer: string }>(
+      `select answer from osirus.answer_cache`,
+    );
+    expect(answers).toEqual([{ answer: "frisch" }]);
 
     const counters = await db.raw<{ subject: string }>(
       `select subject from osirus.request_rate_limits`,
@@ -103,6 +115,7 @@ describe("retention", () => {
     expect(await applyRetention()).toEqual({
       rateLimitCounters: 0,
       cancellationNetworkHashes: 0,
+      answerCache: 0,
       botComputerFiles: 0,
       cancellations: 0,
     });

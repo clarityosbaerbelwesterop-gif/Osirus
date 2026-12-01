@@ -4,6 +4,7 @@ import {
   ProviderError,
 } from "@/lib/models/unorouter";
 import { hideModel, noteCredentialRejected, noteNoCredit } from "./models";
+import { withCacheBreakpoints } from "./prompt-cache";
 import {
   formatModelRef,
   parseModelRef,
@@ -21,7 +22,12 @@ import {
 // - A model the provider does not serve (404) is hidden from the pickers.
 
 export type ChatContentPart =
-  | { type: "text"; text: string }
+  | {
+      type: "text";
+      text: string;
+      /** A prompt-cache breakpoint (prompt-cache.ts). */
+      cache_control?: { type: "ephemeral" };
+    }
   | { type: "image_url"; image_url: { url: string } };
 
 export type GatewayMessage = {
@@ -32,6 +38,8 @@ export type GatewayMessage = {
 export type GatewayUsage = {
   inputTokens?: number;
   outputTokens?: number;
+  /** Input tokens the provider read from its prompt cache. */
+  cachedInputTokens?: number;
   costUsd?: number;
 };
 
@@ -78,9 +86,21 @@ function num(value: unknown) {
 export function normalizeGatewayUsage(raw: unknown): GatewayUsage {
   if (!raw || typeof raw !== "object") return {};
   const usage = raw as Record<string, unknown>;
+  const details =
+    usage.prompt_tokens_details &&
+    typeof usage.prompt_tokens_details === "object"
+      ? (usage.prompt_tokens_details as Record<string, unknown>)
+      : {};
+  // OpenAI and OpenRouter: prompt_tokens_details.cached_tokens; Anthropic's
+  // own shape: cache_read_input_tokens; DeepSeek: prompt_cache_hit_tokens.
+  const cachedInputTokens =
+    num(details.cached_tokens) ??
+    num(usage.cache_read_input_tokens) ??
+    num(usage.prompt_cache_hit_tokens);
   return {
     inputTokens: num(usage.prompt_tokens) ?? num(usage.input_tokens),
     outputTokens: num(usage.completion_tokens) ?? num(usage.output_tokens),
+    ...(cachedInputTokens ? { cachedInputTokens } : {}),
     costUsd:
       num(usage.cost) ?? num(usage.total_cost) ?? num(usage.charged_cost_usd),
   };
@@ -184,7 +204,7 @@ function requestBody(
 ) {
   return JSON.stringify({
     model,
-    messages: options.messages,
+    messages: withCacheBreakpoints(provider.id, model, options.messages),
     stream: true,
     max_tokens: options.maxTokens,
     temperature: options.temperature,

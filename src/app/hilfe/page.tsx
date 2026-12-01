@@ -123,8 +123,8 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
       {
         id: "kontingent",
         q: "Was passiert, wenn mein Kontingent aufgebraucht ist?",
-        text: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch.",
-        a: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis deines Plans.",
+        text: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Antworten aus dem Cache zählen nicht, wiederkehrender Gesprächsverlauf nur zu einem Bruchteil. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch.",
+        a: "Du wartest, bis es sich wieder füllt; die Seitenleiste zeigt, wann. Antworten, die bis zu 24 Stunden aus dem Cache kommen („aus dem Cache“ unter der Antwort), zählen nicht; der gleichbleibende Teil eines Gesprächs wird beim Modellanbieter zwischengespeichert und kostet nur einen Bruchteil. Es gibt keine Nachzahlung und keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis deines Plans.",
       },
       {
         id: "zahlung",

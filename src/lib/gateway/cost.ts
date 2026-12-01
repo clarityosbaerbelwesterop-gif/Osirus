@@ -1,5 +1,6 @@
 import { BILLING_CONFIG } from "@/lib/billing/config";
 import type { GatewayModel } from "./models";
+import { cachedInputFactor } from "./prompt-cache";
 import type { GatewayUsage } from "./stream";
 
 // What one gateway call counts against the person's usage windows. Pure, so
@@ -21,9 +22,10 @@ export function callCostUsd(
   model: Pick<
     GatewayModel,
     "free" | "inputPerMillionUsd" | "outputPerMillionUsd"
-  >,
+  > & { id?: string },
   usage: GatewayUsage,
 ) {
+  // The provider's own figure already carries its cache discount.
   if (typeof usage.costUsd === "number" && usage.costUsd > 0)
     return usage.costUsd;
   const price = model.free
@@ -32,8 +34,15 @@ export function callCostUsd(
         input: model.inputPerMillionUsd ?? UNKNOWN_PRICE.input,
         output: model.outputPerMillionUsd ?? UNKNOWN_PRICE.output,
       };
+  // Input read from the provider's prompt cache is billed at its cached
+  // rate (a tenth for most frontier vendors); the person's windows are
+  // charged the same, so a long conversation costs them a fraction too.
+  const input = usage.inputTokens ?? 0;
+  const cached = Math.min(Math.max(usage.cachedInputTokens ?? 0, 0), input);
+  const factor = cachedInputFactor(model.id ?? "");
   return (
-    ((usage.inputTokens ?? 0) * price.input +
+    ((input - cached) * price.input +
+      cached * price.input * factor +
       (usage.outputTokens ?? 0) * price.output) /
     1_000_000
   );

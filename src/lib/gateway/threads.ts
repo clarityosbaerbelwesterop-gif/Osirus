@@ -19,6 +19,10 @@ export type ChatMessage = {
   reasoning: string | null;
   botId: string | null;
   partial: boolean;
+  /** The model that wrote an answer (a model name, never a service). */
+  modelName?: string | null;
+  /** The answer came from the answer cache: nothing was charged. */
+  cached?: boolean;
   /** Web sources an answer cites as [n]. */
   sources?: Array<{ n: number; title: string; url: string; domain: string }>;
   /** Files sent with a question. */
@@ -93,6 +97,8 @@ export function toChatMessage(row: MessageRow): ChatMessage | null {
     reasoning: text(meta.reasoning),
     botId: text(meta.botId),
     partial: meta.partial === true,
+    modelName: text(meta.modelName),
+    cached: meta.cached === true,
     ...(Array.isArray(meta.sources) && meta.sources.length
       ? { sources: meta.sources as NonNullable<ChatMessage["sources"]> }
       : {}),
