@@ -451,6 +451,54 @@ describe("streaming", () => {
     expect(after.models.map((m) => m.id)).toEqual(["qwen/qwen3-235b:free"]);
   });
 
+  // Live 2026-11-30: an expired key (HTTP 401) was asked first on every
+  // request that routed to its provider.
+  it("takes a provider whose every key is refused out for an hour", async () => {
+    process.env.OPENROUTER_API_KEY = "or-key";
+    const listing = fakeFetch(() =>
+      Response.json({
+        data: [
+          {
+            id: "openai/gpt-5",
+            pricing: { prompt: "0.00000125", completion: "0.00001" },
+          },
+          {
+            id: "qwen/qwen3-235b:free",
+            pricing: { prompt: "0", completion: "0" },
+          },
+        ],
+      }),
+    );
+    const now = Date.now();
+    expect(
+      (await listGatewayModels({ fetchImpl: listing.impl, now })).models,
+    ).toHaveLength(2);
+    const refused = fakeFetch(
+      () =>
+        new Response('{"error":{"message":"Invalid API key"}}', {
+          status: 401,
+        }),
+    );
+    await expect(
+      completeGateway({
+        ref: "openrouter:openai/gpt-5",
+        messages: [],
+        fetchImpl: refused.impl,
+      }),
+    ).rejects.toMatchObject({ code: "credential_rejected" });
+    const after = await listGatewayModels({ fetchImpl: listing.impl, now });
+    // Free and paid alike: the key itself is refused.
+    expect(after.models).toEqual([]);
+    expect(
+      after.providers.find((provider) => provider.id === "openrouter"),
+    ).toMatchObject({ ok: false, status: 401 });
+    const later = await listGatewayModels({
+      fetchImpl: listing.impl,
+      now: now + 61 * 60 * 1000,
+    });
+    expect(later.models).toHaveLength(2);
+  });
+
   it("offers no Bytez model when the sync found none that answers", async () => {
     process.env.BYTEZ_API_KEY = "bz-key";
     try {
@@ -791,6 +839,38 @@ describe("gated gateways", () => {
     expect(familyRank("gpt-6-astra")).toBeLessThan(familyRank("gpt-5.4"));
     // Luna is the small variant (priced like one).
     expect(tier("gpt-6-luna")).toBe("fast");
+  });
+
+  // Customer review 2026-12-01: fixed versions in the family patterns left
+  // the next release one class lower (Claude Fable matched only /claude/,
+  // Grok 5 matched nothing).
+  it("keeps the next release of a frontier family in the top class", () => {
+    const tier = (id: string) => tierOf({ id, rank: familyRank(id) });
+    for (const id of [
+      "anthropic/claude-fable-5.2",
+      "anthropic/claude-opus-5.5",
+      "claude-sonnet-5-5",
+      "x-ai/grok-5",
+      "x-ai/grok-4.2",
+      "openai/gpt-7",
+      "google/gemini-3.1-pro-preview",
+      "google/gemini-4-pro",
+    ])
+      expect(tier(id), id).toBe("top");
+    expect(familyRank("anthropic/claude-fable-5.2")).toBe(
+      familyRank("anthropic/claude-opus-4.1"),
+    );
+    // Small variants stay small; a version number is not a family.
+    expect(tier("anthropic/claude-haiku-5-5")).toBe("fast");
+    expect(tier("x-ai/grok-5-mini")).toBe("fast");
+    expect(tier("openai/gpt-5-mini")).toBe("fast");
+    expect(tier("openai/o4-mini-high")).toBe("fast");
+    expect(tier("google/gemini-2.5-flash")).toBe("fast");
+    // "mini" inside a name is not the small variant.
+    expect(tier("google/gemini-3-pro")).toBe("top");
+    expect(tier("minimax/minimax-m2")).not.toBe("fast");
+    expect(familyRank("gpt-60")).toBe(familyRank("gpt-6"));
+    expect(familyRank("grok-3")).toBeGreaterThan(familyRank("grok-4"));
   });
 });
 

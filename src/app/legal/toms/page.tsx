@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { MarkdownDoc } from "@/components/legal/markdown-doc";
 
-export const dynamic = "force-static";
-
 export const metadata: Metadata = {
   title: "Technische und organisatorische Maßnahmen (TOM)",
   description:

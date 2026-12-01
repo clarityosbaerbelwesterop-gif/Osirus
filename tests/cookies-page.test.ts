@@ -47,12 +47,25 @@ describe("cookies page", () => {
     // The page lists the Web Storage keys the app uses (Code model choice,
     // model list cache).
     expect(html).toContain("osirus.code.model");
-    expect(html).toContain("osirus.models.v3");
+    expect(html).toContain("osirus.models.v5");
     expect(html).toContain("localStorage");
-    expect(html).toContain("sessionStorage");
+    expect(html).not.toContain("sessionStorage");
     expect(html).toContain("osirus-consent");
     expect(html).toContain("osirus-lab-model");
     expect(html).toContain("osirus-interaction");
+  });
+
+  // The page named osirus.models.v3 while the code had moved on to v4.
+  it("names the model-list key the picker really uses", async () => {
+    const { readFileSync } = await import("node:fs");
+    const hook = readFileSync(
+      `${process.cwd()}/src/components/agents-chat/use-models.ts`,
+      "utf8",
+    );
+    const key = /const CACHE_KEY = "([^"]+)"/.exec(hook)?.[1];
+    expect(key).toBeTruthy();
+    const html = renderToStaticMarkup(createElement(CookiesPage));
+    expect(html).toContain(key!);
   });
 
   it("cites § 25 TDDDG and gates optional cookies on consent", () => {

@@ -1,8 +1,6 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 
-export const dynamic = "force-static";
-
 export const metadata: Metadata = {
   title: "MCP-Server verbinden",
   description:

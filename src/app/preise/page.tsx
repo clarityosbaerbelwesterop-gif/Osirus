@@ -4,8 +4,6 @@ import { PLANS, PRICE_TAX_NOTE } from "@/components/marketing/plans";
 import { BILLING_CONFIG, type PaidPlan } from "@/lib/billing/config";
 import { absoluteUrl } from "../site-url";
 
-export const dynamic = "force-static";
-
 export const metadata: Metadata = {
   title: "Preise",
   description:

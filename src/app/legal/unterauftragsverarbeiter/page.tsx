@@ -9,8 +9,6 @@ import {
 } from "@/lib/legal/subprocessors";
 import { OPERATOR } from "../operator";
 
-export const dynamic = "force-static";
-
 export const metadata: Metadata = {
   title: "Unterauftragsverarbeiter und Datenfluss",
   description:

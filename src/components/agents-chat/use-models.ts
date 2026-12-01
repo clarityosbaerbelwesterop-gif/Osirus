@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PickerModel } from "./model-picker";
 
-// The models the signed-in person may call (GET /api/models), cached for
-// this tab for ten minutes so pickers appear at once, and the remembered
-// choice per surface.
+// The models the signed-in person may call (GET /api/models) and the
+// remembered choice per surface. The last list is kept in this browser for a
+// day and shown at once while a fresh one loads: kept per tab for ten
+// minutes, a new tab and every first visit showed "Modelle laden…" for
+// seconds while the server asked its providers (customer review 2026-12-01).
 
-const CACHE_KEY = "osirus.models.v4";
-const CACHE_MS = 10 * 60 * 1000;
+const CACHE_KEY = "osirus.models.v5";
+const CACHE_MS = 24 * 60 * 60 * 1000;
 
 export type ModelsPayload = {
   models: PickerModel[];
@@ -20,7 +22,7 @@ export type ModelsPayload = {
 
 function readCache(): ModelsPayload | null {
   try {
-    const raw = window.sessionStorage.getItem(CACHE_KEY);
+    const raw = window.localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { at: number; value: ModelsPayload };
     if (Date.now() - parsed.at > CACHE_MS) return null;
@@ -32,7 +34,7 @@ function readCache(): ModelsPayload | null {
 
 function writeCache(value: ModelsPayload) {
   try {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       CACHE_KEY,
       JSON.stringify({ at: Date.now(), value }),
     );
@@ -43,7 +45,7 @@ function writeCache(value: ModelsPayload) {
 
 function dropCache() {
   try {
-    window.sessionStorage.removeItem(CACHE_KEY);
+    window.localStorage.removeItem(CACHE_KEY);
   } catch {
     // private mode
   }

@@ -3,7 +3,7 @@ import {
   keyFailoverAllowed,
   ProviderError,
 } from "@/lib/models/unorouter";
-import { hideModel, noteNoCredit } from "./models";
+import { hideModel, noteCredentialRejected, noteNoCredit } from "./models";
 import {
   formatModelRef,
   parseModelRef,
@@ -269,6 +269,10 @@ async function openStream(
       }
       if (failure.code === "insufficient_credit") {
         noteNoCredit(formatModelRef({ provider: provider.id, model }));
+      }
+      // The last key refused too: the provider is out for an hour.
+      if (failure.code === "credential_rejected" && last) {
+        noteCredentialRejected(provider.id);
       }
       if (!keyFailoverAllowed(failure) || last) throw failure;
       lastError = failure;
