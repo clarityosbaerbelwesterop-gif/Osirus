@@ -3,8 +3,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { OPERATOR } from "../legal/operator";
 
-export const dynamic = "force-static";
-
 export const metadata: Metadata = {
   title: "Hilfe",
   description:

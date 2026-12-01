@@ -44,15 +44,20 @@ const NON_CHAT =
   /(embed|rerank|whisper|\btts\b|text-to-speech|speech|\basr\b|audio|transcri|stable-diffusion|sdxl|\bsd3|flux|dall-?e|imagen|image-gen|\bclip\b|nvclip|moderation|guard|safety|parakeet|canary|riva|fastpitch|paligemma|kosmos|deplot|\bocr\b|bge-|\be5-|gte-|retriever|reward|cosmos|video|segment|detect|depth|upscal|inpaint|controlnet|nv-yolox|grounding-dino|ai-synthetic|tokenizer|voyage|lyria|music|[-/]parse\b|nemotron-parse|\bvila\b|\bneva\b|fuyu|diffusion|calibration|apnea|router\b|-router|auto-router|gpt-image|text-to-image|image-to-image)/i;
 
 const REASONING =
-  /(\br1\b|-r1|reasoner|thinking|\bo1\b|\bo3\b|\bo4\b|qwq|grok-4|gpt-5|-think|magistral|nemotron-ultra|nemotron-super|deepseek-v3\.1|kimi-k2-thinking|qwen3-235b|phi-4-reasoning)/i;
+  /(\br1\b|-r1|reasoner|thinking|\bo1\b|\bo3\b|\bo4\b|qwq|grok-([4-9]|\d{2})|gpt-([5-9]|\d{2})|-think|magistral|nemotron-ultra|nemotron-super|deepseek-v3\.1|kimi-k2-thinking|qwen3-235b|phi-4-reasoning)/i;
 
-/** Ordered families: earlier is ranked higher in pickers and defaults. */
+/**
+ * Ordered families: earlier is ranked higher in pickers and defaults.
+ * Version-agnostic where a family keeps its name across releases: a fixed
+ * version (grok-4, gpt-6, claude-opus-4) left the next release (Grok 5,
+ * GPT-7, Claude Fable) one class lower than the one it replaces.
+ */
 const FAMILY_RANK: Array<[RegExp, number]> = [
-  [/claude[-.]?(opus|sonnet)[-.]?4|claude-(opus|sonnet)/i, 10],
-  [/gpt-6/i, 11],
+  [/claude[-.]?(fable|opus|sonnet)/i, 10],
+  [/gpt-([6-9]|\d{2})(?!\d)/i, 11],
   [/gpt-5/i, 12],
-  [/gemini[-.]?(3|2\.5)[-.]?pro/i, 14],
-  [/grok-4/i, 16],
+  [/gemini[-.]?([3-9]|2\.5)(\.\d+)?[-.]?pro/i, 14],
+  [/grok-([4-9]|\d{2})(?!\d)/i, 16],
   [/\bo3\b|\bo4\b/i, 18],
   [/deepseek[-.]?(v3|v4|r1|chat|reasoner)/i, 20],
   [/qwen3/i, 22],
@@ -237,7 +242,7 @@ export function parseProviderModels(
     const rank =
       familyRank(id) +
       (free ? 1 : 0) +
-      (/(mini|nano|small|lite|flash|luna|8b|7b|3b|1b|instruct-1b)/i.test(id)
+      (/(\bmini\b|nano|small|lite|flash|luna|8b|7b|3b|1b|instruct-1b)/i.test(id)
         ? 4
         : 0);
     models.push({
@@ -305,6 +310,12 @@ const inflight = new Map<ProviderId, Promise<CacheEntry>>();
 const hidden = new Map<string, number>();
 // Providers that refused a paid model for missing credit, until when.
 const unfunded = new Map<ProviderId, number>();
+/**
+ * Providers whose every key was refused (401/403), until when. Live
+ * 2026-11-30: an expired key was asked first on every request that routed
+ * there and slowed each one down until another provider took over.
+ */
+const rejected = new Map<ProviderId, number>();
 
 // How each model behaved lately on this instance: failures and time to the
 // first token. Routing puts slow or failing models behind the others.
@@ -458,7 +469,9 @@ export async function listGatewayModels(options?: {
   const served = servedModels();
   providers.forEach((provider, index) => {
     const paidBlocked = noCredit(provider.id, now);
+    const refused = (rejected.get(provider.id) ?? 0) > now;
     const list = lists[index].models.filter((model) => {
+      if (refused) return false;
       if (provider.gated && !options?.unserved && !served.has(model.ref))
         return false;
       if (paidBlocked && !model.free) return false;
@@ -469,9 +482,13 @@ export async function listGatewayModels(options?: {
     status.push({
       id: provider.id,
       label: provider.label,
-      ok: lists[index].ok,
+      ok: lists[index].ok && !refused,
       models: list.length,
-      ...(lists[index].status ? { status: lists[index].status } : {}),
+      ...(refused
+        ? { status: 401 }
+        : lists[index].status
+          ? { status: lists[index].status }
+          : {}),
     });
   });
   models.sort(
@@ -584,6 +601,15 @@ export function noteNoCredit(ref: string, now = Date.now()) {
   else unfunded.set(parsed.provider, now + HIDE_MS);
 }
 
+/**
+ * Every key of a provider was refused (401/403): its models leave the lists
+ * for an hour, so requests go straight to a provider that answers. The
+ * next list after that hour tries it again (a renewed key is picked up).
+ */
+export function noteCredentialRejected(provider: string, now = Date.now()) {
+  rejected.set(provider as ProviderId, now + HIDE_MS);
+}
+
 /** Hide a model the provider said does not exist (404), for an hour. */
 export function hideModel(ref: string, now = Date.now()) {
   hidden.set(ref, now + HIDE_MS);
@@ -612,6 +638,7 @@ export function resetGatewayModelCache() {
   cache.clear();
   inflight.clear();
   hidden.clear();
+  rejected.clear();
   health.clear();
   unfunded.clear();
 }

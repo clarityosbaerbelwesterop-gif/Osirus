@@ -134,9 +134,12 @@ async function tick(request: Request) {
 
   // Runs nothing else will close: a plan that died midway, or a run whose
   // stages all settled while its worker went away.
-  const { recoverStuckRuns, closeAbandonedWaits } =
+  const { recoverStuckRuns, closeAbandonedWaits, settleStaleCancellations } =
     await import("@/lib/runtime/recovery");
   const recovered = await recoverStuckRuns(10).catch(() => []);
+  // Runs whose cancel nobody acknowledged: the page that would have settled
+  // them was closed.
+  const cancelled = await settleStaleCancellations(10).catch(() => []);
   // Runs waiting on an approval that expired a day ago, or paused for a week.
   const abandoned = await closeAbandonedWaits(10).catch(() => []);
   // Storage limitation (Art. 5(1)(e) GDPR): counters, hashes and proofs
@@ -293,6 +296,7 @@ async function tick(request: Request) {
       automationsStarted: automationsStarted.length,
       recovered: recovered.length,
       abandonedClosed: abandoned.length,
+      cancellationsSettled: cancelled.length,
       retention,
       resealed,
       foundry: foundry

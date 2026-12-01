@@ -87,7 +87,7 @@ export default function CookiesPage() {
         </table>
       </div>
 
-      <h2>3. Speicher im Browser (localStorage, sessionStorage)</h2>
+      <h2>3. Speicher im Browser (localStorage)</h2>
       <div className="table-wrap" tabIndex={0} aria-label="Browser-Speicher">
         <table className="table">
           <thead>
@@ -111,15 +111,15 @@ export default function CookiesPage() {
               <td>bis du es änderst oder den Browserspeicher löschst</td>
             </tr>
             <tr>
-              <td>osirus.models.v3</td>
-              <td>sessionStorage</td>
+              <td>osirus.models.v5</td>
+              <td>localStorage</td>
               <td>
-                Kurzzeitige Kopie der Liste verfügbarer Modelle, damit die
-                Auswahl nicht bei jedem Seitenwechsel neu geladen wird. Enthält
-                keine personenbezogenen Daten.
+                Kopie der Liste verfügbarer Modelle, damit die Auswahl sofort
+                erscheint, während eine aktuelle Liste lädt. Enthält keine
+                personenbezogenen Daten.
               </td>
               <td>§ 25 Abs. 2 Nr. 2 TDDDG</td>
-              <td>bis zum Schließen des Tabs</td>
+              <td>24 Stunden, danach wird sie neu geladen</td>
             </tr>
           </tbody>
         </table>

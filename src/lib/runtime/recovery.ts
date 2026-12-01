@@ -79,6 +79,43 @@ export async function recoverStuckRuns(limit = 10) {
   return recovered;
 }
 
+// Runs left in "cancelling".
+//
+// A cancel only asks the worker holding the run to stop; a poll settles it
+// when no worker is left (pollNudge.settleCancel). Nobody polls once the
+// person has left the page, so such a run never ended. Live 2026-12-01: a
+// run had sat in "cancelling" since 2026-11-19. settleCancellationWithoutWorker
+// refuses while any attempt holds a live lease, so a worker that is still
+// winding down is never raced.
+
+const CANCEL_STALE_MINUTES = 15;
+
+export async function settleStaleCancellations(limit = 10) {
+  const rows = await querySystem<{ id: string; requested_by: string }>(
+    `select id, requested_by
+       from osirus.runs
+      where status = 'cancelling'
+        and updated_at < now() - make_interval(mins => $1)
+      order by updated_at
+      limit $2`,
+    [CANCEL_STALE_MINUTES, limit],
+  );
+  const settled: string[] = [];
+  for (const row of rows) {
+    try {
+      if (
+        await new RuntimeRepository(
+          row.requested_by,
+        ).settleCancellationWithoutWorker(row.id)
+      )
+        settled.push(row.id);
+    } catch {
+      // Left for the next tick; one bad row never blocks the others.
+    }
+  }
+  return settled;
+}
+
 // Runs that wait on a person who will not come.
 //
 // Live 2026-11-16: three runs sat in "waiting_for_approval" for days (two
