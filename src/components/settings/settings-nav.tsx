@@ -10,6 +10,7 @@ import {
   Shield,
   ShieldCheck,
   SlidersHorizontal,
+  TerminalSquare,
   User,
   type LucideIcon,
 } from "lucide-react";
@@ -25,6 +26,7 @@ const SECTIONS: Array<{ href: string; label: string; icon: LucideIcon }> = [
     icon: Building2,
   },
   { href: "/app/settings/connections", label: "Verbindungen", icon: Plug },
+  { href: "/app/settings/mcp", label: "KI-Tools (MCP)", icon: TerminalSquare },
   { href: "/app/settings/models", label: "Modelle", icon: Cpu },
   { href: "/app/settings/memory", label: "Gedächtnis", icon: Brain },
   {

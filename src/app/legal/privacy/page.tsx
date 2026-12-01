@@ -300,6 +300,16 @@ export default function PrivacyPage() {
           MCP-Werkzeugs braucht deine Freigabe für genau diese Eingabe. Das
           Ergebnis geht als Material in die Antwort ein.
         </li>
+        <li>
+          <strong>Osirus als MCP-Server:</strong> Wenn du unter Einstellungen →
+          KI-Tools ein Zugangstoken erstellst, speichert Osirus davon nur einen
+          Hash, den Namen, die ersten Zeichen sowie Erstell- und letzte
+          Nutzungszeit. Ein Client mit diesem Token (etwa Claude Code oder
+          Cursor) kann in deinem Namen Fragen an Osirus und deine Bots stellen
+          und offene Freigaben sowie dein Kontingent lesen; die Fragen werden
+          wie Chat-Anfragen verarbeitet. Freigaben entscheidest du nur in Osirus
+          selbst. Ein widerrufenes Token wirkt sofort nicht mehr.
+        </li>
       </ul>
       <p>
         Für die Verarbeitung bei diesen Diensten gelten deren eigene
