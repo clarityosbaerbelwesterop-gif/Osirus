@@ -2,8 +2,9 @@ name: Product trailer
 
 # Records the landing page's product trailer: one real session on the live
 # site with a fresh test account (trailer-<run id>@example.com), deleted at
-# the end. Encodes it for the web (VP9 WebM, H.264 MP4, JPEG poster, German
-# captions). Run on main: the files are an artifact to review. Run on any
+# the end. Waiting is sped up (scripts/trailer-timelapse.mjs; a badge marks
+# it in the picture). Encodes it for the web (VP9 WebM, H.264 MP4, JPEG
+# poster, German captions). Run on main: the files are an artifact to review. Run on any
 # other branch: they are committed to that branch under public/trailer,
 # reviewed in its pull request like any other change.
 on:
@@ -39,6 +40,8 @@ jobs:
           set -eu
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg > /dev/null
+          # Waiting sped up, captions moved (the badge shows where).
+          node scripts/trailer-timelapse.mjs trailer-out
           mkdir -p public/trailer
           ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
             -c:v libvpx-vp9 -b:v 0 -crf 38 -row-mt 1 -deadline good -an \
@@ -54,9 +57,11 @@ jobs:
         if: always()
         with:
           name: product-trailer
+          # The encoded files, and for review: the recording, its captions,
+          # the time-lapse plan and, when a scene failed, its last frame.
           path: |
             public/trailer/
-            trailer-out/*.vtt
+            trailer-out/
           retention-days: 14
       - name: Commit to the branch that asked for it
         if: github.ref != 'refs/heads/main'

@@ -4,10 +4,17 @@ import path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 // One real session on the live site, recorded as the landing page's product
-// trailer: sign-up with the age check, a question to Agents, a bot that
-// computes on its own cloud computer, Code, the prices. A caption names each
-// scene; a visible pointer shows where the person clicks. The test account
-// is deleted at the end, also when a scene fails. Nothing secret is logged.
+// trailer (owner's request 2026-12-02: show Code and Bots at work). Sign-up
+// with the age check, a question to Agents, a bot that computes on its own
+// cloud computer and answers from the real output, Code fixing a real bug in
+// the demo project with the tests and the approvals, the prices. Nothing is
+// staged: every answer, command and diff comes from the live service.
+//
+// Waiting (a model thinking, a sandbox starting) is sped up afterwards, and
+// a "Zeitraffer" badge is on screen for exactly those stretches
+// (trailer-out/speed.json, scripts/trailer-timelapse.mjs). A caption names
+// each scene; a visible pointer shows where the person clicks. The test
+// account is deleted at the end, also when a scene fails.
 
 const base = process.env.PROD_BASE_URL ?? "https://osirus-ai.com";
 const runId = process.env.GITHUB_RUN_ID ?? `${Date.now()}`;
@@ -16,8 +23,9 @@ const password = randomBytes(24).toString("base64url");
 const out = path.join(process.cwd(), "trailer-out");
 
 type Cue = { start: number; end: number; text: string };
+type Speed = { start: number; end: number; factor: number };
 
-/** Pointer and caption, installed on every page the recording opens. */
+/** Pointer, caption, title card and time-lapse badge, on every page. */
 const OVERLAY = () => {
   const install = () => {
     if (document.getElementById("trailer-pointer")) return;
@@ -32,6 +40,8 @@ const OVERLAY = () => {
       #trailer-card.on{opacity:1}
       #trailer-card h1{margin:0;font-size:64px;letter-spacing:-.03em}
       #trailer-card p{margin:0;font-size:24px;opacity:.82}
+      #trailer-speed{position:fixed;z-index:2147483646;top:18px;right:22px;padding:7px 14px;border-radius:999px;background:rgba(37,99,235,.92);color:#fff;font:700 15px/1 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.01em;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;transition:opacity .2s;pointer-events:none}
+      #trailer-speed.on{opacity:1}
     `;
     document.documentElement.append(style);
     const pointer = document.createElement("div");
@@ -40,7 +50,9 @@ const OVERLAY = () => {
     caption.id = "trailer-caption";
     const card = document.createElement("div");
     card.id = "trailer-card";
-    document.documentElement.append(card, caption, pointer);
+    const speed = document.createElement("div");
+    speed.id = "trailer-speed";
+    document.documentElement.append(card, caption, speed, pointer);
     document.addEventListener(
       "mousemove",
       (event) => {
@@ -70,7 +82,10 @@ let context: BrowserContext;
 let page: Page;
 let started = 0;
 let signedUp = false;
+let finished = false;
 const cues: Cue[] = [];
+const speeds: Speed[] = [];
+let speeding: Speed | null = null;
 
 const seconds = () => (Date.now() - started) / 1000;
 
@@ -104,6 +119,35 @@ async function caption(text: string, detail = "") {
     },
     [text, detail],
   );
+}
+
+/** From here the recording is sped up by `factor`, with the badge on screen. */
+async function fastForward(factor: number) {
+  if (speeding) return;
+  speeding = { start: seconds(), end: Infinity, factor };
+  await page
+    .evaluate((value) => {
+      const node = document.getElementById("trailer-speed");
+      if (!node) return;
+      node.textContent = `Zeitraffer ×${value}`;
+      node.classList.add("on");
+    }, factor)
+    .catch(() => undefined);
+}
+
+/** Back to real time. */
+async function realTime() {
+  if (!speeding) return;
+  await page
+    .evaluate(() =>
+      document.getElementById("trailer-speed")?.classList.remove("on"),
+    )
+    .catch(() => undefined);
+  // The badge fades in 0.2 s; it leaves the sped-up stretch with it.
+  await page.waitForTimeout(250);
+  speeding.end = seconds();
+  if (speeding.end - speeding.start > 1) speeds.push(speeding);
+  speeding = null;
 }
 
 /** A full-screen title card. The closing card stays up: the video ends on it. */
@@ -145,6 +189,14 @@ async function pause(ms: number) {
   await page.waitForTimeout(ms);
 }
 
+/** Moves the visible pointer onto an element, then clicks it. */
+async function press(target: ReturnType<Page["locator"]>) {
+  await target.scrollIntoViewIfNeeded();
+  await target.hover();
+  await pause(280);
+  await target.click();
+}
+
 test.beforeAll(async ({ browser }) => {
   mkdirSync(out, { recursive: true });
   context = await browser.newContext({
@@ -168,6 +220,11 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  if (!finished)
+    await page
+      .screenshot({ path: path.join(out, "failure.png") })
+      .catch(() => undefined);
+  if (speeding) await realTime();
   if (signedUp) {
     const deleted = await page.request
       .fetch("/api/account", {
@@ -180,6 +237,7 @@ test.afterAll(async () => {
       `Test account delete: HTTP ${deleted?.status() ?? "unreachable"}`,
     );
   }
+  const total = seconds();
   const video = page.video();
   await context.close();
   if (video) {
@@ -187,7 +245,7 @@ test.afterAll(async () => {
     renameSync(file, path.join(out, "osirus-trailer.webm"));
   }
   const last = cues.at(-1);
-  if (last && last.end === Infinity) last.end = seconds();
+  if (last && last.end === Infinity) last.end = total;
   const stamp = (value: number) => {
     const ms = Math.max(0, Math.round(value * 1000));
     const h = String(Math.floor(ms / 3_600_000)).padStart(2, "0");
@@ -204,106 +262,193 @@ test.afterAll(async () => {
       )
       .join("\n")}`,
   );
+  writeFileSync(
+    path.join(out, "speed.json"),
+    `${JSON.stringify({ total, speeds }, null, 2)}\n`,
+  );
 });
 
-test("Osirus in use, recorded on the live site", async () => {
+test("Osirus at work, recorded on the live site", async () => {
   await page.goto("/");
-  await card("Osirus", "Dein KI-Team mit Freigabeknopf", 2_600);
+  await card("Osirus", "Dein KI-Team mit Freigabeknopf", 2_400);
   await caption("Osirus", "Chat, Bots und Code in einem Arbeitsbereich");
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, 420);
-  await pause(1_600);
-  await page.mouse.wheel(0, -420);
-  await pause(600);
+  await pause(1_400);
 
   // 1. Sign-up, with the age check.
   await page.goto("/auth/sign-up");
   await caption("Konto in einer Minute", "mit Altersbestätigung ab 18");
-  await typeInto('input[name="name"]', "Mia Beispiel");
-  await typeInto('input[name="email"]', email, 12);
+  await typeInto('input[name="name"]', "Mia Beispiel", 22);
+  await typeInto('input[name="email"]', email, 10);
   await page.locator('input[name="password"]').fill(password);
   await page.locator('input[name="birthDate"]').fill("1990-05-17");
   await page.locator("#accept-terms").click();
   await page.locator("#accept-privacy").click();
-  await pause(500);
-  await page.getByRole("button", { name: "Konto erstellen" }).click();
+  await pause(400);
+  await press(page.getByRole("button", { name: "Konto erstellen" }));
   await page.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
   signedUp = true;
   const tour = page.getByRole("dialog");
   if (await tour.isVisible().catch(() => false)) {
-    await caption("Eine kurze Einführung zeigt, was wo ist");
-    await pause(1_800);
+    await pause(800);
     await tour.getByRole("button", { name: "Überspringen" }).click();
   }
 
   // 2. Agents: a question, an answer.
-  await caption(
-    "Agents: einfach fragen",
-    "Osirus wählt das passende Modell selbst",
-  );
+  await caption("Agents: einfach fragen", "Osirus wählt das Modell selbst");
   const composer = page.getByRole("textbox", { name: "Nachricht" });
   await composer.click();
   await composer.pressSequentially(
-    "Erkläre in drei kurzen Sätzen, was ein Pull Request ist.",
-    { delay: 30 },
+    "Erkläre in zwei kurzen Sätzen, was ein Pull Request ist.",
+    { delay: 24 },
   );
-  await pause(300);
   await composer.press("Enter");
-  await expect(page.locator(".ac-answer").last()).not.toBeEmpty({
-    timeout: 120_000,
-  });
+  await fastForward(4);
   await expect(page.locator(".ac-actions").last()).toBeVisible({
     timeout: 120_000,
   });
-  await pause(2_500);
-  await page.screenshot({ path: path.join(out, "osirus-trailer-poster.png") });
+  await realTime();
+  await pause(1_800);
 
-  // 3. A bot with its own cloud computer.
+  // 3. A bot with its own cloud computer, computing for real.
   await page.goto("/app/agents");
+  await caption("Bots: dein Team aus Spezialisten", "jeder mit eigener Rolle");
+  await press(page.getByRole("button", { name: "Neuer Bot" }));
+  const form = page.getByRole("form", { name: "Neuer Bot" });
+  await form
+    .getByRole("textbox", { name: "Name des Bots" })
+    .pressSequentially("Ada", { delay: 90 });
+  await form
+    .getByRole("combobox", { name: "Rolle des Bots" })
+    .selectOption({ label: "Research Analyst" });
+  await pause(500);
+  await press(form.getByRole("button", { name: "Bot anlegen und chatten" }));
+  await page.waitForURL(/\/app\/agents\/[0-9a-f-]{36}/, { timeout: 30_000 });
   await caption(
-    "Bots: Spezialisten mit eigener Rolle",
-    "und eigenem Cloud-Computer",
+    "Ada hat ihren eigenen Cloud-Computer",
+    "sie rechnet wirklich, statt zu raten",
   );
-  await pause(2_200);
+  const botComposer = page.getByRole("textbox", { name: "Nachricht" });
+  await botComposer.click();
+  await botComposer.pressSequentially(
+    "Berechne mit Python die ersten 20 Fibonacci-Zahlen und ihre Summe.",
+    { delay: 22 },
+  );
+  await botComposer.press("Enter");
+  await fastForward(6);
+  const step = page.locator(".ac-computer-step").first();
+  await expect(step).toBeVisible({ timeout: 150_000 });
+  await expect(
+    page.locator(".ac-computer-step .ac-computer-ok").first(),
+  ).toBeVisible({ timeout: 150_000 });
+  await realTime();
+  await caption("Befehl ausgeführt, Ausgabe geprüft", "auf Adas Computer");
+  await step.scrollIntoViewIfNeeded();
+  await pause(2_600);
+  await fastForward(4);
+  await expect(page.locator(".ac-actions").last()).toBeVisible({
+    timeout: 150_000,
+  });
+  await realTime();
+  await caption("Die Antwort stammt aus der echten Ausgabe");
+  await page.locator(".ac-answer").last().scrollIntoViewIfNeeded();
+  await pause(2_800);
 
-  // 4. Code.
+  // 4. Code fixes a real bug in the demo project: tests, diff, approvals.
   await page.goto("/app/coding");
   await caption(
-    "Code: Aufgaben in deinem GitHub-Repository",
-    "jede Änderung erst nach deiner Freigabe",
+    "Code: echte Aufgaben in deinem Repository",
+    "hier im Demo-Projekt, ganz ohne GitHub",
   );
-  // A fresh test account has no GitHub yet: show where it gets connected.
-  const connect = page
-    .locator(".composer-error")
-    .getByRole("link", { name: "GitHub verbinden" });
-  if (
-    await connect
-      .waitFor({ state: "visible", timeout: 6_000 })
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    await pause(600);
-    await connect.hover();
+  await page
+    .getByLabel("Repository")
+    .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
+  await expect(page.getByLabel("Branch")).toHaveValue("main");
+  await pause(1_400);
+  await caption(
+    "Aufgabe: Die Tests schlagen fehl",
+    "finde den Fehler, behebe ihn, teste erneut",
+  );
+  await pause(1_600);
+  await press(page.getByRole("button", { name: "Start" }));
+  await caption("Code liest, testet und plant", "jeder Schritt live");
+  await fastForward(8);
+
+  const done = page.locator('[aria-label="Lauf: Fertig"]');
+  const failed = page.locator('[aria-label="Lauf: Nicht abgeschlossen"]');
+  const allow = page
+    .getByRole("button", { name: /^(Erlauben|Freigeben)$/ })
+    .first();
+  const confirm = page.getByRole("button", {
+    name: "Freigeben und fortfahren",
+  });
+  const deadline = Date.now() + 7 * 60_000;
+  let approvals = 0;
+  let diffShown = false;
+  let poster = false;
+  while (Date.now() < deadline) {
+    if (await done.count()) break;
+    if (await failed.count())
+      throw new Error("The Code run ended without finishing.");
+    if (await allow.isVisible().catch(() => false)) {
+      await realTime();
+      const diff = page.locator(".intent-diff, .diff-add").first();
+      if (!diffShown && (await diff.isVisible().catch(() => false))) {
+        diffShown = true;
+        await caption(
+          "Erst der Diff, dann deine Freigabe",
+          "du siehst genau, was sich ändert",
+        );
+        await diff.scrollIntoViewIfNeeded();
+        await pause(1_200);
+        if (!poster) {
+          poster = true;
+          await page.screenshot({
+            path: path.join(out, "osirus-trailer-poster.png"),
+          });
+        }
+        await pause(1_800);
+      } else if (approvals === 0) {
+        await caption(
+          "Jeder Befehl, jede Änderung",
+          "erst nach deiner Freigabe",
+        );
+        await pause(2_000);
+      } else {
+        await pause(700);
+      }
+      await press(allow);
+      if (await confirm.isVisible({ timeout: 1_000 }).catch(() => false))
+        await confirm.click();
+      approvals += 1;
+      await fastForward(8);
+      continue;
+    }
+    await page.waitForTimeout(400);
   }
+  await expect(done).toHaveCount(1, { timeout: 1_000 });
+  await realTime();
+  console.log(`Code run finished after ${approvals} approvals.`);
+  await caption("Fertig: Tests grün", "der Fehler ist behoben");
+  if (!poster)
+    await page.screenshot({
+      path: path.join(out, "osirus-trailer-poster.png"),
+    });
   await pause(3_200);
 
-  // 5. Prices and trust.
+  // 5. Prices.
   await page.goto("/preise");
   await caption("Transparente Preise", "kostenlos starten, monatlich kündbar");
   await page.mouse.move(640, 300);
-  await pause(1_800);
+  await pause(1_400);
   await page.mouse.wheel(0, 520);
-  await pause(1_800);
-  await page.goto("/legal/unterauftragsverarbeiter");
-  await caption(
-    "Gespeichert in Frankfurt",
-    "jeder Datenfluss offen beschrieben",
-  );
-  await pause(2_400);
+  await pause(1_400);
 
   await page.goto("/");
   await caption("");
   await card("Osirus", "Kostenlos starten auf osirus-ai.com", 3_000, {
     fadeOut: false,
   });
+  finished = true;
 });

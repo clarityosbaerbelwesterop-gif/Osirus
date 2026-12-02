@@ -238,7 +238,8 @@ export default async function HomePage() {
           </h2>
           <p className="ln-trailer-lede">
             Eine echte Sitzung, aufgenommen auf osirus-ai.com mit einem
-            Test-Konto: anmelden, fragen, Bots, Code, Preise.
+            Test-Konto: Ein Bot rechnet auf seinem eigenen Cloud-Computer, Code
+            findet und behebt einen Fehler, mit Tests und deiner Freigabe.
           </p>
           <video
             className="ln-video"
@@ -260,8 +261,8 @@ export default async function HomePage() {
             />
           </video>
           <p id="trailer-note" className="ln-facts">
-            Ohne Ton, mit Untertiteln · Das Test-Konto wurde nach der Aufnahme
-            gelöscht
+            Ohne Ton, mit Untertiteln · Wartezeiten im Zeitraffer, im Bild
+            markiert · Das Test-Konto wurde nach der Aufnahme gelöscht
           </p>
         </section>
 

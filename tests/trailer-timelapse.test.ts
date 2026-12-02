@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+// @ts-expect-error -- a plain .mjs script without type declarations
+import * as timelapse from "../scripts/trailer-timelapse.mjs";
+
+// The trailer's waiting (a model thinking, a sandbox starting) is sped up;
+// the recording shows a "Zeitraffer" badge for exactly those stretches, and
+// the captions move with the new clock.
+
+type Segment = { start: number; end: number; factor: number };
+const { filterFor, mapTime, remapVtt, segmentsFor } = timelapse as {
+  segmentsFor: (
+    total: number,
+    speeds: Array<{ start: number; end: number; factor: number }>,
+  ) => Segment[];
+  mapTime: (seconds: number, segments: Segment[]) => number;
+  remapVtt: (vtt: string, segments: Segment[]) => string;
+  filterFor: (segments: Segment[]) => string;
+};
+
+describe("the trailer's time-lapse", () => {
+  const segments = segmentsFor(30, [{ start: 10, end: 26, factor: 8 }]);
+
+  it("plays the listed stretches faster and the rest in real time", () => {
+    expect(segments).toEqual([
+      { start: 0, end: 10, factor: 1 },
+      { start: 10, end: 26, factor: 8 },
+      { start: 26, end: 30, factor: 1 },
+    ]);
+    expect(mapTime(30, segments)).toBe(16);
+    expect(mapTime(5, segments)).toBe(5);
+    expect(mapTime(18, segments)).toBe(11);
+  });
+
+  it("moves the captions to the new clock", () => {
+    const vtt = "WEBVTT\n\n1\n00:00:12.000 --> 00:00:28.000\nCode arbeitet\n";
+    expect(remapVtt(vtt, segments)).toContain("00:00:10.250 --> 00:00:14.000");
+  });
+
+  it("ignores stretches that are too short, overlap or are not faster", () => {
+    expect(
+      segmentsFor(20, [
+        { start: 2, end: 2.1, factor: 8 },
+        { start: 5, end: 9, factor: 1 },
+        { start: 8, end: 12, factor: 4 },
+        { start: 11, end: 14, factor: 4 },
+      ]),
+    ).toEqual([
+      { start: 0, end: 8, factor: 1 },
+      { start: 8, end: 12, factor: 4 },
+      { start: 12, end: 14, factor: 4 },
+      { start: 14, end: 20, factor: 1 },
+    ]);
+  });
+
+  it("builds one ffmpeg filter that joins the stretches at 25 fps", () => {
+    const filter = filterFor(segments);
+    expect(filter).toContain("trim=start=10.000:end=26.000");
+    expect(filter).toContain("setpts=(PTS-STARTPTS)/8");
+    expect(filter).toContain("concat=n=3:v=1:a=0,fps=25[out]");
+  });
+});
