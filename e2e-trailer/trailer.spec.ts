@@ -189,6 +189,11 @@ async function pause(ms: number) {
   await page.waitForTimeout(ms);
 }
 
+/** Where the recording is, for the job log. */
+function scene(name: string) {
+  console.log(`[${seconds().toFixed(1)} s] ${name}`);
+}
+
 /** Moves the visible pointer onto an element, then clicks it. */
 async function press(target: ReturnType<Page["locator"]>) {
   await target.scrollIntoViewIfNeeded();
@@ -277,6 +282,7 @@ test("Osirus at work, recorded on the live site", async () => {
   await pause(1_400);
 
   // 1. Sign-up, with the age check.
+  scene("sign-up");
   await page.goto("/auth/sign-up");
   await caption("Konto in einer Minute", "mit Altersbestätigung ab 18");
   await typeInto('input[name="name"]', "Mia Beispiel", 22);
@@ -296,6 +302,7 @@ test("Osirus at work, recorded on the live site", async () => {
   }
 
   // 2. Agents: a question, an answer.
+  scene("agents");
   await caption("Agents: einfach fragen", "Osirus wählt das Modell selbst");
   const composer = page.getByRole("textbox", { name: "Nachricht" });
   await composer.click();
@@ -312,10 +319,19 @@ test("Osirus at work, recorded on the live site", async () => {
   await pause(1_800);
 
   // 3. A bot with its own cloud computer, computing for real.
+  scene("bot");
   await page.goto("/app/agents");
   await caption("Bots: dein Team aus Spezialisten", "jeder mit eigener Rolle");
-  await press(page.getByRole("button", { name: "Neuer Bot" }));
+  // A click before the page is interactive does nothing: click until the
+  // form is really open (the button toggles it, so only while it is shut).
+  const newBot = page.getByRole("button", { name: "Neuer Bot" });
   const form = page.getByRole("form", { name: "Neuer Bot" });
+  await newBot.hover();
+  await pause(300);
+  await expect(async () => {
+    if (!(await form.isVisible())) await newBot.click();
+    await expect(form).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 45_000 });
   await form
     .getByRole("textbox", { name: "Name des Bots" })
     .pressSequentially("Ada", { delay: 90 });
@@ -356,15 +372,21 @@ test("Osirus at work, recorded on the live site", async () => {
   await pause(2_800);
 
   // 4. Code fixes a real bug in the demo project: tests, diff, approvals.
+  scene("code");
   await page.goto("/app/coding");
   await caption(
     "Code: echte Aufgaben in deinem Repository",
     "hier im Demo-Projekt, ganz ohne GitHub",
   );
-  await page
-    .getByLabel("Repository")
-    .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
-  await expect(page.getByLabel("Branch")).toHaveValue("main");
+  // Selected until the page has taken it (branch "main", task filled in).
+  await expect(async () => {
+    await page
+      .getByLabel("Repository")
+      .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
+    await expect(page.getByLabel("Branch")).toHaveValue("main", {
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 45_000 });
   await pause(1_400);
   await caption(
     "Aufgabe: Die Tests schlagen fehl",
@@ -393,6 +415,7 @@ test("Osirus at work, recorded on the live site", async () => {
       throw new Error("The Code run ended without finishing.");
     if (await allow.isVisible().catch(() => false)) {
       await realTime();
+      scene(`code: approval ${approvals + 1}`);
       const diff = page.locator(".intent-diff, .diff-add").first();
       if (!diffShown && (await diff.isVisible().catch(() => false))) {
         diffShown = true;
@@ -438,6 +461,7 @@ test("Osirus at work, recorded on the live site", async () => {
   await pause(3_200);
 
   // 5. Prices.
+  scene("prices");
   await page.goto("/preise");
   await caption("Transparente Preise", "kostenlos starten, monatlich kündbar");
   await page.mouse.move(640, 300);
