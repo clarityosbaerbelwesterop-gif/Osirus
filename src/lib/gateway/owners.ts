@@ -24,20 +24,17 @@ export async function isOwnerUser(userId: string, now = Date.now()) {
   let owner = false;
   try {
     // Only a verified address counts: anyone can register an owner address
-    // that is not taken yet, and an owner runs without quota.
-    const rows = await querySystem<{
-      email: string | null;
-      verified: boolean | null;
-    }>(
-      `select u.email, a."emailVerified" as verified
-         from osirus.users u
-         left join neon_auth."user" a on a.id = u.id
-        where u.id = $1::uuid`,
-      [userId],
+    // that is not taken yet, and an owner runs without quota. The app role
+    // cannot read the sign-in records; osirus.verified_owner_ids
+    // (migration 039) checks them for the system caller.
+    const rows = await querySystem<{ owner: boolean }>(
+      `select exists (
+         select 1 from osirus.verified_owner_ids($2::text[]) o
+          where o.user_id = $1::uuid
+       ) as owner`,
+      [userId, emails],
     );
-    owner =
-      rows[0]?.verified === true &&
-      emails.includes((rows[0]?.email ?? "").trim().toLowerCase());
+    owner = rows[0]?.owner === true;
   } catch {
     owner = false;
   }

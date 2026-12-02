@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callCostUsd } from "../src/lib/gateway/cost";
+import { callCostUsd, promptCacheSavedUsd } from "../src/lib/gateway/cost";
 import {
   cachedInputFactor,
   cacheFriendlyMessages,
@@ -232,5 +232,27 @@ describe("plans and shared answers", () => {
     expect(isSharedAnswerPrompt(`${SAMPLE_ASK} Mein Name ist Mia.`)).toBe(
       false,
     );
+  });
+});
+
+describe("what the prompt cache saved", () => {
+  it("is the cached input at the price it was not billed", () => {
+    // 100k of 120k input tokens from Claude's cache at 3 $/M: 90 % off.
+    expect(
+      promptCacheSavedUsd(
+        {
+          free: false,
+          inputPerMillionUsd: 3,
+          id: "anthropic/claude-sonnet-5.5",
+        },
+        { inputTokens: 120_000, cachedInputTokens: 100_000 },
+      ),
+    ).toBeCloseTo(0.27, 6);
+    expect(
+      promptCacheSavedUsd(
+        { free: true, inputPerMillionUsd: 0, id: "qwen/qwen3:free" },
+        { inputTokens: 10, cachedInputTokens: 10 },
+      ),
+    ).toBe(0);
   });
 });

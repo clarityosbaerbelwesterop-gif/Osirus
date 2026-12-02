@@ -40,15 +40,17 @@ export async function notify(
     automationId?: string | null;
     approvalId?: string | null;
   },
-) {
-  await queryAs(
+): Promise<boolean> {
+  // True when this created the entry (false for a duplicate or a failure).
+  const rows = await queryAs<{ id: string }>(
     recipient.userId,
     `insert into osirus.notifications
        (organization_id, workspace_id, user_id, kind, title, body, run_id,
         automation_id, approval_id, dedupe_key)
      values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid,
              $9::uuid, $10)
-     on conflict (user_id, dedupe_key) do nothing`,
+     on conflict (user_id, dedupe_key) do nothing
+     returning id`,
     [
       recipient.organizationId,
       recipient.workspaceId,
@@ -61,7 +63,8 @@ export async function notify(
       input.approvalId ?? null,
       input.dedupeKey.slice(0, 200),
     ],
-  ).catch(() => undefined);
+  ).catch(() => [] as { id: string }[]);
+  return rows.length > 0;
 }
 
 export async function listNotifications(

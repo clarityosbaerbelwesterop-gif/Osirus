@@ -7,6 +7,7 @@ import {
   Inbox,
   PlugZap,
   ShieldAlert,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -36,6 +37,7 @@ const ICON: Record<InboxItem["kind"], { icon: LucideIcon; tone: string }> = {
   run_blocked: { icon: CircleAlert, tone: "tone-danger" },
   connector_expired: { icon: PlugZap, tone: "tone-warning" },
   cancellation_received: { icon: FileX, tone: "tone-warning" },
+  provider_credit_low: { icon: Wallet, tone: "tone-danger" },
 };
 
 export function InboxView({

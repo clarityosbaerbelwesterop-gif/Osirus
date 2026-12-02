@@ -52,7 +52,52 @@ export function wantsCacheBreakpoints(provider: string, model: string) {
   );
 }
 
-function marked(content: GatewayMessage["content"]): ChatContentPart[] {
+/**
+ * Anthropic keeps a cached prefix five minutes by default, one hour when
+ * asked: writing costs 2× instead of 1.25× the input price, reading 0.1×
+ * either way. In a chat, people often answer after more than five minutes,
+ * and then the whole conversation would be written again at 1.25×; with an
+ * hour only the new turn is. From about one reply in eight after five
+ * minutes, the hour is cheaper. Interactive chat asks for it; a run's tool
+ * loop (seconds between calls) keeps the default.
+ *
+ * Should a provider refuse the field, the call is repeated without it and
+ * this instance stops asking for an hour (noteLongCacheRefused).
+ */
+let longCacheRefusedUntil = 0;
+
+export function noteLongCacheRefused(now = Date.now()) {
+  longCacheRefusedUntil = now + 60 * 60 * 1000;
+}
+
+export function longCacheAllowed(now = Date.now()) {
+  return now >= longCacheRefusedUntil;
+}
+
+/** Whether a call asks for the hour: chat, an Anthropic model, not refused here. */
+export function longCacheApplies(
+  provider: string,
+  model: string,
+  ttl: "1h" | undefined,
+  now = Date.now(),
+) {
+  return (
+    ttl === "1h" &&
+    wantsCacheBreakpoints(provider, model) &&
+    /^anthropic\//i.test(model.trim()) &&
+    longCacheAllowed(now)
+  );
+}
+
+/** Test hook. */
+export function resetLongCache() {
+  longCacheRefusedUntil = 0;
+}
+
+function marked(
+  content: GatewayMessage["content"],
+  ttl?: "1h",
+): ChatContentPart[] {
   const parts: ChatContentPart[] =
     typeof content === "string" ? [{ type: "text", text: content }] : content;
   if (!parts.length) return parts;
@@ -61,7 +106,12 @@ function marked(content: GatewayMessage["content"]): ChatContentPart[] {
   return parts.map((part, index) =>
     index === lastText
       ? part.type === "text"
-        ? { ...part, cache_control: { type: "ephemeral" as const } }
+        ? {
+            ...part,
+            cache_control: ttl
+              ? { type: "ephemeral" as const, ttl }
+              : { type: "ephemeral" as const },
+          }
         : part
       : part,
   );
@@ -77,15 +127,20 @@ export function withCacheBreakpoints(
   provider: string,
   model: string,
   messages: readonly GatewayMessage[],
+  options: { ttl?: "1h"; now?: number } = {},
 ): GatewayMessage[] {
   if (!wantsCacheBreakpoints(provider, model) || messages.length === 0)
     return [...messages];
+  // The hour only for Anthropic's models, and only while not refused here.
+  const ttl = longCacheApplies(provider, model, options.ttl, options.now)
+    ? options.ttl
+    : undefined;
   const lastSystem = messages.map((m) => m.role).lastIndexOf("system");
   const beforeCurrent = messages.length >= 3 ? messages.length - 2 : -1;
   return messages.map((message, index) =>
     (index === lastSystem && index === 0) ||
     (index === beforeCurrent && index > 0)
-      ? { ...message, content: marked(message.content) }
+      ? { ...message, content: marked(message.content, ttl) }
       : message,
   );
 }

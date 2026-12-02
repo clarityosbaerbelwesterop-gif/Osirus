@@ -4,7 +4,11 @@ import {
   ProviderError,
 } from "@/lib/models/unorouter";
 import { hideModel, noteCredentialRejected, noteNoCredit } from "./models";
-import { withCacheBreakpoints } from "./prompt-cache";
+import {
+  longCacheApplies,
+  noteLongCacheRefused,
+  withCacheBreakpoints,
+} from "./prompt-cache";
 import {
   formatModelRef,
   parseModelRef,
@@ -26,7 +30,7 @@ export type ChatContentPart =
       type: "text";
       text: string;
       /** A prompt-cache breakpoint (prompt-cache.ts). */
-      cache_control?: { type: "ephemeral" };
+      cache_control?: { type: "ephemeral"; ttl?: "1h" };
     }
   | { type: "image_url"; image_url: { url: string } };
 
@@ -59,6 +63,8 @@ export type StreamOptions = {
   /** Waits for the first byte and between chunks. */
   firstByteTimeoutMs?: number;
   idleTimeoutMs?: number;
+  /** Keep the cached prompt prefix an hour (Anthropic; see prompt-cache.ts). */
+  promptCacheTtl?: "1h";
 };
 
 type Delta = {
@@ -204,7 +210,10 @@ function requestBody(
 ) {
   return JSON.stringify({
     model,
-    messages: withCacheBreakpoints(provider.id, model, options.messages),
+    // The minimal retry asks without the hour, too.
+    messages: withCacheBreakpoints(provider.id, model, options.messages, {
+      ttl: minimal ? undefined : options.promptCacheTtl,
+    }),
     stream: true,
     max_tokens: options.maxTokens,
     temperature: options.temperature,
@@ -245,6 +254,9 @@ async function openStream(
   for (let index = 0; index < provider.keys.length; index += 1) {
     const last = index === provider.keys.length - 1;
     let minimal = false;
+    // The minimal retry after a refusal of a call that asked for the
+    // hour-long cache: if it then answers, the hour was the problem.
+    let droppedLongCache = false;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let response: Response;
       try {
@@ -270,17 +282,25 @@ async function openStream(
         );
         break;
       }
-      if (response.ok) return response;
+      if (response.ok) {
+        if (droppedLongCache) noteLongCacheRefused();
+        return response;
+      }
       const failure = await classifyFailure(response);
-      // Some OpenAI-compatible servers refuse the optional usage fields:
-      // ask once more without them.
+      // Some OpenAI-compatible servers refuse the optional usage fields, or
+      // the hour-long cache: ask once more without them.
+      const askedLongCache =
+        !minimal &&
+        longCacheApplies(provider.id, model, options.promptCacheTtl);
       if (
         !minimal &&
         response.status === 400 &&
-        /stream_options|include_usage|usage|unrecognized|extra (inputs|fields)/i.test(
-          failure.message,
-        )
+        (askedLongCache ||
+          /stream_options|include_usage|usage|unrecognized|extra (inputs|fields)/i.test(
+            failure.message,
+          ))
       ) {
+        droppedLongCache = askedLongCache;
         minimal = true;
         continue;
       }

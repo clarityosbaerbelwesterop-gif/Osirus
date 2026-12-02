@@ -13,7 +13,10 @@ import {
   MemoryConflictList,
   MemoryList,
 } from "@/components/settings/memory-list";
+import { EconomicsPanel } from "@/components/settings/economics-panel";
 import { ModelStatusTable } from "@/components/settings/model-status";
+import { economicsOverview } from "@/lib/billing/economics";
+import { MODEL_SHARE_OF_NET } from "@/lib/billing/config";
 import { ProviderStatusTable } from "@/components/settings/provider-status";
 import { isOwnerEmail } from "@/lib/gateway/access";
 import { listGatewayModels } from "@/lib/gateway/models";
@@ -203,9 +206,10 @@ export default async function SettingsSection({
         );
       }
       const admin = await isOrganizationAdmin(identity);
-      const [roles, listing] = await Promise.all([
+      const [roles, listing, economics] = await Promise.all([
         modelStatus(identity, admin),
         listGatewayModels(),
+        economicsOverview().catch(() => null),
       ]);
       const ENV_VARS: Record<string, string> = {
         openrouter: "OPENROUTER_API_KEY",
@@ -230,6 +234,13 @@ export default async function SettingsSection({
       });
       return (
         <>
+          <Group
+            id="economics"
+            title="Wirtschaftlichkeit"
+            lede={`Kunden zahlen an Osirus. ${Math.round(MODEL_SHARE_OF_NET * 100)} % des Nettoumsatzes dürfen die Modelle kosten und fließen als Guthaben zu OpenRouter, der Rest bleibt als Marge. Nach einer Aufladung schaltet Osirus die Top-Modelle innerhalb von zehn Minuten selbst frei.`}
+          >
+            <EconomicsPanel data={economics} modelShare={MODEL_SHARE_OF_NET} />
+          </Group>
           <Group
             id="providers"
             title="Anbieter"

@@ -1,0 +1,101 @@
+import { LOW_CREDIT_DAYS, type Economics } from "@/lib/billing/economics";
+import { MIN_FUNDED_USD } from "@/lib/gateway/provider-credit";
+import { Badge } from "../ui/badge";
+
+const eur = (value: number) =>
+  value.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+const usd = (value: number) =>
+  `${value.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+
+/** Owner view: subscriptions → model budget → OpenRouter credit, and what the caches saved. */
+export function EconomicsPanel({
+  data,
+  modelShare,
+}: {
+  data: Economics | null;
+  modelShare: number;
+}) {
+  if (!data)
+    return <p className="subtle">Die Zahlen sind gerade nicht abrufbar.</p>;
+  const share = Math.round(modelShare * 100);
+  const subscribed = data.plans.filter((plan) => plan.count > 0);
+  const days = data.daysLeft === null ? null : Math.floor(data.daysLeft);
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <tbody>
+          <tr>
+            <th scope="row">Aktive Abos</th>
+            <td>
+              {subscribed.length
+                ? subscribed
+                    .map((plan) => `${plan.count} × ${plan.label}`)
+                    .join(", ")
+                : "Noch keine"}
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Umsatz pro Monat</th>
+            <td>
+              {eur(data.revenueEur)} brutto, {eur(data.netEur)} nach
+              Stripe-Gebühren
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Modellbudget ({share} %)</th>
+            <td>
+              {eur(data.modelBudgetEur)} ≈ {usd(data.modelBudgetUsd)} pro Monat
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Marge ({100 - share} %)</th>
+            <td>{eur(data.marginEur)} pro Monat, auch bei voller Nutzung</td>
+          </tr>
+          <tr>
+            <th scope="row">OpenRouter-Guthaben</th>
+            <td>
+              {data.credit ? (
+                <>
+                  {usd(data.credit.remainingUsd)}{" "}
+                  {data.credit.remainingUsd <= MIN_FUNDED_USD ? (
+                    <Badge tone="danger">Aufgebraucht</Badge>
+                  ) : days !== null && days < LOW_CREDIT_DAYS ? (
+                    <Badge tone="warning">Reicht noch {days} Tage</Badge>
+                  ) : (
+                    <Badge tone="success">
+                      {days === null ? "Gedeckt" : `Reicht ${days} Tage`}
+                    </Badge>
+                  )}
+                </>
+              ) : (
+                "Nicht abrufbar"
+              )}
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Modellkosten</th>
+            <td>
+              {usd(data.spentWeekUsd)} in 7 Tagen, {usd(data.spentMonthUsd)} in
+              30 Tagen
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Cache (30 Tage)</th>
+            <td>
+              {data.savings.cachedAnswers.toLocaleString("de-DE")} Antworten
+              ohne Modellaufruf (≈ {usd(data.savings.answersUsd)} gespart),
+              Prompt-Cache ≈ {usd(data.savings.promptUsd)} gespart
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Automatische Aufladung</th>
+            <td>
+              Bei OpenRouter unter Credits: unter {usd(data.topUp.belowUsd)} um{" "}
+              {usd(data.topUp.amountUsd)} aufladen
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}

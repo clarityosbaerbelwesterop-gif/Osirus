@@ -1,5 +1,7 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
+import { normalizeQuestion } from "./cache";
 import {
   bindAttachments,
   listAttachments,
@@ -284,6 +286,52 @@ async function searchWeb(
   return documents.filter((doc) => relevance(doc, query) >= MIN_RELEVANCE);
 }
 
+// Search results for the same question, for an hour (news for ten
+// minutes): public pages a new search would find again, at the price of a
+// search API call and seconds of waiting. Shared by everyone asking the
+// same; the key is a hash, the value public pages only. Per instance.
+const SEARCH_TTL_MS = 60 * 60 * 1000;
+const NEWS_TTL_MS = 10 * 60 * 1000;
+const SEARCH_MAX_ENTRIES = 200;
+const searches = new Map<
+  string,
+  { at: number; ttl: number; documents: Document[] }
+>();
+
+export async function cachedSearchWeb(
+  message: string,
+  signal: AbortSignal,
+  search: typeof searchWeb = searchWeb,
+  now = Date.now(),
+): Promise<Document[]> {
+  const key = createHash("sha256")
+    .update(normalizeQuestion(message))
+    .digest("hex");
+  const hit = searches.get(key);
+  if (hit && now - hit.at < hit.ttl) return hit.documents;
+  const documents = await search(message, signal);
+  // Nothing found (or cut short) is not kept: the next ask searches again.
+  if (documents.length && !signal.aborted) {
+    searches.delete(key);
+    searches.set(key, {
+      at: now,
+      ttl: wantsNews(message) ? NEWS_TTL_MS : SEARCH_TTL_MS,
+      documents,
+    });
+    while (searches.size > SEARCH_MAX_ENTRIES) {
+      const oldest = searches.keys().next().value;
+      if (oldest === undefined) break;
+      searches.delete(oldest);
+    }
+  }
+  return documents;
+}
+
+/** Test hook. */
+export function resetSearchCache() {
+  searches.clear();
+}
+
 /**
  * Web material for one message: its links, plus a search when asked. Never
  * throws; a source that fails or is too slow is left out.
@@ -302,7 +350,7 @@ export async function webMaterial(input: {
   const [read, found] = await Promise.all([
     Promise.all(links.map((url) => readLink(url, signal).catch(() => null))),
     input.search
-      ? searchWeb(input.message, signal).catch((): Document[] => [])
+      ? cachedSearchWeb(input.message, signal).catch((): Document[] => [])
       : Promise.resolve([]),
   ]);
   const seen = new Set<string>();

@@ -710,6 +710,8 @@ async function answerChat({
               ref: model.ref,
               messages,
               signal: work.signal,
+              // People often answer after more than five minutes.
+              promptCacheTtl: "1h",
               firstByteTimeoutMs: Math.max(
                 3_000,
                 Math.min(patience, deadline - attemptStarted),
@@ -807,7 +809,11 @@ async function answerChat({
       }
     }
 
+    // Estimated where the provider reported nothing (and on a cache hit,
+    // where it says what the avoided call would have used). The rest of the
+    // provider's figures, cached input tokens among them, are kept.
     usage = {
+      ...usage,
       inputTokens:
         usage.inputTokens ??
         estimateTokens(
