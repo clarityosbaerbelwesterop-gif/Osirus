@@ -59,6 +59,40 @@ export type FreePlanLimits = {
  */
 export const FREE_TIER_AMOUNTS_CONFIRMED = true;
 
+/**
+ * The share of a paid plan's net revenue (price minus Stripe's fee) that may
+ * be spent on model calls, even when a customer uses the whole quota every
+ * week. The rest is margin (owner's decision 2026-12-02, "ordentlich
+ * Profit"): 60 % models, 40 % margin at full use. Customers rarely use all
+ * of it, so the real margin is higher; OpenRouter's credit fee (about 5.5 %)
+ * and hosting come out of the margin. Until 2026-12-02 the budgets were
+ * 100 % of net revenue: a customer at full use cost what they paid.
+ */
+export const MODEL_SHARE_OF_NET = 0.6;
+
+/** The fixed conversion and month length the budgets are derived with. */
+export const BUDGET_DERIVATION = { usdPerEur: 1.1253, weeksPerMonth: 4.333 };
+
+const cents = (value: number) => Math.round(value * 100 + 1e-9) / 100;
+
+/** Stripe's fee for an EU card: 1.5 % plus 0.25 EUR. */
+export function netRevenueEur(monthlyPriceEur: number) {
+  return monthlyPriceEur - (0.015 * monthlyPriceEur + 0.25);
+}
+
+/** A paid plan's model budgets: MODEL_SHARE_OF_NET of its net revenue. */
+export function planBudgets(monthlyPriceEur: number) {
+  const weekEur = cents(
+    (netRevenueEur(monthlyPriceEur) * MODEL_SHARE_OF_NET) /
+      BUDGET_DERIVATION.weeksPerMonth,
+  );
+  const fiveHourEur = cents(weekEur / 5);
+  return {
+    weeklyBudgetUsd: cents(weekEur * BUDGET_DERIVATION.usdPerEur),
+    fiveHourBudgetUsd: cents(fiveHourEur * BUDGET_DERIVATION.usdPerEur),
+  };
+}
+
 export type PlanConfig = {
   /** Shown to users; the UI owns the final copy. */
   label: string;
@@ -124,29 +158,25 @@ export const BILLING_CONFIG = {
     pro: {
       label: "Pro",
       monthlyPriceEur: 20,
-      weeklyBudgetUsd: 5.05,
-      fiveHourBudgetUsd: 1.01,
+      ...planBudgets(20),
       priceEnv: "STRIPE_PRICE_PRO",
     },
     developer: {
       label: "Developer",
       monthlyPriceEur: 50,
-      weeklyBudgetUsd: 12.73,
-      fiveHourBudgetUsd: 2.54,
+      ...planBudgets(50),
       priceEnv: "STRIPE_PRICE_DEVELOPER",
     },
     ultra_100: {
       label: "Ultra 100",
       monthlyPriceEur: 100,
-      weeklyBudgetUsd: 25.51,
-      fiveHourBudgetUsd: 5.1,
+      ...planBudgets(100),
       priceEnv: "STRIPE_PRICE_ULTRA_100",
     },
     ultra_200: {
       label: "Ultra 200",
       monthlyPriceEur: 200,
-      weeklyBudgetUsd: 51.1,
-      fiveHourBudgetUsd: 10.22,
+      ...planBudgets(200),
       priceEnv: "STRIPE_PRICE_ULTRA_200",
     },
     // Users without an entitled subscription, while the free tier is on.

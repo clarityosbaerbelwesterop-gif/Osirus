@@ -47,3 +47,19 @@ export function callCostUsd(
     1_000_000
   );
 }
+
+/**
+ * What the provider's prompt cache took off a paid call's input price (USD,
+ * at list prices). Free models save nothing.
+ */
+export function promptCacheSavedUsd(
+  model: Pick<GatewayModel, "free" | "inputPerMillionUsd"> & { id?: string },
+  usage: GatewayUsage,
+) {
+  if (model.free) return 0;
+  const input = usage.inputTokens ?? 0;
+  const cached = Math.min(Math.max(usage.cachedInputTokens ?? 0, 0), input);
+  if (!cached) return 0;
+  const price = model.inputPerMillionUsd ?? UNKNOWN_PRICE.input;
+  return (cached * price * (1 - cachedInputFactor(model.id ?? ""))) / 1_000_000;
+}

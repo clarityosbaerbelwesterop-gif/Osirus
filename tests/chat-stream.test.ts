@@ -679,6 +679,42 @@ describe("POST /api/chat/stream", () => {
     expect(chatCalls()).toHaveLength(1);
   });
 
+  // Found 2026-12-02: the route rebuilt the usage without the provider's
+  // cached input tokens, so their cheaper rate never reached the quota.
+  it("keeps the provider's cached input tokens in the usage record", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        providerCalls.push({
+          url,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+        });
+        if (url.endsWith("/models")) return Response.json(MODELS);
+        return sse([
+          { choices: [{ delta: { content: "Antwort" } }] },
+          {
+            choices: [],
+            usage: {
+              prompt_tokens: 400,
+              completion_tokens: 8,
+              prompt_tokens_details: { cached_tokens: 300 },
+            },
+          },
+        ]);
+      },
+    );
+    await frames(await post({ message: "Erkläre MVCC in einem Satz" }));
+    const [call] = await db.raw<{ cached: string | null }>(
+      `select response_metadata->>'cachedInputTokens' as cached
+         from osirus.model_calls
+        where request_metadata->>'userId' = $1
+        order by created_at desc limit 1`,
+      [tenant.userId],
+    );
+    expect(call?.cached).toBe("300");
+  });
+
   it("shares the answer to a sample prompt across workspaces, and nothing else", async () => {
     const { SAMPLE_ASK } = await import("../src/lib/product/sample-prompts");
     await frames(await post({ message: SAMPLE_ASK }));

@@ -1,6 +1,11 @@
 import { createHmac } from "node:crypto";
 import { env } from "@/lib/env";
 import { catalogModel } from "@/lib/models/catalog";
+import {
+  knownOpenRouterFunding,
+  openRouterCredit,
+  resetProviderCredit,
+} from "./provider-credit";
 import { tierOf, type ModelTier } from "./routing";
 import {
   configuredProviders,
@@ -470,13 +475,23 @@ export async function listGatewayModels(options?: {
   const now = options?.now ?? Date.now();
   const fetchImpl = options?.fetchImpl ?? fetch;
   const providers = configuredProviders();
-  const lists = await Promise.all(
-    providers.map((provider) =>
-      provider.gated && !options?.unserved
-        ? servedEntry(provider, now)
-        : providerModels(provider, fetchImpl, now),
+  // OpenRouter's balance (provider-credit.ts): a top-up offers the paid
+  // models again, an empty balance withdraws them. Read every ten minutes
+  // in the background; a request waits for it only when there is no recent
+  // reading at all (the first one on this instance).
+  const credit = providers.some((provider) => provider.id === "openrouter")
+    ? openRouterCredit(fetchImpl, now).catch(() => null)
+    : null;
+  const [lists] = await Promise.all([
+    Promise.all(
+      providers.map((provider) =>
+        provider.gated && !options?.unserved
+          ? servedEntry(provider, now)
+          : providerModels(provider, fetchImpl, now),
+      ),
     ),
-  );
+    knownOpenRouterFunding(now) === null ? credit : null,
+  ]);
   const models: GatewayModel[] = [];
   const status: ProviderStatus[] = [];
   const served = servedModels();
@@ -583,13 +598,18 @@ export function servedModels() {
 }
 
 /**
- * Providers without credit for paid models: measured by the runtime sync
- * (OSIRUS_UNFUNDED_PROVIDERS, "none" when all are funded) or refused here
- * within the last hour. Their paid models are not offered; free ones stay.
+ * Providers without credit for paid models: refused here within the last
+ * hour, else OpenRouter's live balance (provider-credit.ts), else measured by
+ * the runtime sync (OSIRUS_UNFUNDED_PROVIDERS, "none" when all are funded).
+ * Their paid models are not offered; free ones stay.
  */
 function noCredit(provider: ProviderId, now: number) {
   const until = unfunded.get(provider);
   if (until && until > now) return true;
+  if (provider === "openrouter") {
+    const funded = knownOpenRouterFunding(now);
+    if (funded !== null) return !funded;
+  }
   const measured =
     env.OSIRUS_UNFUNDED_PROVIDERS ?? process.env.OSIRUS_UNFUNDED_PROVIDERS;
   return Boolean(
@@ -654,6 +674,7 @@ export function resetGatewayModelCache() {
   rejected.clear();
   health.clear();
   unfunded.clear();
+  resetProviderCredit();
 }
 
 /**

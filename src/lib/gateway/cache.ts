@@ -18,13 +18,39 @@ type Entry = {
 
 const entries = new Map<string, Entry>();
 
+/**
+ * The same question asked again with other spacing, a capital or small
+ * first letter, or another closing mark ("Was ist RLS?" / "was ist  RLS")
+ * is the same question. Only for one-line text, whose meaning such
+ * differences do not change; text with several lines (code, lists) keeps
+ * every character but trailing spaces.
+ */
+export function normalizeQuestion(text: string) {
+  const trimmed = text
+    .normalize("NFC")
+    .replace(/[ \t]+$/gm, "")
+    .trim();
+  if (trimmed.includes("\n")) return trimmed;
+  const collapsed = trimmed.replace(/\s+/g, " ").replace(/[\s?!.。…]+$/u, "");
+  return collapsed.charAt(0).toLocaleLowerCase("de-DE") + collapsed.slice(1);
+}
+
 export function answerCacheKey(input: {
   scope: string;
   ref: string;
   messages: readonly GatewayMessage[];
 }) {
+  // The question is the last message; everything before it stays exact.
+  const last = input.messages.length - 1;
+  const messages = input.messages.map((message, index) =>
+    index === last &&
+    message.role === "user" &&
+    typeof message.content === "string"
+      ? { ...message, content: normalizeQuestion(message.content) }
+      : message,
+  );
   return createHash("sha256")
-    .update(JSON.stringify([input.scope, input.ref, input.messages]))
+    .update(JSON.stringify([input.scope, input.ref, messages]))
     .digest("hex");
 }
 

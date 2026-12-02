@@ -3,6 +3,7 @@ import type { ModelProvider } from "../src/lib/models/provider";
 import {
   BILLING_CONFIG,
   callCostUsd,
+  MODEL_SHARE_OF_NET,
   type BillingConfig,
 } from "../src/lib/billing/config";
 import {
@@ -32,10 +33,10 @@ describe("billing config", () => {
         (p) => [p.monthlyPriceEur, p.weeklyBudgetUsd, p.fiveHourBudgetUsd],
       ),
     ).toEqual([
-      [20, 5.05, 1.01],
-      [50, 12.73, 2.54],
-      [100, 25.51, 5.1],
-      [200, 51.1, 10.22],
+      [20, 3.03, 0.61],
+      [50, 7.64, 1.53],
+      [100, 15.3, 3.06],
+      [200, 30.65, 6.13],
     ]);
     expect(BILLING_CONFIG.windows.fiveHourMs).toBe(5 * H);
     expect(BILLING_CONFIG.windows.weeklyMs).toBe(7 * 24 * H);
@@ -51,11 +52,43 @@ describe("billing config", () => {
     ] as const) {
       const p = BILLING_CONFIG.plans[plan];
       const net = p.monthlyPriceEur - (0.015 * p.monthlyPriceEur + 0.25);
-      const weekEur = cents(net / 4.333);
+      const weekEur = cents((net * MODEL_SHARE_OF_NET) / 4.333);
       const fiveHourEur = cents(weekEur / 5);
       expect(p.weeklyBudgetUsd).toBe(cents(weekEur * 1.1253));
       expect(p.fiveHourBudgetUsd).toBe(cents(fiveHourEur * 1.1253));
     }
+  });
+
+  // Owner's decision 2026-12-02: a customer at full use leaves 40 % of the
+  // net revenue as margin (until then the budgets were all of it).
+  it("keeps 40 % of net revenue as margin even at full use", () => {
+    expect(MODEL_SHARE_OF_NET).toBe(0.6);
+    for (const plan of [
+      "pro",
+      "developer",
+      "ultra_100",
+      "ultra_200",
+    ] as const) {
+      const p = BILLING_CONFIG.plans[plan];
+      const net = p.monthlyPriceEur - (0.015 * p.monthlyPriceEur + 0.25);
+      const fullUseEur = (p.weeklyBudgetUsd / 1.1253) * 4.333;
+      expect(fullUseEur / net, plan).toBeLessThanOrEqual(0.6005);
+      expect(1 - fullUseEur / net, plan).toBeGreaterThanOrEqual(0.3995);
+    }
+    // The pricing page's multiples of Pro still hold.
+    const pro = BILLING_CONFIG.plans.pro.weeklyBudgetUsd;
+    expect(BILLING_CONFIG.plans.developer.weeklyBudgetUsd / pro).toBeCloseTo(
+      2.5,
+      0,
+    );
+    expect(BILLING_CONFIG.plans.ultra_100.weeklyBudgetUsd / pro).toBeCloseTo(
+      5,
+      0,
+    );
+    expect(BILLING_CONFIG.plans.ultra_200.weeklyBudgetUsd / pro).toBeCloseTo(
+      10,
+      0,
+    );
   });
 
   it("charges no VAT: Stripe Tax off, § 19 UStG note set", () => {
@@ -118,7 +151,7 @@ describe("rolling windows", () => {
   });
 
   it("a plan is blocked by whichever window is spent, until the later refill", () => {
-    // Weekly Pro budget 5.05 spent 3 days ago; 5h window untouched.
+    // Weekly Pro budget (3.03) spent 3 days ago; 5h window untouched.
     const calls: UsageCall[] = [{ at: ago(72 * H), costUsd: 5.1 }];
     const status = quotaStatus({ plan: "pro", calls, now });
     expect(status.allowed).toBe(false);
@@ -141,8 +174,8 @@ describe("rolling windows", () => {
     expect(quotaStatus({ plan: "pro", calls, now }).allowed).toBe(false);
     expect(quotaStatus({ plan: "developer", calls, now }).allowed).toBe(true);
     const ultra = quotaStatus({ plan: "ultra_200", calls, now });
-    expect(ultra.windows[0]!.remainingUsd).toBeCloseTo(9.02);
-    expect(ultra.windows[1]!.remainingUsd).toBeCloseTo(49.9);
+    expect(ultra.windows[0]!.remainingUsd).toBeCloseTo(4.93);
+    expect(ultra.windows[1]!.remainingUsd).toBeCloseTo(29.45);
   });
 
   it("no plan means no budget; the free plan unless switched off", () => {

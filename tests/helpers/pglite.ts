@@ -69,7 +69,8 @@ async function freshDataDir(): Promise<Blob> {
   // Neon Auth owns this schema in production; osirus.users references it.
   await pg.exec(
     `create schema neon_auth;
-     create table neon_auth."user" (id uuid primary key, email text, name text);`,
+     create table neon_auth."user" (id uuid primary key, email text, name text,
+       "emailVerified" boolean not null default false);`,
   );
   for (const file of files)
     await pg.exec(readFileSync(join(MIGRATIONS, file), "utf8"));

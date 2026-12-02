@@ -4,4 +4,5 @@ export type NotificationKind =
   | "automation_failed"
   | "run_blocked"
   | "connector_expired"
-  | "cancellation_received";
+  | "cancellation_received"
+  | "provider_credit_low";

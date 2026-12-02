@@ -197,10 +197,15 @@ export default function PrivacyPage() {
         Gesprächsverlauf nicht erneut abgerechnet wird; dieser Zwischenspeicher
         ist an deinen Workspace gebunden und wird danach gelöscht. Nur Antworten
         auf die von Osirus selbst vorgegebenen Beispielfragen werden für alle
-        geteilt; sie enthalten keine personenbezogenen Daten. Modellanbieter
-        halten gleichbleibende Teile einer Anfrage, etwa den bisherigen
-        Gesprächsverlauf, nach ihren Bedingungen für kurze Zeit (in der Regel
-        Minuten) im Zwischenspeicher, um sie günstiger zu verarbeiten.
+        geteilt; sie enthalten keine personenbezogenen Daten. Ergebnisse einer
+        Websuche (öffentliche Seiten) hält Osirus bis zu einer Stunde im
+        Arbeitsspeicher, damit dieselbe Frage nicht erneut gesucht wird;
+        gespeichert werden dabei nur ein Prüfwert (Hash) der Frage und die
+        gefundenen öffentlichen Seiten. Modellanbieter halten gleichbleibende
+        Teile einer Anfrage, etwa den bisherigen Gesprächsverlauf, nach ihren
+        Bedingungen für kurze Zeit im Zwischenspeicher, um sie günstiger zu
+        verarbeiten: in der Regel Minuten, bei Claude-Modellen im Chat bis zu
+        einer Stunde.
       </p>
       <p>
         Hinweis nach Art. 50 der KI-Verordnung (EU) 2024/1689: Du interagierst
@@ -658,7 +663,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>26. Stand und Änderungen</h2>
-      <p>Stand: 1. Dezember 2026.</p>
+      <p>Stand: 2. Dezember 2026.</p>
       <p>
         Ändert sich die Verarbeitung, passen wir diese Erklärung an. Bei
         wesentlichen Änderungen bitten wir dich in der Anwendung, die neue

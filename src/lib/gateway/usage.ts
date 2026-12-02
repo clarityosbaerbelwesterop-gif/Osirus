@@ -1,7 +1,7 @@
 import "server-only";
 import { queryAs } from "@/lib/db/client";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
-import { callCostUsd } from "./cost";
+import { callCostUsd, promptCacheSavedUsd } from "./cost";
 import type { GatewayModel } from "./models";
 import { touchOwnKey } from "@/lib/byok/store";
 import { isOwnProviderId } from "./providers";
@@ -29,6 +29,15 @@ export async function recordGatewayCall(input: {
   const ownKey = isOwnProviderId(input.model.provider);
   const cost =
     input.cached || ownKey ? 0 : callCostUsd(input.model, input.usage);
+  // For the owner's overview: what an answer from the cache saved (the
+  // usage of a hit is the estimate of the call it avoided), and what the
+  // provider's prompt cache took off the input price.
+  const savedUsd =
+    input.cached && !ownKey && !input.model.free
+      ? callCostUsd(input.model, input.usage)
+      : 0;
+  const promptSavedUsd =
+    input.cached || ownKey ? 0 : promptCacheSavedUsd(input.model, input.usage);
   await queryAs(
     input.identity.userId,
     `insert into osirus.model_calls
@@ -53,8 +62,12 @@ export async function recordGatewayCall(input: {
       JSON.stringify({
         cached: Boolean(input.cached),
         ownKey,
-        cachedInputTokens: input.usage.cachedInputTokens ?? 0,
+        cachedInputTokens: input.cached
+          ? 0
+          : (input.usage.cachedInputTokens ?? 0),
         providerCostUsd: input.usage.costUsd ?? null,
+        savedUsd: Math.round(savedUsd * 1e6) / 1e6,
+        promptCacheSavedUsd: Math.round(promptSavedUsd * 1e6) / 1e6,
       }),
       input.usage.inputTokens ?? null,
       input.usage.outputTokens ?? null,

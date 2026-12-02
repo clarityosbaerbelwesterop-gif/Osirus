@@ -149,6 +149,10 @@ async function tick(request: Request) {
   // Stored credentials sealed before crypto v2, or under a rotated key.
   const { resealLegacySecrets } = await import("@/lib/connectors/reseal");
   const resealed = await resealLegacySecrets().catch(() => ({}));
+  // The OpenRouter credit that pays the paid models: the owners hear about
+  // it once a day before it runs out (billing/economics.ts).
+  const { checkProviderCredit } = await import("@/lib/billing/economics");
+  const credit = await checkProviderCredit().catch(() => null);
 
   const workerId = `scheduler:${randomUUID()}`;
   const deadlineAt = Date.now() + TICK_BUDGET_MS;
@@ -299,6 +303,16 @@ async function tick(request: Request) {
       cancellationsSettled: cancelled.length,
       retention,
       resealed,
+      providerCredit: credit
+        ? {
+            checked: credit.checked,
+            low: credit.low,
+            daysLeft:
+              credit.daysLeft === null ? null : Math.floor(credit.daysLeft),
+            notified: credit.notified,
+            mailed: credit.mailed,
+          }
+        : { checked: false },
       foundry: foundry
         ? {
             ran: foundry.ran,
