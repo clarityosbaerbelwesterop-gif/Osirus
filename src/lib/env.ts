@@ -118,6 +118,17 @@ const schema = z.object({
   RESEND_API_KEY: z.string().min(1).optional(),
   /** Sender, e.g. "Osirus <kuendigung@osirus-ai.com>"; the SMTP account must be allowed to send as it. */
   OSIRUS_MAIL_FROM: z.string().min(3).max(200).optional(),
+  // Telephony (Twilio) for the bot phone tool: outbound calls and voice.
+  // Unset: the phone tool is not offered to any bot (the catalog stays MCP-only).
+  TWILIO_ACCOUNT_SID: z.string().min(1).optional(),
+  TWILIO_AUTH_TOKEN: z.string().min(1).optional(),
+  /** The Twilio number that places the calls, e.g. "+12025551234". */
+  TWILIO_PHONE_NUMBER: z.string().min(1).max(32).optional(),
+  /**
+   * Optional HTTPS endpoint (your STT->LLM->TTS voice loop) a voice call is
+   * bridged to. Unset: calls play a fixed message via TwiML <Say> instead.
+   */
+  TWILIO_VOICE_WEBHOOK_URL: z.string().url().optional(),
 });
 
 // An empty line in a .env file (KEY=) means "not set", not an invalid value.

@@ -138,7 +138,7 @@ const STOPWORDS = new Set(
 );
 
 const INTENT =
-  /\b(nutze|nutz|benutze|verwende|frag|frage nach|such|suche|schau|prüfe|ruf|aufrufen|werkzeug|tool|mcp|use|call|ask|look up|search|check)\b/i;
+  /\b(nutze|nutz|benutze|verwende|frag|frage nach|such|suche|schau|prüfe|ruf|anruf|anrufen|telefon|sprech|voice|aufrufen|werkzeug|tool|mcp|use|call|ask|look up|search|check)\b/i;
 
 function words(text: string) {
   return new Set(

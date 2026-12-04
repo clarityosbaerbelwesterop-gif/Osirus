@@ -36,12 +36,20 @@ export { parseToolPlan, toolPlanMessages };
 export async function botToolCatalog(
   identity: Pick<ProductIdentity, "userId" | "workspaceId">,
 ): Promise<ToolDefinition[]> {
+  const tools: ToolDefinition[] = [];
   try {
     const { mcpToolsForWorkspace } = await import("../connectors/mcp-store");
-    return (await mcpToolsForWorkspace(identity)).slice(0, 40);
+    tools.push(...(await mcpToolsForWorkspace(identity)).slice(0, 40));
   } catch {
-    return [];
+    // No MCP tools: the catalog is not empty if a phone tool is configured.
   }
+  // The built-in phone tool (Twilio) is offered only when the operator has
+  // configured telephony. It rides the same approval flow as every MCP tool:
+  // the bot proposes the exact call, the person approves it, then it runs.
+  const { phoneToolConfigured, phoneToolDefinition } =
+    await import("./phone-tool");
+  if (phoneToolConfigured()) tools.push(phoneToolDefinition());
+  return tools;
 }
 
 export function newToolRequest(
