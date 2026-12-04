@@ -210,6 +210,7 @@ const TOOL_LABEL: Record<string, string> = {
   "bots.list": "Bots des Workspace auflisten",
   "bots.ask": "Einen Bot fragen",
   "code.handoff": "Aufgabe an Code übergeben",
+  "phone.call": "Telefonanruf",
 };
 
 export function toolLabel(toolId: string | null | undefined, title?: string) {
