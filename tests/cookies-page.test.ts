@@ -44,10 +44,9 @@ describe("cookies page", () => {
     expect(html).toContain("1 Jahr");
     expect(html).toContain("SameSite=Lax");
     expect(html).toContain("HttpOnly");
-    // Code no longer stores a model choice or a model-name cache.
-    expect(html).toContain("keine Modellliste");
-    expect(html).toContain("nicht mehr gespeichert");
-    expect(html).not.toContain(">osirus.code.model<");
+    // Code remembers an opaque choice and a one-day named list for its picker.
+    expect(html).toContain(">osirus.code.model<");
+    expect(html).toContain(">osirus.models.v5.code<");
     expect(html).not.toContain(">osirus.models.v5<");
     expect(html).toContain("localStorage");
     expect(html).not.toContain("sessionStorage");
@@ -56,16 +55,17 @@ describe("cookies page", () => {
     expect(html).toContain("osirus-interaction");
   });
 
-  it("does not advertise a model-name cache Code no longer writes", async () => {
+  it("lists the Code model choice and does not put that list on bot cards", async () => {
     const { readFileSync } = await import("node:fs");
     const surface = readFileSync(
       `${process.cwd()}/src/components/coding/coding-surface.tsx`,
       "utf8",
     );
-    expect(surface).not.toContain("useGatewayModels");
-    expect(surface).toContain('removeItem("osirus.code.model")');
-    expect(surface).toContain('removeItem("osirus.models.v5")');
+    expect(surface).toContain("useGatewayModels");
+    expect(surface).toContain("/api/models/code");
     const html = renderToStaticMarkup(createElement(CookiesPage));
+    expect(html).toContain("osirus.code.model");
+    expect(html).toContain("osirus.models.v5.code");
     expect(html).not.toContain(">osirus.models.v5<");
   });
 

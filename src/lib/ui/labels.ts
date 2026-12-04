@@ -313,6 +313,10 @@ function genericFailureText(raw: string): string | null {
   if (/budget/.test(text)) return "Dieser Lauf hat sein Budget erreicht.";
   if (/approval_rejected|rejected/.test(text))
     return "Eine Aktion wurde abgelehnt, deshalb hat dieser Schritt angehalten.";
+  if (/unusable_model_response/.test(text))
+    return "Das Modell hat wiederholt keine brauchbare Antwort geliefert. Der Lauf wurde angehalten, damit kein weiteres Kontingent verbraucht wird.";
+  if (/planner_loop/.test(text))
+    return "Der Lauf hat nur noch neu geplant, ohne voranzukommen. Er wurde angehalten, damit kein weiteres Kontingent verbraucht wird.";
   if (/agent_loop_exhausted|bound_reached/.test(text))
     return "Osirus konnte diesen Schritt nicht innerhalb seiner Grenzen abschließen.";
   if (/action_left_task|task_left/.test(text))

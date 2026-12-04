@@ -1163,6 +1163,22 @@ export abstract class BaseArm implements AgentArm {
     await reconcileLoop(context, this.id, result.state.kernel, missionSeed);
 
     let answer = result.answer;
+    const hardStop =
+      result.reason === "unusable_model_response" ||
+      result.reason === "planner_loop";
+    if (hardStop) {
+      // No salvage call. Another model request here is how a useless reply
+      // or a planner loop kept spending the quota after the loop had stopped.
+      return {
+        kind: "FAILED",
+        failureClass: result.reason,
+        error:
+          result.reason === "unusable_model_response"
+            ? "Das Modell hat wiederholt keine brauchbare Antwort geliefert. Der Lauf wurde angehalten, damit kein weiteres Kontingent verbraucht wird."
+            : "Der Lauf hat nur noch neu geplant, ohne voranzukommen. Er wurde angehalten, damit kein weiteres Kontingent verbraucht wird.",
+        retryable: false,
+      };
+    }
     if (!answer && result.status === "exhausted") {
       // Out of budget without finishing. One last bounded call turns what the
       // observations support into an answer that says what is incomplete,

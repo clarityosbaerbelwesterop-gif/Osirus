@@ -311,7 +311,9 @@ describe("agent loop", () => {
       bounds: { maxConsecutiveFailures: 3 },
     });
     expect(result.status).toBe("exhausted");
-    expect(result.reason).toBe("bound_reached:consecutive_failures");
+    // One retry, then a hard stop. A yield must not start the count over.
+    expect(result.reason).toBe("unusable_model_response");
+    expect(result.state.steps).toHaveLength(2);
   });
 
   it("records steps without any field that could carry reasoning", async () => {

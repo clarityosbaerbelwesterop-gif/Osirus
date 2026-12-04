@@ -13,6 +13,7 @@ import {
   Loader2,
   Mic,
   Paperclip,
+  Phone,
   RotateCcw,
   Sparkles,
   Square,
@@ -589,9 +590,30 @@ export function AgentsChat(props: {
   const voice = useVoice((text, final) => {
     setInput(text);
     // Talking to a bot that answers aloud is a conversation: a finished
-    // sentence is sent at once.
+    // sentence is sent at once. A call uses the same path.
     if (final && text && readAloudRef.current) sendRef.current(text);
   });
+  const [callNote, setCallNote] = useState<string | null>(null);
+  const callAvailable = voice.dictation && voice.speech;
+  const toggleCall = () => {
+    if (voice.inCall) {
+      voice.endCall();
+      readAloudRef.current = false;
+      setReadAloud(false);
+      setCallNote(null);
+      return;
+    }
+    if (!callAvailable) {
+      setCallNote(
+        "Dieser Browser kann kein Gespräch führen: Spracherkennung oder Sprachausgabe fehlt. Osirus speichert kein Audio. Ein Anruf auf eine Telefonnummer geht nur, wenn der Bot ihn vorschlägt und du ihn freigibst. Ohne die Twilio-Zugangsdaten der Plattform wird nicht gewählt.",
+      );
+      return;
+    }
+    setCallNote(null);
+    readAloudRef.current = true;
+    setReadAloud(true);
+    voice.beginCall();
+  };
   const speak = voice.speak;
   const [atBottom, setAtBottom] = useState(true);
   const [web, setWeb] = useState(false);
@@ -1481,6 +1503,20 @@ export function AgentsChat(props: {
             {room ? (
               <button
                 type="button"
+                className={cx(
+                  "btn btn-secondary btn-sm",
+                  voice.inCall && "btn-primary",
+                )}
+                aria-pressed={voice.inCall}
+                onClick={toggleCall}
+              >
+                <Phone size={14} aria-hidden="true" />
+                {voice.inCall ? "Auflegen" : "Anrufen"}
+              </button>
+            ) : null}
+            {room ? (
+              <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 aria-expanded={computerOpen}
                 onClick={() => setComputerOpen((open) => !open)}
@@ -1494,6 +1530,13 @@ export function AgentsChat(props: {
           </>
         }
       />
+      {room && (voice.inCall || callNote) ? (
+        <p className="ac-call" role="status">
+          {voice.inCall
+            ? `Gespräch mit ${displayBotName(room.bot.name)} in diesem Browser. Osirus hört zu und liest Antworten vor. Es wird kein Audio gespeichert. Das ist kein Telefonnetz. Eine Nummer wählt der Bot nur nach deiner Freigabe.`
+            : callNote}
+        </p>
+      ) : null}
       {room && computerOpen ? (
         <BotComputerDrawer
           botId={room.bot.id}

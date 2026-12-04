@@ -5,7 +5,11 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { BOT_NAME_FALLBACK, displayBotName } from "@/lib/agents/bot-name";
+import {
+  BOT_NAME_FALLBACK,
+  defaultGroupBotIds,
+  displayBotName,
+} from "@/lib/agents/bot-name";
 import { BOT_ROLES, type BotRoleId } from "@/lib/agents/roles";
 import { cx } from "../ui/cx";
 import { BotOrb } from "./bot-orb";
@@ -171,7 +175,9 @@ function CreateGroup({
   const router = useRouter();
   const active = bots.filter((bot) => bot.status === "active");
   const [title, setTitle] = useState("Team");
-  const [picked, setPicked] = useState<string[]>(active.map((bot) => bot.id));
+  const [picked, setPicked] = useState<string[]>(() =>
+    defaultGroupBotIds(bots),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

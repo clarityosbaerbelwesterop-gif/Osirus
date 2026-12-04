@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   acceptBotName,
   BOT_NAME_FALLBACK,
+  defaultGroupBotIds,
   displayBotName,
   repairMojibake,
 } from "../src/lib/agents/bot-name";
@@ -74,5 +75,16 @@ describe("bot names", () => {
     expect(html).not.toContain("€");
     expect(html).not.toContain("Top-Modell");
     expect(html).toContain("Software Engineer");
+  });
+
+  it("does not preselect a bot whose stored name is not a name", () => {
+    expect(
+      defaultGroupBotIds([
+        { id: "ada", name: "Ada", status: "active" },
+        { id: "bea", name: "Bea", status: "active" },
+        { id: "junk", name: "7:€&:€;&;€;&", status: "active" },
+        { id: "paused", name: "Cleo", status: "paused" },
+      ]),
+    ).toEqual(["ada", "bea"]);
   });
 });

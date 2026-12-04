@@ -860,3 +860,14 @@ export function publicModel(model: GatewayModel): PublicModel {
     contextLength: model.contextLength,
   };
 }
+
+/**
+ * The Code picker names the model. The name is the catalog label, never
+ * the provider or the reference. Chat, bot cards, SSE and GET /api/models
+ * keep using publicModel, which has no name.
+ */
+export type PublicCodeModel = PublicModel & { name: string };
+
+export function publicCodeModel(model: GatewayModel): PublicCodeModel {
+  return { ...publicModel(model), name: model.name };
+}

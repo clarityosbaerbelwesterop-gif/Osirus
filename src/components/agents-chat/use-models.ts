@@ -11,6 +11,8 @@ import type { PickerModel } from "./model-picker";
 
 const CACHE_KEY = "osirus.models.v5";
 const CACHE_MS = 24 * 60 * 60 * 1000;
+/** Code's choice when Osirus should pick. Not a model id. */
+export const AUTO_MODEL = "auto";
 
 export type ModelsPayload = {
   models: PickerModel[];
@@ -32,12 +34,9 @@ function readCache(): ModelsPayload | null {
   }
 }
 
-function writeCache(value: ModelsPayload) {
+function writeCache(key: string, value: ModelsPayload) {
   try {
-    window.localStorage.setItem(
-      CACHE_KEY,
-      JSON.stringify({ at: Date.now(), value }),
-    );
+    window.localStorage.setItem(key, JSON.stringify({ at: Date.now(), value }));
   } catch {
     // private mode
   }
@@ -100,7 +99,18 @@ export function pickSelection(input: {
  * from the server (after the server refused a choice); `exclude` drops a
  * model the server just refused from the choice until the list is fresh.
  */
-export function useGatewayModels(storageKey: string) {
+export function useGatewayModels(
+  storageKey: string,
+  options: {
+    /** Defaults to the nameless list. Code asks for names. */
+    endpoint?: string;
+    /**
+     * A missing or unknown saved id stays on Auto instead of a default
+     * model. The server still picks when the run names no model.
+     */
+    auto?: boolean;
+  } = {},
+) {
   const [models, setModels] = useState<PickerModel[] | null>(null);
   const [featured, setFeatured] = useState<string[]>([]);
   const [freeOnly, setFreeOnly] = useState(false);
@@ -108,6 +118,9 @@ export function useGatewayModels(storageKey: string) {
   const [selected, setSelected] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const exclude = useRef<string | null>(null);
+  const endpoint = options.endpoint ?? "/api/models";
+  const auto = options.auto ?? false;
+  const cacheKey = endpoint === "/api/models" ? CACHE_KEY : `${CACHE_KEY}.code`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -117,24 +130,54 @@ export function useGatewayModels(storageKey: string) {
       setFreeOnly(payload.freeOnly);
       setError(payload.models.length ? null : "Gerade kein Modell erreichbar");
       setSelected((current) => {
+        const saved = remembered(storageKey);
+        // Auto is the Code default and an explicit choice. An id that left
+        // the catalog falls back to it instead of a surprise model.
+        if (auto && (saved === null || saved === AUTO_MODEL)) return null;
         const next = pickSelection({
           payload,
           current,
-          saved: remembered(storageKey),
+          saved: saved === AUTO_MODEL ? null : saved,
           exclude: exclude.current,
         });
-        if (next.forgetSaved) forget(storageKey);
+        if (next.forgetSaved) {
+          forget(storageKey);
+          if (auto) {
+            try {
+              window.localStorage.setItem(storageKey, AUTO_MODEL);
+            } catch {
+              // private mode
+            }
+            return null;
+          }
+        }
         return next.selected;
       });
     };
-    const cached = version === 0 ? readCache() : null;
+    const readNamed = (): ModelsPayload | null => {
+      try {
+        const raw = window.localStorage.getItem(cacheKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { at: number; value: ModelsPayload };
+        if (Date.now() - parsed.at > CACHE_MS) return null;
+        return parsed.value;
+      } catch {
+        return null;
+      }
+    };
+    const cached =
+      version === 0
+        ? endpoint === "/api/models"
+          ? readCache()
+          : readNamed()
+        : null;
     if (cached) apply(cached);
-    fetch("/api/models", { signal: controller.signal, cache: "no-store" })
+    fetch(endpoint, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
         const payload = (await response.json()) as ModelsPayload;
         apply(payload);
-        writeCache(payload);
+        writeCache(cacheKey, payload);
       })
       .catch(() => {
         if (controller.signal.aborted || cached) return;
@@ -142,11 +185,20 @@ export function useGatewayModels(storageKey: string) {
         setError("Modelle nicht erreichbar");
       });
     return () => controller.abort();
-  }, [storageKey, version]);
+  }, [auto, cacheKey, endpoint, storageKey, version]);
 
   const choose = useCallback(
     (id: string) => {
       exclude.current = null;
+      if (auto && (id === AUTO_MODEL || id === "")) {
+        setSelected(null);
+        try {
+          window.localStorage.setItem(storageKey, AUTO_MODEL);
+        } catch {
+          // private mode
+        }
+        return;
+      }
       setSelected(id);
       try {
         window.localStorage.setItem(storageKey, id);
@@ -154,19 +206,24 @@ export function useGatewayModels(storageKey: string) {
         // private mode
       }
     },
-    [storageKey],
+    [auto, storageKey],
   );
 
   const reload = useCallback(
     (refused?: string | null) => {
       dropCache();
+      try {
+        window.localStorage.removeItem(cacheKey);
+      } catch {
+        // private mode
+      }
       if (refused) {
         exclude.current = refused;
         if (remembered(storageKey) === refused) forget(storageKey);
       }
       setVersion((value) => value + 1);
     },
-    [storageKey],
+    [cacheKey, storageKey],
   );
 
   return { models, featured, freeOnly, error, selected, choose, reload };

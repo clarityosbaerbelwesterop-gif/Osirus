@@ -47,6 +47,9 @@ export type ComputerPlanner = (
   reason: string;
 } | null>;
 
+/** Unusable plans in one step. The next model may answer; a third does not. */
+const MAX_UNPARSABLE_PLANS = 2;
+
 /** Planner backed by the bot's models; any failure means "no command". */
 export function modelPlanner(input: {
   identity: ProductIdentity;
@@ -63,6 +66,7 @@ export function modelPlanner(input: {
       steps,
     });
     const skipped = new Set<string>();
+    let unparsable = 0;
     for (const model of input.models.slice(0, PLAN_MODELS)) {
       if (input.signal?.aborted) return null;
       if (skipped.has(model.provider)) continue;
@@ -78,35 +82,45 @@ export function modelPlanner(input: {
           temperature: 0,
           signal: input.signal ? AbortSignal.any([input.signal, limit]) : limit,
         });
-        await recordGatewayCall({
-          identity: input.identity,
-          model,
-          surface: "ai",
-          sessionId: input.sessionId,
-          status: "completed",
-          usage: {
-            ...result.usage,
-            inputTokens:
-              result.usage.inputTokens ??
-              estimateTokens(messages.map((entry) => entry.content).join("\n")),
-            outputTokens:
-              result.usage.outputTokens ?? estimateTokens(result.text),
-          },
-          latencyMs: Date.now() - started,
-        }).catch(() => undefined);
+        const usage = {
+          ...result.usage,
+          inputTokens:
+            result.usage.inputTokens ??
+            estimateTokens(messages.map((entry) => entry.content).join("\n")),
+          outputTokens:
+            result.usage.outputTokens ?? estimateTokens(result.text),
+        };
+        const note = (status: "completed" | "failed", errorCode?: string) =>
+          recordGatewayCall({
+            identity: input.identity,
+            model,
+            surface: "ai",
+            sessionId: input.sessionId,
+            status,
+            usage,
+            latencyMs: Date.now() - started,
+            errorCode,
+          }).catch(() => undefined);
         const next = parseComputerStep(result.text);
         if (next) {
+          await note("completed");
           logPlan(model.ref, "command");
           return next;
         }
-        // A clear "no command" is the planner's answer; anything else (prose,
-        // broken JSON) is a planner that did not follow the format, so the
-        // next model gets the question.
+        // A clear "no command" is a real answer. Prose or broken JSON is
+        // not: it is recorded as failed, so it does not spend quota, and
+        // the next model may try once. A second unusable reply ends the
+        // step instead of asking every remaining model.
         if (declinesComputer(result.text)) {
+          await note("completed");
           logPlan(model.ref, "declined");
           return null;
         }
+        unparsable += 1;
+        await note("failed", "invalid_json");
         logPlan(model.ref, "unparsable");
+        if (unparsable >= MAX_UNPARSABLE_PLANS) return null;
+        continue;
       } catch (error) {
         const code = (error as { code?: unknown } | null)?.code;
         if (typeof code === "string" && PROVIDER_WIDE_CODES.has(code))
