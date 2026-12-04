@@ -18,8 +18,12 @@ import type { ToolDefinition } from "../tools/registry";
 //     real two-way conversation.
 //
 // The tool returns the provider's call record (call SID, status, from/to),
-// never a fabricated outcome. The tool is only offered when Twilio is
-// configured; otherwise the bot catalog stays MCP-only.
+// never a fabricated outcome. The tool is a standard, always-offered option:
+// like the platform model keys behind the Grok bot, the Twilio keys live
+// platform-side (TWILIO_* in the deployment environment) and the bot owner
+// never enters credentials. If the platform has not configured telephony
+// yet, the call fails cleanly with provider_not_configured and the bot says
+// so.
 
 export const phoneCallSchema = z.object({
   /** E.164 number to call, e.g. "+15550100". */
@@ -39,7 +43,12 @@ export type PhoneCallResult = {
   mode: "voice" | "message";
 };
 
-/** Whether Twilio is configured and the phone tool may be offered. */
+/**
+ * Whether the platform has configured Twilio telephony. The tool itself is
+ * always offered as a standard option; this only reports whether a call can
+ * actually be placed, so a misconfigured deployment fails honestly instead
+ * of dialing blind.
+ */
 export function phoneToolConfigured() {
   return Boolean(
     process.env.TWILIO_ACCOUNT_SID &&

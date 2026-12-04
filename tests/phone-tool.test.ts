@@ -32,7 +32,7 @@ describe("phone tool (Twilio)", () => {
     delete process.env.TWILIO_VOICE_WEBHOOK_URL;
   });
 
-  it("is not offered when Twilio is not configured", () => {
+  it("reports whether a call can actually be placed (runtime check)", () => {
     const original = process.env.TWILIO_ACCOUNT_SID;
     delete process.env.TWILIO_ACCOUNT_SID;
     try {
@@ -40,6 +40,7 @@ describe("phone tool (Twilio)", () => {
     } finally {
       process.env.TWILIO_ACCOUNT_SID = original!;
     }
+    // The tool is always offered; this only reports whether it can dial.
     expect(phoneToolConfigured()).toBe(true);
   });
 
