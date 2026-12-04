@@ -713,17 +713,27 @@ test("agents: an answer streams in, thinking shows its time, the thread joins th
   await expect(page.getByRole("link", { name: "Hallo" })).toBeVisible();
 });
 
-test("code: Osirus chooses the model and the page does not name one", async ({
+test("code: the model picker offers Auto and a catalog model", async ({
   page,
 }) => {
   await mockApis(page);
   await openSurface(page, "coding");
+  await expect(page.getByRole("button", { name: "Auto" })).toBeVisible();
+  await page.getByRole("button", { name: "Auto" }).click();
+  const search = page.getByPlaceholder(/Modelle durchsuchen/);
+  await expect(search).toBeFocused();
+  await search.fill("llama");
   await expect(
-    page.getByText("Osirus wählt das Modell für diese Aufgabe."),
+    page.getByRole("listbox", { name: "Modelle" }).getByRole("option"),
+  ).toHaveCount(1);
+  await search.press("Enter");
+  await expect(
+    page.getByRole("button", { name: /Llama 3\.3 70B Instruct/ }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /GPT-5/ })).toHaveCount(0);
-  await expect(page.getByPlaceholder(/Modelle durchsuchen/)).toHaveCount(0);
-  await expect(page.getByText(/Llama 3/)).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: /Llama 3\.3 70B Instruct/ }),
+  ).toBeVisible();
 });
 
 test("agents: a refused message explains why and offers a retry", async ({

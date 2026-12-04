@@ -155,6 +155,15 @@ export type LoopState = {
   notes?: string[];
   /** Sequence of the last note already handed to the model. */
   notesSeen?: number;
+  /**
+   * Unusable model replies in a row, across slices. A wall-clock yield used
+   * to forget them, so the same bad reply was bought again until the step
+   * budget was gone. Tool failures stay per slice: one identical retry
+   * after a yield is still allowed.
+   */
+  unusableReplies?: number;
+  /** REPLANS in a row with no tool call and no answer. Kept across slices. */
+  replanStreak?: number;
 };
 
 export type CallRecord = {
@@ -176,6 +185,19 @@ const IDENTICAL_FAILED_ATTEMPTS = 2;
 
 /** Identical reads allowed before the loop says the answer is already there. */
 const IDENTICAL_READS = 3;
+
+/**
+ * Unusable decisions in a row before the loop stops. The first one is
+ * retried once ("neuer Versuch"). The next one stops the run. A slice
+ * yield must not clear this: the count lives on the checkpoint.
+ */
+export const MAX_UNUSABLE_REPLIES = 2;
+
+/**
+ * REPLANS in a row, with no tool and no answer, before the loop stops.
+ * The second one does not call the planner again.
+ */
+export const MAX_REPLAN_STREAK = 2;
 
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -501,8 +523,22 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
     : emptyState();
   ensureKernel(state, input);
   let consecutiveFailures = 0;
+  let unusableReplies = state.unusableReplies ?? 0;
+  let replanStreak = state.replanStreak ?? 0;
   /** A task list the next recorded step carries to the person. */
   let todosChanged: AgentTodo[] | undefined;
+
+  // Written onto the checkpointed state so a yield cannot zero them.
+  const syncRunaway = () => {
+    state.unusableReplies = unusableReplies;
+    state.replanStreak = replanStreak;
+  };
+  const markProgress = () => {
+    consecutiveFailures = 0;
+    unusableReplies = 0;
+    replanStreak = 0;
+    syncRunaway();
+  };
 
   const record = async (
     step: Omit<AgentStep, "index" | "latencyMs">,
@@ -536,6 +572,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
   };
 
   while (true) {
+    syncRunaway();
     if (input.signal?.aborted) {
       if (isPauseAbort(input.signal)) {
         return {
@@ -643,23 +680,38 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
         };
       }
       consecutiveFailures += 1;
+      unusableReplies += 1;
+      const stopUnusable = unusableReplies >= MAX_UNUSABLE_REPLIES;
+      syncRunaway();
       const message =
         error instanceof Error ? error.message : "decision_failed";
-      state.observations.push(
-        observe(
-          "loop.correction",
-          `The previous reply could not be used (${message}). Reply with one valid JSON decision. Keep it short: a reply that is too long is cut off and is no longer valid JSON. Write a long document as several smaller files (one tool call each, at most about 6,000 characters of content per call), and do not repeat steps that already succeeded.`,
-        ),
-      );
+      if (!stopUnusable) {
+        state.observations.push(
+          observe(
+            "loop.correction",
+            `The previous reply could not be used (${message}). Reply with one valid JSON decision. Keep it short: a reply that is too long is cut off and is no longer valid JSON. Write a long document as several smaller files (one tool call each, at most about 6,000 characters of content per call), and do not repeat steps that already succeeded.`,
+          ),
+        );
+      }
       await record(
         {
           action: "RESPOND",
-          summary: "Antwort des Modells war unbrauchbar, neuer Versuch",
+          summary: stopUnusable
+            ? "Antwort des Modells war unbrauchbar. Der Lauf stoppt, damit kein weiteres Kontingent verbraucht wird."
+            : "Antwort des Modells war unbrauchbar, neuer Versuch",
           outcome: "error",
           detail: message,
         },
         stepStartedAt,
       );
+      if (stopUnusable) {
+        return {
+          status: "exhausted",
+          state,
+          answer: state.answer ?? null,
+          reason: "unusable_model_response",
+        };
+      }
       continue;
     }
 
@@ -697,7 +749,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
         state.disclosedSchemas[tool.id] = tool.schema;
       // A schema request without a call: the disclosure is the step.
       if (decision.action === "USE_TOOL" && !decision.toolId) {
-        consecutiveFailures = 0;
+        markProgress();
         state.observations.push(
           observe(
             "loop.schemas",
@@ -920,7 +972,8 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
             decision.hypothesisIds,
           );
         }
-        consecutiveFailures = result.ok ? 0 : consecutiveFailures + 1;
+        if (result.ok) markProgress();
+        else consecutiveFailures += 1;
         await record(
           {
             action: "USE_TOOL",
@@ -964,7 +1017,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
         state.observations.push(
           observe("worker.result", `${worker.summary}\n${worker.output}`),
         );
-        consecutiveFailures = 0;
+        markProgress();
         await record(
           {
             action: "SPAWN_WORKER",
@@ -987,7 +1040,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
             items.length ? items.join("\n") : "No relevant memory.",
           ),
         );
-        consecutiveFailures = 0;
+        markProgress();
         await record(
           {
             action: "RETRIEVE_MEMORY",
@@ -1015,7 +1068,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
             created ? `Stored as ${created.ref}.` : "Recorded in run state.",
           ),
         );
-        consecutiveFailures = 0;
+        markProgress();
         await record(
           {
             action: "CREATE_ARTIFACT",
@@ -1040,7 +1093,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
         state.observations.push(
           observe("verification", `${verdict.status}: ${verdict.summary}`),
         );
-        consecutiveFailures = 0;
+        markProgress();
         await record(
           {
             action: "VERIFY",
@@ -1056,6 +1109,29 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
       }
 
       case "REPLAN": {
+        // A replan is not progress. The second one in a row stops before
+        // another planner call, so a model that only replans cannot keep
+        // spending the quota.
+        replanStreak += 1;
+        syncRunaway();
+        if (replanStreak >= MAX_REPLAN_STREAK) {
+          await record(
+            {
+              action: "REPLAN",
+              summary:
+                "Nur noch neu geplant, ohne Fortschritt. Der Lauf stoppt, damit kein weiteres Kontingent verbraucht wird.",
+              outcome: "error",
+              detail: "planner_loop",
+            },
+            stepStartedAt,
+          );
+          return {
+            status: "exhausted",
+            state,
+            answer: state.answer ?? null,
+            reason: "planner_loop",
+          };
+        }
         const revised = input.hooks?.replan
           ? await input.hooks.replan(decision.summary)
           : { summary: "Plan unchanged; no planner attached to this stage." };
@@ -1073,7 +1149,6 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           addOpenQuestion(kernel, decision.summary);
         }
         state.observations.push(observe("plan.revised", revised.summary));
-        consecutiveFailures = 0;
         await record(
           {
             action: "REPLAN",

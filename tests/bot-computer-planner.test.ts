@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const replies = vi.hoisted(() => ({
   queue: [] as Array<string | Error>,
   calls: [] as Array<{ maxTokens?: number; signal?: AbortSignal }>,
+  recorded: [] as Array<{ status?: string; errorCode?: string }>,
 }));
 
 vi.mock("../src/lib/gateway/stream", () => ({
@@ -21,7 +22,9 @@ vi.mock("../src/lib/gateway/stream", () => ({
   },
 }));
 vi.mock("../src/lib/gateway/usage", () => ({
-  recordGatewayCall: async () => undefined,
+  recordGatewayCall: async (input: { status?: string; errorCode?: string }) => {
+    replies.recorded.push({ status: input.status, errorCode: input.errorCode });
+  },
   estimateTokens: () => 1,
 }));
 
@@ -52,6 +55,7 @@ async function plan(list: never = models, deadline?: number) {
 beforeEach(() => {
   replies.queue = [];
   replies.calls = [];
+  replies.recorded = [];
   vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
 
@@ -65,6 +69,27 @@ describe("the bot computer's planner", () => {
       command: 'python3 -c "print(2**64)"',
       reason: "Rechnet",
     });
+    expect(replies.recorded.map((row) => row.status)).toEqual([
+      "failed",
+      "completed",
+    ]);
+    expect(replies.recorded[0]?.errorCode).toBe("invalid_json");
+  });
+
+  it("stops after two unusable plans instead of asking every model", async () => {
+    replies.queue = [
+      "prosa",
+      "auch prosa",
+      '{"command": "echo 1", "reason": ""}',
+    ];
+    const many = [
+      { ref: "a:1", provider: "a" },
+      { ref: "b:2", provider: "b" },
+      { ref: "c:3", provider: "c" },
+    ] as never;
+    expect(await plan(many)).toBeNull();
+    expect(replies.calls).toHaveLength(2);
+    expect(replies.recorded.every((row) => row.status === "failed")).toBe(true);
   });
 
   it("asks the next model when one fails", async () => {

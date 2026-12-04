@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { computerHonesty } from "@/lib/agents/computer-honesty";
 import { cx } from "../ui/cx";
 
 // A bot's cloud computer as Open Terminal shows it: a shell, the files in
@@ -181,6 +182,7 @@ export function BotComputerDrawer(props: {
           </button>
         ))}
       </div>
+      <p className="bc-note">{computerHonesty().summary}</p>
       {error ? (
         <p className="bc-error" role="alert">
           {error}
@@ -196,12 +198,7 @@ export function BotComputerDrawer(props: {
         <div className="bc-body">
           <div className="bc-history" aria-live="polite">
             {history.length === 0 ? (
-              <p className="bc-note">
-                Linux-Sandbox mit Python, Node, pip und npm. Sie wacht bei
-                Bedarf auf. Dateien im Ordner work bleiben zwischen Gesprächen
-                erhalten. Laufende Prozesse enden, wenn sie einschläft.
-                Ausgehendes Netz nur zu den Paketquellen PyPI und npm.
-              </p>
+              <p className="bc-note">Noch kein Befehl in diesem Gespräch.</p>
             ) : (
               history.map((item) => (
                 <div key={item.id} className="bc-run">

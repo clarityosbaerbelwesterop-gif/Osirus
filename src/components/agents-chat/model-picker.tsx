@@ -84,6 +84,8 @@ export function ModelPicker(props: {
   disabled?: boolean;
   freeOnly?: boolean;
   error?: string | null;
+  /** Null value means Osirus chooses. Sends "" through onChange. */
+  allowAuto?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -175,7 +177,9 @@ export function ModelPicker(props: {
             ? "Modelle laden…"
             : empty
               ? (props.error ?? "Kein Modell verfügbar")
-              : (selected?.name ?? "Modell wählen")}
+              : props.allowAuto && !selected
+                ? "Auto"
+                : (selected?.name ?? "Modell wählen")}
         </span>
         <ChevronDown size={14} aria-hidden="true" className="mp-chevron" />
       </button>
@@ -202,6 +206,19 @@ export function ModelPicker(props: {
               Free-Plan: kostenlose Modelle. Mit einem Abo sind alle Modelle
               frei.
             </p>
+          ) : null}
+          {props.allowAuto && !query.trim() ? (
+            <button
+              type="button"
+              className={cx("mp-item", !props.value && "mp-item-chosen")}
+              onClick={() => choose("")}
+            >
+              <span className="mp-item-main">
+                <span className="mp-item-name">Auto</span>
+                <span className="mp-item-meta">Osirus wählt</span>
+              </span>
+              {!props.value ? <Check size={14} aria-hidden="true" /> : null}
+            </button>
           ) : null}
           <div
             className="mp-list"

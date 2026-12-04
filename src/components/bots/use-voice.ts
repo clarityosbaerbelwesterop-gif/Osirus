@@ -67,7 +67,10 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   const speech = useSyncExternalStore(subscribeNever, canSpeak, onServer);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [inCall, setInCall] = useState(false);
   const recognition = useRef<Recognition | null>(null);
+  const keepCall = useRef(false);
+  const listenRef = useRef<(continuous: boolean) => void>(() => undefined);
   const onTextRef = useRef(onText);
   useEffect(() => {
     onTextRef.current = onText;
@@ -77,14 +80,14 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     recognition.current?.stop();
   }, []);
 
-  const listen = useCallback(() => {
+  const listen = useCallback((continuous = false) => {
     const Ctor = recognitionCtor();
     if (!Ctor) return;
-    window.speechSynthesis?.cancel();
+    if (!continuous) window.speechSynthesis?.cancel();
     const rec = new Ctor();
     rec.lang = document.documentElement.lang || "de-DE";
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = continuous;
     rec.onresult = (event) => {
       let text = "";
       let final = false;
@@ -96,17 +99,42 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
       onTextRef.current(text.trim(), final);
     };
     rec.onend = () => {
+      if (recognition.current === rec) recognition.current = null;
       setListening(false);
-      recognition.current = null;
+      if (keepCall.current) listenRef.current(true);
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = () => {
+      if (!keepCall.current) setListening(false);
+    };
     recognition.current = rec;
     setListening(true);
     try {
       rec.start();
     } catch {
       setListening(false);
+      if (keepCall.current) {
+        keepCall.current = false;
+        setInCall(false);
+      }
     }
+  }, []);
+  useEffect(() => {
+    listenRef.current = listen;
+  }, [listen]);
+
+  const beginCall = useCallback(() => {
+    keepCall.current = true;
+    setInCall(true);
+    listen(true);
+  }, [listen]);
+
+  const endCall = useCallback(() => {
+    keepCall.current = false;
+    setInCall(false);
+    recognition.current?.stop();
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    setSpeaking(false);
+    setListening(false);
   }, []);
 
   const speak = useCallback((markdown: string) => {
@@ -129,6 +157,7 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
 
   useEffect(
     () => () => {
+      keepCall.current = false;
       recognition.current?.stop();
       if (typeof window !== "undefined") window.speechSynthesis?.cancel();
     },
@@ -140,8 +169,11 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     speech,
     listening,
     speaking,
+    inCall,
     listen,
     stopListening,
+    beginCall,
+    endCall,
     speak,
     hush,
   };
