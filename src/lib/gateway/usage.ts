@@ -27,8 +27,15 @@ export async function recordGatewayCall(input: {
   // A person's own key (bring your own key): the provider bills them, so
   // nothing counts against their Osirus quota.
   const ownKey = isOwnProviderId(input.model.provider);
-  const cost =
-    input.cached || ownKey ? 0 : callCostUsd(input.model, input.usage);
+  // Only a call that produced an answer counts against the person's windows.
+  // A failed or cancelled attempt -- a model that refused (no credit, a
+  // plan-gated model, an outage), a stream that broke before the first word,
+  // a run the person stopped -- produced nothing and must not spend their
+  // budget: production 2026-12-04, a GPT 6 call on the Ultra plan failed and
+  // the failed request still consumed the whole quota. The failure itself is
+  // recorded (status, error_code) for diagnostics; only its cost is zero.
+  const charged = input.status === "completed" && !input.cached && !ownKey;
+  const cost = charged ? callCostUsd(input.model, input.usage) : 0;
   // For the owner's overview: what an answer from the cache saved (the
   // usage of a hit is the estimate of the call it avoided), and what the
   // provider's prompt cache took off the input price.

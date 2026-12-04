@@ -7,6 +7,7 @@ import {
   computerPlanMessages,
   computerWorthwhile,
   parseComputerStep,
+  publicArtifact,
   publicStep,
   stepCommand,
 } from "../src/lib/agents/bot-computer-plan";
@@ -75,19 +76,21 @@ describe("when a bot uses its computer", () => {
   });
 
   it("hands the answering model the real output and nothing invented", () => {
-    const material = computerMaterial([
-      {
-        command: "echo 42",
-        reason: "",
-        exitCode: 0,
-        output: "42",
-        durationMs: 5,
-      },
-    ]);
+    const material = computerMaterial({
+      steps: [
+        {
+          command: "echo 42",
+          reason: "",
+          exitCode: 0,
+          output: "42",
+          durationMs: 5,
+        },
+      ],
+    });
     expect(material).toContain("$ echo 42");
     expect(material).toContain("[exit 0]");
     expect(material).toMatch(/never invent results/);
-    expect(computerMaterial([])).toBe("");
+    expect(computerMaterial({ steps: [] })).toBe("");
     const long = publicStep({
       command: "yes",
       reason: "",
@@ -96,6 +99,36 @@ describe("when a bot uses its computer", () => {
       durationMs: 1,
     });
     expect(long.output.length).toBeLessThan(2_100);
+  });
+
+  it("hands a produced file to the browser, path and size only", () => {
+    expect(publicArtifact({ path: "report.md", size: 128 })).toEqual({
+      path: "report.md",
+      size: 128,
+    });
+    expect(publicArtifact({ path: "a/b.csv", size: null })).toEqual({
+      path: "a/b.csv",
+      size: null,
+    });
+    const long = publicArtifact({ path: "x".repeat(900), size: 1 });
+    expect(long.path.length).toBeLessThanOrEqual(400);
+  });
+
+  it("tells the answering model which files were built, so it names them", () => {
+    const material = computerMaterial({
+      steps: [
+        {
+          command: "echo hi > report.md",
+          reason: "",
+          exitCode: 0,
+          output: "",
+          durationMs: 1,
+        },
+      ],
+      files: [{ path: "report.md", size: 3 }],
+    });
+    expect(material).toContain("report.md");
+    expect(material).toMatch(/download/i);
   });
 });
 
@@ -201,6 +234,44 @@ describe("a bot's cloud computer", () => {
       "7",
       "8",
     ]);
+    await run.release();
+  });
+
+  // Owner's request 2026-12-04: a bot that builds files, folders and outputs
+  // hands them over as artifacts, not only describes them.
+  it("lists the files the run produced, from the machine itself", async () => {
+    const driver = new LocalWorkspaceDriver();
+    const run = await runComputer({
+      driver,
+      workspaceId: "w",
+      botId: "builder",
+      plan: async (steps) => {
+        if (steps.length === 0)
+          return {
+            command:
+              'mkdir -p out && echo "# Bericht" > report.md && printf "a,b\\n1,2\\n" > out/data.csv',
+            reason: "Builds files",
+          };
+        return null;
+      },
+    });
+    expect(run.error).toBeNull();
+    const paths = run.files.map((file) => file.path).sort();
+    expect(paths).toEqual(["out/data.csv", "report.md"]);
+    const report = run.files.find((file) => file.path === "report.md");
+    expect(report?.size).toBeGreaterThan(0);
+    await run.release();
+  });
+
+  it("offers no artifacts when the run built nothing", async () => {
+    const driver = new LocalWorkspaceDriver();
+    const run = await runComputer({
+      driver,
+      workspaceId: "w",
+      botId: "idle",
+      plan: async () => ({ command: "echo hello", reason: "" }),
+    });
+    expect(run.files).toEqual([]);
     await run.release();
   });
 

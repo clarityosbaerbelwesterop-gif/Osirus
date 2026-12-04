@@ -35,6 +35,7 @@ export async function providerSpendUsd(days: number): Promise<number> {
        from osirus.model_calls
       where provider = 'openrouter'
         and model not like '%:free'
+        and status = 'completed'
         and created_at > now() - make_interval(days => $1::int)
         and coalesce(response_metadata->>'cached', 'false') <> 'true'`,
     [days],
