@@ -267,13 +267,60 @@ export async function runStep(
   };
 }
 
+/** A file the bot's computer produced during a run, shown as an artifact. */
+export type ComputerArtifact = {
+  /** Path relative to the working folder, e.g. "report.md" or "out/data.csv". */
+  path: string;
+  /** Bytes, when the listing carried it. */
+  size: number | null;
+};
+
 export type ComputerRun = {
   steps: ComputerStep[];
+  /**
+   * Files the run created or changed in the working folder, listed from the
+   * machine itself. Shown as downloadable artifacts under the answer, so a
+   * bot that built files, folders or a program's outputs (Grok/OpenAI-style)
+   * hands them to the person instead of only describing them.
+   */
+  files: ComputerArtifact[];
   /** Why the computer could not be used, when it could not. */
   error: string | null;
   /** Stops the machine (files kept); call after the answer is sent. */
   release: () => Promise<void>;
 };
+
+/**
+ * The files the machine's working folder holds right now, as artifacts.
+ * Listed from the machine itself (find, depth-limited, sizes only): what the
+ * bot built is what the person gets, not what the model says it built.
+ * Runs before the machine stops, so the answer can carry the artifacts.
+ */
+export async function listWorkFiles(
+  machine: SandboxHandle,
+): Promise<ComputerArtifact[]> {
+  const result = await machine
+    .runCommand({
+      cmd: "bash",
+      args: [
+        "-c",
+        `cd work 2>/dev/null && find . -type f -not -path '*/.git/*' -printf '%s\\t%p\\n' 2>/dev/null | head -200`,
+      ],
+      timeoutMs: 15_000,
+    })
+    .catch(() => null);
+  if (!result || result.exitCode !== 0) return [];
+  const files: ComputerArtifact[] = [];
+  for (const line of result.stdout.split("\n")) {
+    const [sizeRaw, ...rest] = line.split("\t");
+    const path = rest.join("\t").replace(/^\.\//, "").trim();
+    if (!path) continue;
+    const size = Number(sizeRaw);
+    files.push({ path, size: Number.isFinite(size) && size > 0 ? size : null });
+    if (files.length >= 100) break;
+  }
+  return files;
+}
 
 /**
  * Plan, run, look at the output, plan again, up to COMPUTER_MAX_STEPS. The
@@ -293,6 +340,7 @@ export async function runComputer(input: {
   budgetMs?: number;
 }): Promise<ComputerRun> {
   const steps: ComputerStep[] = [];
+  const files: ComputerArtifact[] = [];
   let machine: SandboxHandle | null = null;
   const release = async () => {
     if (!machine) return;
@@ -302,7 +350,7 @@ export async function runComputer(input: {
   const deadline =
     Date.now() + Math.min(COMPUTER_BUDGET_MS, input.budgetMs ?? Infinity);
   if (!input.driver.availability().configured)
-    return { steps, error: "not_configured", release };
+    return { steps, files, error: "not_configured", release };
   try {
     while (
       steps.length < COMPUTER_MAX_STEPS &&
@@ -334,15 +382,19 @@ export async function runComputer(input: {
       steps.push(step);
       input.onStep?.(step);
     }
-    return { steps, error: null, release };
+    // List what the run built before the machine stops, so the answer can
+    // carry the artifacts. The listing is the machine's own answer.
+    if (machine) files.push(...(await listWorkFiles(machine).catch(() => [])));
+    return { steps, files, error: null, release };
   } catch (error) {
-    if (input.signal?.aborted) return { steps, error: "cancelled", release };
+    if (input.signal?.aborted)
+      return { steps, files, error: "cancelled", release };
     // The cause for the operator (credentials removed); a code for callers.
     console.error(
       "bot.computer failed",
       JSON.stringify(sandboxErrorSummary(error)),
     );
-    return { steps, error: "computer_failed", release };
+    return { steps, files, error: "computer_failed", release };
   }
 }
 

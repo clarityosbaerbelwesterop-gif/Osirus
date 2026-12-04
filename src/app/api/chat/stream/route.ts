@@ -17,6 +17,7 @@ import { isSmallTalk } from "@/lib/runtime/small-talk";
 import {
   computerMaterial,
   computerWorthwhile,
+  publicArtifact,
   publicStep,
   type ComputerStep,
 } from "@/lib/agents/bot-computer-plan";
@@ -619,6 +620,7 @@ async function answerChat({
       send({ type: "sources", sources: material.sources });
 
     let computerSteps: ComputerStep[] = [];
+    let computerFiles: Array<{ path: string; size: number | null }> = [];
     if (computerWanted && bot) {
       try {
         const [
@@ -650,10 +652,20 @@ async function answerChat({
             requestStarted + CHAT_LIMITS.computerEndsAfterMs - Date.now(),
         });
         computerSteps = run.steps;
+        computerFiles = run.files;
+        // The files the run produced are handed to the person as artifacts,
+        // not only described: a bot that built files, folders or outputs
+        // (Grok/OpenAI-style) offers them for download under the answer.
+        if (run.files.length)
+          send({
+            type: "artifacts",
+            files: run.files.map(publicArtifact),
+          });
         console.info(
           JSON.stringify({
             event: "bot.computer.run",
             steps: run.steps.length,
+            files: run.files.length,
             error: run.error,
           }),
         );
@@ -666,7 +678,7 @@ async function answerChat({
         if (run.steps.length) {
           turnContext.push({
             label: "computer",
-            text: computerMaterial(run.steps),
+            text: computerMaterial({ steps: run.steps, files: run.files }),
           });
           messages = assemble();
         }
@@ -882,6 +894,11 @@ async function answerChat({
             sources: shownSources.length ? shownSources : undefined,
             computer: computerSteps.length
               ? computerSteps.map(publicStep)
+              : undefined,
+            // The files the bot's computer produced, offered as downloadable
+            // artifacts under the answer.
+            computerFiles: computerFiles.length
+              ? computerFiles.map(publicArtifact)
               : undefined,
           },
         });

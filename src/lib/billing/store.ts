@@ -66,7 +66,8 @@ export async function usageSince(
       `select mc.created_at, mc.estimated_cost_usd
          from osirus.model_calls mc
          left join osirus.runs r on r.id = mc.run_id
-        where (
+        where mc.status = 'completed'
+          and (
                 r.requested_by = $1::uuid
                 or (
                   mc.run_id is null

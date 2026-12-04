@@ -67,6 +67,8 @@ export type AgentsChatMessage = {
   toolRequest?: ToolRequestView;
   /** Commands the bot ran on its own cloud computer for this answer. */
   computer?: ComputerStepView[];
+  /** Files the bot's computer produced, offered as downloadable artifacts. */
+  computerFiles?: Array<{ path: string; size: number | null }>;
   /** The model that wrote the answer. */
   modelName?: string | null;
   /** Served from the answer cache: nothing was charged. */
@@ -427,6 +429,12 @@ const MessageView = memo(function MessageView(props: {
           <ComputerPanel
             steps={message.computer ?? []}
             opening={Boolean(message.computerOpening && message.streaming)}
+          />
+        ) : null}
+        {message.computerFiles?.length ? (
+          <ComputerFilesPanel
+            files={message.computerFiles}
+            botId={message.botId}
           />
         ) : null}
         {message.toolRequest ? (
@@ -1030,6 +1038,11 @@ export function AgentsChat(props: {
             } else {
               patch((message) => ({ ...message, computerOpening: true }));
             }
+          } else if (event.type === "artifacts") {
+            patch((message) => ({
+              ...message,
+              computerFiles: event.files,
+            }));
           } else if (event.type === "sources") {
             const sources = event.sources;
             patch((message) => ({ ...message, sources, searching: false }));
@@ -1650,6 +1663,55 @@ export function AgentsChat(props: {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Files, folders and outputs the bot's computer produced for this answer.
+ * Each one downloads straight from the bot's machine, so what the bot built
+ * (a report, a script, a dataset, a folder's contents) is handed over, not
+ * only described -- Grok/OpenAI-bot style.
+ */
+function ComputerFilesPanel(props: {
+  files: Array<{ path: string; size: number | null }>;
+  botId: string | null | undefined;
+}) {
+  return (
+    <section className="ac-computer" aria-label="Artefakte">
+      <p className="ac-computer-title">
+        <FileText size={14} aria-hidden="true" /> Artefakte
+        <span className="ac-computer-status">
+          {props.files.length} {props.files.length === 1 ? "Datei" : "Dateien"}
+        </span>
+      </p>
+      <ul className="ac-files">
+        {props.files.map((file) => (
+          <li key={file.path} className="ac-file">
+            <FileText size={13} aria-hidden="true" className="ac-file-icon" />
+            <span className="ac-file-path">{file.path}</span>
+            {file.size !== null ? (
+              <span className="ac-file-size">
+                {file.size < 1024
+                  ? `${file.size} B`
+                  : `${(file.size / 1024).toFixed(1)} KB`}
+              </span>
+            ) : null}
+            {props.botId ? (
+              <a
+                className="ac-file-download"
+                href={`/api/agents/${props.botId}/computer/file?path=${encodeURIComponent(
+                  file.path,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ArrowDown size={12} aria-hidden="true" /> Herunterladen
+              </a>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
