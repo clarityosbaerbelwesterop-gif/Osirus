@@ -146,8 +146,8 @@ describe("three-brain memory and progressive skills", () => {
     expect(handoff.failures[0]?.summary.length).toBeLessThanOrEqual(320);
   });
 
-  it("indexes all 168 supplied skills while selecting no more than eight", () => {
-    expect(osirusCapabilityPack).toHaveLength(168);
+  it("indexes all 170 supplied skills while selecting no more than eight", () => {
+    expect(osirusCapabilityPack).toHaveLength(170);
     const skills: Skill[] = osirusCapabilityPack.map((skill) => ({
       ...skill,
       state: "enabled",
