@@ -693,9 +693,16 @@ describe("provider refusals", () => {
     expect(providerRefusalOf(make("insufficient_credit"))?.transient).toBe(
       false,
     );
-    // A bad reply or a timeout is about the work, not a refusal.
+    // A malformed reply is about the work, not a refusal. A timeout is a
+    // provider-side condition and is treated as a transient refusal (2026-12-04:
+    // counted as an unusable reply it exhausted the loop on a large model and
+    // the run aborted with its work lost).
     expect(providerRefusalOf(make("invalid_json"))).toBeNull();
-    expect(providerRefusalOf(make("timeout"))).toBeNull();
+    expect(providerRefusalOf(make("timeout"))).toEqual({
+      code: "timeout",
+      transient: true,
+      retryAfterMs: null,
+    });
     expect(providerRefusalOf(new Error("rate_limited"))).toBeNull();
     expect(
       refusalDelaySeconds({
