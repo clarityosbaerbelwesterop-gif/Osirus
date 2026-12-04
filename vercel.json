@@ -3,6 +3,23 @@
   "framework": "nextjs",
   "outputDirectory": ".next",
   "regions": ["fra1"],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.osirus-ai.com" }],
+      "destination": "https://osirus-ai.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        { "type": "host", "value": "osirus-ai.com" },
+        { "type": "header", "key": "x-forwarded-proto", "value": "http" }
+      ],
+      "destination": "https://osirus-ai.com/:path*",
+      "permanent": true
+    }
+  ],
   "crons": [
     {
       "path": "/api/scheduler/tick",
