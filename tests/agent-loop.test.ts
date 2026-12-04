@@ -421,6 +421,38 @@ describe("agent loop", () => {
     expect(result.refusal).toBeUndefined();
   });
 
+  it("treats a timed-out model request as a transient refusal, not a bad reply", async () => {
+    // 2026-12-04: a request that outlives the provider's 90 s request timeout
+    // is a provider-side condition. Counted as an unusable model reply it
+    // exhausted the loop on a large model after several timeouts and the run
+    // aborted with its work lost; as a transient refusal the stage parks and
+    // the run continues from its last checkpoint.
+    const timeout = Object.assign(new Error("Model request timed out"), {
+      name: "ProviderError",
+      code: "timeout",
+      retryable: true,
+    });
+    const { decide, prompts } = scripted([timeout]);
+    const result = await runAgentLoop({
+      objective: "What is the capital of France?",
+      directives: [],
+      context: [],
+      tools: registry(),
+      toolContext: context,
+      decide,
+    });
+    expect(prompts).toHaveLength(1);
+    expect(result.status).toBe("failed");
+    expect(result.reason).toBe("provider:timeout");
+    expect(result.refusal).toEqual({
+      code: "timeout",
+      transient: true,
+      retryAfterMs: null,
+    });
+    // The timed-out call produced nothing, so it is not counted as one.
+    expect(result.state.modelCalls).toBe(0);
+  });
+
   it("carries hypotheses and cited evidence across a resume", async () => {
     const first = scripted([
       {
