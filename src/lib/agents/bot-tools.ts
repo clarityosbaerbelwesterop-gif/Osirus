@@ -43,12 +43,15 @@ export async function botToolCatalog(
   } catch {
     // No MCP tools: the catalog is not empty if a phone tool is configured.
   }
-  // The built-in phone tool (Twilio) is offered only when the operator has
-  // configured telephony. It rides the same approval flow as every MCP tool:
-  // the bot proposes the exact call, the person approves it, then it runs.
-  const { phoneToolConfigured, phoneToolDefinition } =
-    await import("./phone-tool");
-  if (phoneToolConfigured()) tools.push(phoneToolDefinition());
+  // The built-in phone tool (Twilio) is a standard option, always offered.
+  // Like the platform model keys behind the Grok bot, the Twilio keys live
+  // platform-side (TWILIO_* in the deployment environment); the bot owner
+  // never enters credentials. The bot proposes the exact call through the
+  // same approval flow as every MCP tool, the person approves it, then it
+  // runs. If the platform has not configured telephony yet, the call fails
+  // cleanly with provider_not_configured and the bot says so.
+  const { phoneToolDefinition } = await import("./phone-tool");
+  tools.push(phoneToolDefinition());
   return tools;
 }
 
