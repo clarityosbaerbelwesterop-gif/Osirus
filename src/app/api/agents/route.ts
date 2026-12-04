@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { env, serverKeys } from "@/lib/env";
 import { apiIdentity, guardWrite, json } from "@/lib/product/api";
+import { acceptBotName } from "@/lib/agents/bot-name";
 import { BotNameTakenError, createAgent, listAgents } from "@/lib/agents/store";
 import { isRetiredProductModel } from "@/lib/models/catalog";
 import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
@@ -78,10 +79,20 @@ async function createRoute(request: Request) {
     maxBytes: 12_000,
   });
   if (!guard.ok) return guard.response;
+  const name = acceptBotName(guard.body.name);
+  if (!name)
+    return json(
+      {
+        error: "invalid_name",
+        message:
+          "Der Name braucht einen Buchstaben. Reine Zeichenfolgen werden nicht gespeichert.",
+      },
+      400,
+    );
   if (guard.body.modelId === "auto") {
     const agent = await createAgent({
       identity: guard.identity,
-      name: guard.body.name,
+      name,
       systemPrompt: guard.body.systemPrompt,
       modelId: "auto",
     });
@@ -109,7 +120,7 @@ async function createRoute(request: Request) {
     }
     const agent = await createAgent({
       identity: guard.identity,
-      name: guard.body.name,
+      name,
       systemPrompt: guard.body.systemPrompt,
       modelId: guard.body.modelId,
     });
@@ -137,7 +148,7 @@ async function createRoute(request: Request) {
   }
   const agent = await createAgent({
     identity: guard.identity,
-    name: guard.body.name,
+    name,
     systemPrompt: guard.body.systemPrompt,
     modelId: guard.body.modelId,
   });

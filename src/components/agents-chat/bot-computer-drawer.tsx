@@ -197,8 +197,10 @@ export function BotComputerDrawer(props: {
           <div className="bc-history" aria-live="polite">
             {history.length === 0 ? (
               <p className="bc-note">
-                Linux mit Python, Node, pip und npm. Dateien bleiben zwischen
-                Gesprächen erhalten. Internet nur für Paketquellen.
+                Linux-Sandbox mit Python, Node, pip und npm. Sie wacht bei
+                Bedarf auf. Dateien im Ordner work bleiben zwischen Gesprächen
+                erhalten. Laufende Prozesse enden, wenn sie einschläft.
+                Ausgehendes Netz nur zu den Paketquellen PyPI und npm.
               </p>
             ) : (
               history.map((item) => (
@@ -274,36 +276,40 @@ export function BotComputerDrawer(props: {
             </div>
           ) : (
             <ul className="bc-list">
-              {(entries ?? []).map((entry) => (
-                <li key={entry.name}>
-                  <button
-                    type="button"
-                    className="bc-entry"
-                    onClick={() =>
-                      entry.type === "directory"
-                        ? void loadFiles(join(entry.name))
-                        : void guarded(async () => {
-                            const result = await call<{ content: string }>(
-                              props.botId,
-                              { action: "read", path: join(entry.name) },
-                            );
-                            setFile({
-                              path: join(entry.name),
-                              content: result.content ?? "",
-                            });
-                          })
-                    }
-                  >
-                    {entry.type === "directory" ? (
-                      <Folder size={14} aria-hidden="true" />
-                    ) : (
-                      <FileText size={14} aria-hidden="true" />
-                    )}
-                    {entry.name}
-                  </button>
-                </li>
-              ))}
-              {entries && entries.length === 0 ? (
+              {(entries ?? [])
+                .filter((entry) => entry.name !== ".osirus")
+                .map((entry) => (
+                  <li key={entry.name}>
+                    <button
+                      type="button"
+                      className="bc-entry"
+                      onClick={() =>
+                        entry.type === "directory"
+                          ? void loadFiles(join(entry.name))
+                          : void guarded(async () => {
+                              const result = await call<{ content: string }>(
+                                props.botId,
+                                { action: "read", path: join(entry.name) },
+                              );
+                              setFile({
+                                path: join(entry.name),
+                                content: result.content ?? "",
+                              });
+                            })
+                      }
+                    >
+                      {entry.type === "directory" ? (
+                        <Folder size={14} aria-hidden="true" />
+                      ) : (
+                        <FileText size={14} aria-hidden="true" />
+                      )}
+                      {entry.name}
+                    </button>
+                  </li>
+                ))}
+              {entries &&
+              entries.filter((entry) => entry.name !== ".osirus").length ===
+                0 ? (
                 <li className="bc-note">Noch keine Dateien.</li>
               ) : null}
             </ul>
@@ -354,7 +360,10 @@ export function BotComputerDrawer(props: {
               </li>
             ))}
             {processes && processes.length === 0 ? (
-              <li className="bc-note">Keine Prozesse.</li>
+              <li className="bc-note">
+                Gerade läuft nichts. Befehle aus dem Chat und aus diesem
+                Terminal bleiben hier stehen, auch wenn sie schon fertig sind.
+              </li>
             ) : null}
           </ul>
         </div>

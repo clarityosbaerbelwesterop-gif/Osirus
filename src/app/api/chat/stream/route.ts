@@ -883,7 +883,7 @@ async function answerChat({
           metadata: {
             surface: "ai",
             model: chosen.ref,
-            // Shown under the answer; a model name, never a service name.
+            // Kept on the row for operators. The browser payload omits it.
             modelName: hit?.modelName ?? chosen.name,
             tier: tierOf(chosen),
             botId: bot?.id ?? null,
@@ -917,7 +917,6 @@ async function answerChat({
         type: "done",
         messageId,
         latencyMs,
-        model: hit?.modelName ?? chosen.name,
         cached: Boolean(hit),
         usage: {
           inputTokens: usage.inputTokens,

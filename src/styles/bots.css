@@ -302,6 +302,17 @@
   gap: var(--space-1);
 }
 
+.bot-card-rename {
+  display: flex;
+  flex: 1 1 100%;
+  gap: var(--space-1);
+}
+
+.bot-card-rename .input {
+  min-width: 0;
+  flex: 1;
+}
+
 .hub-form {
   display: grid;
   gap: var(--space-3);

@@ -44,10 +44,11 @@ describe("cookies page", () => {
     expect(html).toContain("1 Jahr");
     expect(html).toContain("SameSite=Lax");
     expect(html).toContain("HttpOnly");
-    // The page lists the Web Storage keys the app uses (Code model choice,
-    // model list cache).
-    expect(html).toContain("osirus.code.model");
-    expect(html).toContain("osirus.models.v5");
+    // Code no longer stores a model choice or a model-name cache.
+    expect(html).toContain("keine Modellliste");
+    expect(html).toContain("nicht mehr gespeichert");
+    expect(html).not.toContain(">osirus.code.model<");
+    expect(html).not.toContain(">osirus.models.v5<");
     expect(html).toContain("localStorage");
     expect(html).not.toContain("sessionStorage");
     expect(html).toContain("osirus-consent");
@@ -55,17 +56,17 @@ describe("cookies page", () => {
     expect(html).toContain("osirus-interaction");
   });
 
-  // The page named osirus.models.v3 while the code had moved on to v4.
-  it("names the model-list key the picker really uses", async () => {
+  it("does not advertise a model-name cache Code no longer writes", async () => {
     const { readFileSync } = await import("node:fs");
-    const hook = readFileSync(
-      `${process.cwd()}/src/components/agents-chat/use-models.ts`,
+    const surface = readFileSync(
+      `${process.cwd()}/src/components/coding/coding-surface.tsx`,
       "utf8",
     );
-    const key = /const CACHE_KEY = "([^"]+)"/.exec(hook)?.[1];
-    expect(key).toBeTruthy();
+    expect(surface).not.toContain("useGatewayModels");
+    expect(surface).toContain('removeItem("osirus.code.model")');
+    expect(surface).toContain('removeItem("osirus.models.v5")');
     const html = renderToStaticMarkup(createElement(CookiesPage));
-    expect(html).toContain(key!);
+    expect(html).not.toContain(">osirus.models.v5<");
   });
 
   it("cites § 25 TDDDG and gates optional cookies on consent", () => {

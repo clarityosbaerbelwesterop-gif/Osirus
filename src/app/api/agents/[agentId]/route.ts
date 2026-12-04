@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { env, serverKeys } from "@/lib/env";
 import { guardAction, guardWrite, json } from "@/lib/product/api";
+import { acceptBotName } from "@/lib/agents/bot-name";
 import {
   BotNameTakenError,
   deleteAgent,
@@ -38,6 +39,20 @@ export async function PATCH(
     maxBytes: 12_000,
   });
   if (!guard.ok) return guard.response;
+  let name = guard.body.name;
+  if (name !== undefined) {
+    const accepted = acceptBotName(name);
+    if (!accepted)
+      return json(
+        {
+          error: "invalid_name",
+          message:
+            "Der Name braucht einen Buchstaben. Reine Zeichenfolgen werden nicht gespeichert.",
+        },
+        400,
+      );
+    name = accepted;
+  }
   if (guard.body.modelId && isGatewayRef(guard.body.modelId)) {
     if (!(await resolveGatewayModel(guard.body.modelId))) {
       return json({ error: "model_not_on_key" }, 400);
@@ -78,7 +93,7 @@ export async function PATCH(
     agent = await updateAgent({
       identity: guard.identity,
       id: agentId,
-      name: guard.body.name,
+      name,
       systemPrompt: guard.body.systemPrompt,
       modelId: guard.body.modelId,
       status: guard.body.status,

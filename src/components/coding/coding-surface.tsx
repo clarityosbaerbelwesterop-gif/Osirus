@@ -41,8 +41,6 @@ import {
 } from "lucide-react";
 import { IMAGE_ACCEPT, normalizeImage } from "@/lib/attachments/client-image";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/attachments/limits";
-import { ModelPicker } from "../agents-chat/model-picker";
-import { useGatewayModels } from "../agents-chat/use-models";
 
 type Repo = {
   owner: string;
@@ -53,7 +51,8 @@ type Repo = {
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 
 /**
- * Coding is its own page: repository, branch, model, and effort, then a run.
+ * Coding is its own page: repository, branch and effort, then a run.
+ * Osirus chooses the model. The page does not show or remember one.
  * Nothing here is shared with Chat. A run is marked started only after the
  * server accepts the connected grant.
  */
@@ -137,16 +136,15 @@ export function CodingSurface(props: {
   const [branch, setBranch] = useState("");
   const handoffRepo = props.handoff?.repo?.toLowerCase() ?? null;
   const handoffBranch = props.handoff?.branch ?? null;
-  // Every model a configured key can call; the choice is remembered here.
-  const {
-    models: gatewayModels,
-    featured: featuredModels,
-    freeOnly,
-    error: modelsError,
-    selected: model,
-    choose: chooseModel,
-    reload: reloadModels,
-  } = useGatewayModels("osirus.code.model");
+  // Older builds stored the chosen model name in this browser. Drop it.
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("osirus.code.model");
+      window.localStorage.removeItem("osirus.models.v5");
+    } catch {
+      // private mode
+    }
+  }, []);
   const [chosen, setChosen] = useState<EffortId | null>(
     props.initialEffortChosen ? props.initialEffort : null,
   );
@@ -160,11 +158,6 @@ export function CodingSurface(props: {
   // again with any model until the page was reloaded.
   const [startFailure, setStartFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const setModel = (id: string) => {
-    setStartFailure(null);
-    setNotice(null);
-    chooseModel(id);
-  };
   const [paused, setPaused] = useState(Boolean(props.initialPaused));
   const [permission, setPermissionState] = useState<CodingPermission>(
     props.initialPermission === "accept-edits" ? "accept-edits" : "ask",
@@ -393,7 +386,6 @@ export function CodingSurface(props: {
           effort: chosen,
           effortChosen: chosen !== null,
           permission,
-          ...(model ? { model } : {}),
         },
       }),
     }).catch(() => null);
@@ -403,12 +395,6 @@ export function CodingSurface(props: {
         message?: string;
       };
       setStartFailure(body.message ?? "Die Code-Aufgabe konnte nicht starten.");
-      // The server refused the model: read the list again without it.
-      if (
-        body.error === "model_unavailable" ||
-        body.error === "model_not_in_plan"
-      )
-        reloadModels(model);
       setRunning(false);
       setActiveEffort(null);
       return;
@@ -417,9 +403,8 @@ export function CodingSurface(props: {
     const startedSession = response.headers.get("X-Osirus-Session-Id");
     if (response.headers.get("X-Osirus-Model-Fallback")) {
       setNotice(
-        "Das gewählte Modell war gerade nicht verfügbar. Osirus arbeitet mit dem besten verfügbaren Modell.",
+        "Osirus hat für diese Aufgabe ein anderes verfügbares Modell genommen.",
       );
-      reloadModels(model);
     }
     if (!started) {
       setStartFailure("Die Code-Aufgabe konnte nicht starten.");
@@ -668,18 +653,9 @@ export function CodingSurface(props: {
                   ))}
                 </select>
               </label>
-              <div className="coding-model">
-                <span className="coding-model-label">Modell</span>
-                <ModelPicker
-                  models={gatewayModels}
-                  featured={featuredModels}
-                  value={model}
-                  onChange={setModel}
-                  disabled={running || paused}
-                  freeOnly={freeOnly}
-                  error={modelsError}
-                />
-              </div>
+              <p className="coding-model-note">
+                Osirus wählt das Modell für diese Aufgabe.
+              </p>
               {running || paused ? null : (
                 <EffortField
                   chosen={chosen}

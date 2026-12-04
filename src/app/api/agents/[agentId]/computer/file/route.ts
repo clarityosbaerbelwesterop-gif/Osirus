@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { getAgent } from "@/lib/agents/store";
+import { attachmentDisposition } from "@/lib/http/attachment";
 import { guardRead, json } from "@/lib/product/api";
 import { resolveSandbox } from "@/lib/sandbox";
+import { isSafeRelativePath } from "@/lib/sandbox/driver";
 import { sandboxErrorSummary } from "@/lib/sandbox/error-summary";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +18,8 @@ export const maxDuration = 60;
 const schema = z
   .string()
   .min(1)
-  .max(1_000)
-  .refine((value) => !/[\u0000-\u001f]/.test(value), "control characters")
-  .refine((value) => !value.startsWith("/"), "absolute paths")
-  .refine((value) => !value.split("/").includes(".."), "no parent segments");
+  .max(400)
+  .refine((value) => isSafeRelativePath(value), "path leaves the work folder");
 
 export async function GET(
   request: Request,
@@ -62,12 +62,13 @@ export async function GET(
     // cannot escape it (no absolute paths, no "..", no control characters).
     const content = await machine.readFile(`work/${parsed.data}`);
     if (content === null) return json({ error: "file_not_found" }, 404);
-    const name = parsed.data.split("/").at(-1) ?? "file";
+    const name = parsed.data.split("/").at(-1) ?? "datei";
     return new Response(content, {
       headers: {
         "Content-Type": "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${name}"`,
+        "Content-Disposition": attachmentDisposition(name),
         "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {

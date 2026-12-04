@@ -704,10 +704,12 @@ export async function resolveModelSelection(
   return resolveGatewayModel(value, options);
 }
 
-/** What pickers receive: a name and a class, never the service behind it. */
+/**
+ * What a signed-in customer can fetch. An opaque id and a class.
+ * The display name stays on the server: it is not a customer payload.
+ */
 export type PublicModel = {
   id: string;
-  name: string;
   tier: ModelTier;
   free: boolean;
   reasoning: boolean;
@@ -852,7 +854,6 @@ export function uniqueByName<T extends { name: string }>(models: readonly T[]) {
 export function publicModel(model: GatewayModel): PublicModel {
   return {
     id: publicModelId(model.ref),
-    name: model.name,
     tier: tierOf(model),
     free: model.free,
     reasoning: model.reasoning,

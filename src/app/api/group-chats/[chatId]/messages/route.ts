@@ -2,6 +2,7 @@ import { z } from "zod";
 import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
 import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
 import { apiIdentity, guardWrite, json } from "@/lib/product/api";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { agentsMentioned, everyoneMentioned } from "@/lib/agents/mentions";
 import {
   groupMembers,
@@ -83,7 +84,9 @@ export async function POST(
   const earlier = await listGroupMessages(guard.identity, chatId).catch(
     () => [],
   );
-  const nameOf = new Map(named.map((agent) => [agent.id, agent.name]));
+  const nameOf = new Map(
+    named.map((agent) => [agent.id, displayBotName(agent.name)]),
+  );
   const turns = earlier
     .slice(-CONTEXT_TURNS - 1, -1)
     .filter((message) => message.status !== "unavailable")
@@ -97,7 +100,7 @@ export async function POST(
   const groupContext = () =>
     [
       turns.length
-        ? `Gruppenchat mit ${named.map((agent) => agent.name).join(", ")}. Bisheriger Verlauf:\n\n${turns.join("\n\n").slice(-12_000)}`
+        ? `Gruppenchat mit ${named.map((agent) => displayBotName(agent.name)).join(", ")}. Bisheriger Verlauf:\n\n${turns.join("\n\n").slice(-12_000)}`
         : "",
       repositories.trim(),
     ]
@@ -148,7 +151,7 @@ export async function POST(
     if (!agent || agent.status !== "active") {
       replies.push({
         agentId: mention.id,
-        name: mention.name,
+        name: displayBotName(mention.name),
         status: "unavailable" as const,
         message: "Dieser Bot ist pausiert.",
       });
@@ -162,7 +165,7 @@ export async function POST(
       },
       bot: {
         id: mention.id,
-        name: agent.name ?? mention.name,
+        name: displayBotName(agent.name ?? mention.name),
         system_prompt: agent.system_prompt,
       },
       content: guard.body.content,
@@ -183,11 +186,11 @@ export async function POST(
       if (!questionInContext) turns.push(`Nutzer: ${guard.body.content}`);
       questionInContext = true;
       turns.push(
-        `${agent.name ?? mention.name}: ${result.text.slice(0, 4000)}`,
+        `${displayBotName(agent.name ?? mention.name)}: ${result.text.slice(0, 4000)}`,
       );
       replies.push({
         agentId: mention.id,
-        name: mention.name,
+        name: displayBotName(mention.name),
         status: "completed" as const,
         text: result.text,
       });
@@ -204,7 +207,7 @@ export async function POST(
       });
       replies.push({
         agentId: mention.id,
-        name: mention.name,
+        name: displayBotName(mention.name),
         status: "unavailable" as const,
         message,
       });

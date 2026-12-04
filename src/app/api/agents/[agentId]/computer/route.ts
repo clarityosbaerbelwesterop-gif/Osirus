@@ -1,7 +1,12 @@
 import { z } from "zod";
+import {
+  exitCodeOf,
+  mergeProcessLists,
+} from "@/lib/agents/bot-computer-processes";
 import { getAgent } from "@/lib/agents/store";
 import { guardWrite, json } from "@/lib/product/api";
 import { resolveSandbox } from "@/lib/sandbox";
+import { isSafeRelativePath, type SandboxHandle } from "@/lib/sandbox/driver";
 import { sandboxErrorSummary } from "@/lib/sandbox/error-summary";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +18,14 @@ export const maxDuration = 120;
 // the machine (loopback only), for the bot's owner only.
 
 const processId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
+// The same confinement the sandbox uses for files it writes: no absolute
+// path, no "..", no control characters, no .git. The download route already
+// required this; the panel's list and read did not, so a path could leave
+// the working folder (including the machine's loopback key).
 const filePath = z
   .string()
-  .max(1_000)
-  .refine((value) => !/[\u0000-\u001f]/.test(value), "control characters");
+  .max(400)
+  .refine((value) => isSafeRelativePath(value), "path leaves the work folder");
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("files"), path: filePath.default(".") }),
@@ -34,6 +43,38 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("kill"), id: processId }),
 ]);
+
+/**
+ * Prozesse: Open Terminal's list, plus what `ps` still sees and the journal
+ * kept in the working folder. The mock machines in tests have neither
+ * `runCommand` nor `readFile`; a real sandbox has both.
+ */
+async function describeProcesses(
+  machine: {
+    runCommand?: SandboxHandle["runCommand"];
+    readFile?: SandboxHandle["readFile"];
+  },
+  terminalBody: unknown,
+) {
+  const ps =
+    typeof machine.runCommand === "function"
+      ? await machine
+          .runCommand({
+            cmd: "bash",
+            args: ["-c", "ps -eo pid=,stat=,etime=,args= 2>/dev/null || true"],
+            timeoutMs: 8_000,
+          })
+          .then((result) => result.stdout)
+          .catch(() => "")
+      : "";
+  const journal =
+    typeof machine.readFile === "function"
+      ? ((await machine
+          .readFile("work/.osirus/runs.jsonl")
+          .catch(() => null)) ?? "")
+      : "";
+  return mergeProcessLists({ terminal: terminalBody, ps, journal });
+}
 
 /** Open Terminal names its log files on the machine; the page needs none. */
 function withoutLogPaths(value: unknown): unknown {
@@ -72,7 +113,7 @@ export async function POST(
       503,
     );
   const [
-    { openComputer, saveFolder, machineGone },
+    { openComputer, saveFolder, machineGone, rememberRun },
     { computerName },
     terminal,
     stored,
@@ -95,7 +136,7 @@ export async function POST(
     const body = guard.body;
     const call = (spec: Parameters<typeof terminal.callOpenTerminal>[1]) =>
       terminal.callOpenTerminal(machine, spec, request.signal);
-    const result =
+    let result =
       body.action === "files"
         ? await call({
             method: "GET",
@@ -135,6 +176,26 @@ export async function POST(
                     });
     // The machine stops on its own after a while; what a command changed
     // is kept now, not only when the chat releases the machine.
+    if (
+      body.action === "processes" &&
+      result.status >= 200 &&
+      result.status < 300
+    ) {
+      result = {
+        status: result.status,
+        body: await describeProcesses(machine, result.body),
+      };
+    }
+    if (
+      body.action === "run" &&
+      result.status >= 200 &&
+      result.status < 300 &&
+      typeof rememberRun === "function"
+    )
+      await rememberRun(machine, {
+        command: body.command,
+        exitCode: exitCodeOf(result.body),
+      }).catch(() => undefined);
     if (
       body.action === "run" ||
       body.action === "input" ||

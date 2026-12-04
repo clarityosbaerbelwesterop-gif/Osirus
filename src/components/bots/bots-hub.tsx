@@ -5,7 +5,8 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { BOT_ROLES, BOT_TIER_LABEL, type BotRoleId } from "@/lib/agents/roles";
+import { BOT_NAME_FALLBACK, displayBotName } from "@/lib/agents/bot-name";
+import { BOT_ROLES, type BotRoleId } from "@/lib/agents/roles";
 import { cx } from "../ui/cx";
 import { BotOrb } from "./bot-orb";
 
@@ -86,7 +87,11 @@ function CreateBot({ onCancel }: { onCancel: () => void }) {
       }}
     >
       <div className="hub-form-preview" aria-hidden="true">
-        <BotOrb seed={name.trim() || "neu"} size={52} state="idle" />
+        <BotOrb
+          seed={name.trim() || "neu"}
+          size={52}
+          state={name.trim() ? "listening" : "idle"}
+        />
       </div>
       <label className="field">
         <span className="field-label">Name</span>
@@ -132,10 +137,7 @@ function CreateBot({ onCancel }: { onCancel: () => void }) {
           onChange={(event) => setPrompt(event.target.value)}
         />
       </label>
-      <p className="field-hint">
-        Osirus wählt das Modell passend zur Rolle: Experten-Rollen bekommen ein
-        Top-Modell.
-      </p>
+      <p className="field-hint">Osirus wählt die Stärke passend zur Rolle.</p>
       {error ? (
         <p className="form-error" role="alert">
           {error}
@@ -234,7 +236,7 @@ function CreateGroup({
               }
             >
               <BotOrb seed={bot.id} size={20} />
-              {bot.name}
+              {displayBotName(bot.name)}
             </button>
           );
         })}
@@ -287,7 +289,9 @@ export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
   const [creating, setCreating] = useState(props.bots.length === 0);
   const [grouping, setGrouping] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const names = new Map(bots.map((bot) => [bot.id, bot.name]));
+  const names = new Map(bots.map((bot) => [bot.id, displayBotName(bot.name)]));
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
 
   const toggle = async (bot: HubBot) => {
     const status = bot.status === "active" ? "paused" : "active";
@@ -309,7 +313,7 @@ export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
   const remove = async (bot: HubBot) => {
     if (
       !window.confirm(
-        `${bot.name} entfernen? Seine Unterhaltungen bleiben im Verlauf.`,
+        `${displayBotName(bot.name)} entfernen? Seine Unterhaltungen bleiben im Verlauf.`,
       )
     )
       return;
@@ -322,6 +326,38 @@ export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
       return;
     }
     setBots((current) => current.filter((item) => item.id !== bot.id));
+  };
+
+  const rename = async (bot: HubBot) => {
+    const name = draft.trim();
+    if (!name) return;
+    setError(null);
+    const response = await fetch(`/api/agents/${bot.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      setError(
+        response
+          ? await readError(
+              response,
+              "Der Name konnte nicht gespeichert werden.",
+            )
+          : "Der Name konnte nicht gespeichert werden.",
+      );
+      return;
+    }
+    const body = (await response.json().catch(() => ({}))) as {
+      agent?: { name?: string };
+    };
+    const stored = body.agent?.name ?? name;
+    setBots((current) =>
+      current.map((item) =>
+        item.id === bot.id ? { ...item, name: stored } : item,
+      ),
+    );
+    setRenaming(null);
   };
 
   return (
@@ -356,20 +392,19 @@ export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
                   <BotOrb seed={bot.id} size={56} />
                   {/* The visible name leads the accessible name (WCAG 2.5.3),
                       so "Ada" spoken by voice control hits this link. */}
-                  <span className="bot-card-name">{bot.name}</span>
+                  <span className="bot-card-name">
+                    {displayBotName(bot.name)}
+                  </span>
                   <span className="sr-only">: Chat öffnen, </span>
                   <span className="bot-card-role">
                     {bot.role ?? "Eigene Rolle"}
                   </span>
                 </Link>
-                <div className="bot-card-meta">
-                  {bot.tier ? (
-                    <span className="badge">{BOT_TIER_LABEL[bot.tier]}</span>
-                  ) : null}
-                  {bot.status === "paused" ? (
+                {bot.status === "paused" ? (
+                  <div className="bot-card-meta">
                     <span className="badge">pausiert</span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
                 <div className="bot-card-actions">
                   <Link
                     href={`/app/agents/${bot.id}` as Route}
@@ -377,6 +412,42 @@ export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
                   >
                     <MessageSquare size={14} aria-hidden="true" /> Chatten
                   </Link>
+                  {renaming === bot.id ? (
+                    <form
+                      className="bot-card-rename"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void rename(bot);
+                      }}
+                    >
+                      <input
+                        className="input"
+                        aria-label={`Neuer Name für ${displayBotName(bot.name)}`}
+                        value={draft}
+                        maxLength={80}
+                        placeholder="Neuer Name"
+                        onChange={(event) => setDraft(event.target.value)}
+                      />
+                      <button type="submit" className="btn btn-sm btn-primary">
+                        Speichern
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setRenaming(bot.id);
+                        setDraft(
+                          displayBotName(bot.name) === BOT_NAME_FALLBACK
+                            ? ""
+                            : displayBotName(bot.name),
+                        );
+                      }}
+                    >
+                      Umbenennen
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -388,7 +459,7 @@ export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => void remove(bot)}
-                    aria-label={`${bot.name} entfernen`}
+                    aria-label={`${displayBotName(bot.name)} entfernen`}
                   >
                     Entfernen
                   </button>
