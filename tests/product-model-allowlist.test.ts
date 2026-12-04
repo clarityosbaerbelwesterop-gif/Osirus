@@ -52,9 +52,9 @@ describe("product model allowlist", () => {
     expect(turns).not.toContain('z.enum(["rouge"');
     expect(hub).toContain("DEFAULT_PRODUCT_MODEL_ID");
     expect(hub).not.toContain('return "rouge"');
-    // Code offers the gateway's listed models; /api/runtime resolves the
-    // chosen reference against the same list before it pins a run.
-    expect(coding).toContain("useGatewayModels");
+    // Code does not list or send a model. /api/runtime picks one.
+    expect(coding).not.toContain("useGatewayModels");
+    expect(coding).toContain("Osirus wählt das Modell für diese Aufgabe.");
     expect(coding).not.toContain('"rouge"');
   });
 });

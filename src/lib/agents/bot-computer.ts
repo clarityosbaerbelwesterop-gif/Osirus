@@ -259,12 +259,52 @@ export async function runStep(
     timeoutMs: (line.seconds + 15) * 1000,
     signal,
   });
+  // The command itself stays a file. The journal line is another file, so
+  // the shell line that appends it never contains the command.
+  await rememberRun(machine, {
+    command,
+    exitCode: result.exitCode,
+  });
   return {
     exitCode: result.exitCode,
     output:
       `${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`.trim(),
     durationMs: result.durationMs,
   };
+}
+
+/**
+ * Append one finished command to the working folder. The folder is what
+ * survives the machine going to sleep, so the Prozesse tab can still show
+ * what the bot ran. Failures here do not fail the command.
+ */
+export async function rememberRun(
+  machine: SandboxHandle,
+  entry: { command: string; exitCode: number | null },
+) {
+  const command = entry.command.replace(/\s+/g, " ").trim().slice(0, 400);
+  if (!command) return;
+  const line = JSON.stringify({
+    id: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    command,
+    status: "exited",
+    exit_code: entry.exitCode,
+  });
+  try {
+    await machine.writeFiles([
+      { path: ".osirus/run-line.json", content: `${line}\n` },
+    ]);
+    await machine.runCommand({
+      cmd: "bash",
+      args: [
+        "-c",
+        "mkdir -p work/.osirus && cat .osirus/run-line.json >> work/.osirus/runs.jsonl && tail -n 40 work/.osirus/runs.jsonl > work/.osirus/runs.jsonl.tmp && mv work/.osirus/runs.jsonl.tmp work/.osirus/runs.jsonl && rm -f .osirus/run-line.json",
+      ],
+      timeoutMs: 10_000,
+    });
+  } catch {
+    // The answer still stands when the journal cannot be written.
+  }
 }
 
 /** A file the bot's computer produced during a run, shown as an artifact. */
@@ -304,7 +344,7 @@ export async function listWorkFiles(
       cmd: "bash",
       args: [
         "-c",
-        `cd work 2>/dev/null && find . -type f -not -path '*/.git/*' -printf '%s\\t%p\\n' 2>/dev/null | head -200`,
+        `cd work 2>/dev/null && find . -type f -not -path '*/.git/*' -not -path './.osirus/*' -not -path '*/.osirus/*' -printf '%s\\t%p\\n' 2>/dev/null | head -200`,
       ],
       timeoutMs: 15_000,
     })

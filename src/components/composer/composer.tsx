@@ -177,25 +177,7 @@ export const Composer = forwardRef<
         </div>
       ) : null}
       <form className="composer" onSubmit={submit}>
-        {chrome === "chat" ? (
-          <div className="lab-selectors">
-            <label>
-              Modell
-              <span id="lab-model-route" className="sr-only">
-                UNOROUTER-Modelle erscheinen, sobald die Schlüsselliste bekannt
-                ist.
-              </span>
-              <select
-                aria-label="Modell"
-                aria-describedby="lab-model-route"
-                disabled
-                value=""
-              >
-                <option value="">Bald verfügbar</option>
-              </select>
-            </label>
-          </div>
-        ) : chrome === "full" ? (
+        {chrome === "full" ? (
           <ModelSelectors
             model={props.labModel}
             interaction={props.interaction}

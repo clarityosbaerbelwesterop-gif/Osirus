@@ -34,22 +34,6 @@ export function ModelSelectors(props: {
   );
   return (
     <div className="lab-selectors">
-      <label>
-        Modell
-        <span id="lab-model-route" className="sr-only">
-          {props.interaction === "agent"
-            ? "Im Agent-Modus arbeitet Osirus. Das gewählte Modell ist nicht der Agent."
-            : "UNOROUTER-Modelle erscheinen, sobald die Schlüsselliste bekannt ist."}
-        </span>
-        <select
-          aria-label="Modell"
-          aria-describedby="lab-model-route"
-          value=""
-          disabled
-        >
-          <option value="">Bald verfügbar</option>
-        </select>
-      </label>
       <div role="radiogroup" aria-label="Interaktion">
         <button
           type="button"

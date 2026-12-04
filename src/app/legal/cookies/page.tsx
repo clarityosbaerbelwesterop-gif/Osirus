@@ -101,25 +101,15 @@ export default function CookiesPage() {
           </thead>
           <tbody>
             <tr>
-              <td>osirus.code.model</td>
+              <td>keine Modellliste</td>
               <td>localStorage</td>
               <td>
-                Das Modell, das du in Code gewählt hast, nur wenn du eines
-                wählst.
+                Code merkt sich kein Modell und legt keine Modellliste ab. Ein
+                älterer Stand hat osirus.code.model und osirus.models.v5 beim
+                nächsten Besuch von Code gelöscht.
               </td>
               <td>§ 25 Abs. 2 Nr. 2 TDDDG</td>
-              <td>bis du es änderst oder den Browserspeicher löschst</td>
-            </tr>
-            <tr>
-              <td>osirus.models.v5</td>
-              <td>localStorage</td>
-              <td>
-                Kopie der Liste verfügbarer Modelle, damit die Auswahl sofort
-                erscheint, während eine aktuelle Liste lädt. Enthält keine
-                personenbezogenen Daten.
-              </td>
-              <td>§ 25 Abs. 2 Nr. 2 TDDDG</td>
-              <td>24 Stunden, danach wird sie neu geladen</td>
+              <td>nicht mehr gespeichert</td>
             </tr>
           </tbody>
         </table>

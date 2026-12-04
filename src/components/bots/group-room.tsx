@@ -9,6 +9,7 @@ import { Markdown } from "../chat/markdown";
 import { notifyUsage } from "../motion/quota-bars";
 import { TopBar } from "../shell/top-bar";
 import { cx } from "../ui/cx";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { BotOrb } from "./bot-orb";
 
 export type GroupRoomMessage = {
@@ -51,7 +52,10 @@ export function GroupRoom(props: GroupRoomProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const names = useMemo(
-    () => new Map(group.members.map((member) => [member.id, member.name])),
+    () =>
+      new Map(
+        group.members.map((member) => [member.id, displayBotName(member.name)]),
+      ),
     [group.members],
   );
   const addressed = everyoneMentioned(input)
@@ -157,15 +161,15 @@ export function GroupRoom(props: GroupRoomProps) {
             key={member.id}
             type="button"
             className="group-member"
-            onClick={() => mention(member.name)}
-            title={`@${member.name} ansprechen`}
+            onClick={() => mention(displayBotName(member.name))}
+            title={`@${displayBotName(member.name)} ansprechen`}
           >
             <BotOrb
               seed={member.id}
               size={22}
               state={waiting.includes(member.id) ? "thinking" : "idle"}
             />
-            <span>{member.name}</span>
+            <span>{displayBotName(member.name)}</span>
           </button>
         ))}
         {group.members.length > 1 ? (
@@ -274,7 +278,7 @@ export function GroupRoom(props: GroupRoomProps) {
           <div className="ac-composer-bar">
             <span className="group-addressed" aria-live="polite">
               {addressed.length
-                ? `Antwortet: ${addressed.map((member) => member.name).join(", ")}`
+                ? `Antwortet: ${addressed.map((member) => displayBotName(member.name)).join(", ")}`
                 : "Ohne @Erwähnung antwortet niemand."}
             </span>
             <span className="ac-composer-spacer" />

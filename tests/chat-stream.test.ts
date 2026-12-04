@@ -318,22 +318,21 @@ describe("POST /api/chat/stream", () => {
       ["assistant", answer],
     ]);
     expect(body.messages[1]).toMatchObject({ reasoning: "kurz nachdenken" });
-    // Owner's decision 2026-12-01: the answer shows the model that wrote it,
-    // by name. The service behind it and the internal reference never reach
-    // the browser.
-    expect(body.messages[1]).toMatchObject({
-      modelName: "Qwen3 235B A22b",
-      cached: false,
-    });
+    // The model that wrote the answer stays on the server. The thread and
+    // the done frame do not carry its name.
+    expect(body.messages[1]).not.toHaveProperty("modelName");
     expect(body.messages[1]).not.toHaveProperty("model");
-    expect(JSON.stringify(body)).not.toMatch(/openrouter|"ref"|qwen\//i);
+    expect(body.messages[1]).toMatchObject({ cached: false });
+    expect(JSON.stringify(body)).not.toMatch(/openrouter|qwen|nemotron|gpt-5/i);
     expect(JSON.stringify(events[0])).not.toMatch(/openrouter|qwen|model/i);
     expect(events.at(-1)).toMatchObject({
       type: "done",
-      model: "Qwen3 235B A22b",
       cached: false,
     });
-    expect(JSON.stringify(events.at(-1))).not.toMatch(/openrouter|qwen\//i);
+    expect(events.at(-1)).not.toHaveProperty("model");
+    expect(JSON.stringify(events.at(-1))).not.toMatch(
+      /openrouter|qwen|nemotron|Qwen3/i,
+    );
 
     const calls = await db.raw<{
       provider: string;
@@ -445,9 +444,12 @@ describe("POST /api/chat/stream", () => {
     expect(listed.freeOnly).toBe(true);
     expect(listed.models).toHaveLength(1);
     expect(listed.models[0].id).toMatch(/^m_/);
+    expect(listed.models[0]).not.toHaveProperty("name");
     expect(listed.defaultId).toBe(listed.models[0].id);
-    // Names and classes only: no service, no internal reference.
-    expect(JSON.stringify(listed)).not.toMatch(/openrouter|qwen\/|provider/i);
+    // Opaque ids and classes: no display name, no service, no reference.
+    expect(JSON.stringify(listed)).not.toMatch(
+      /openrouter|qwen|gpt|nemotron|provider|"name"/i,
+    );
 
     process.env.OSIRUS_OWNER_EMAILS = "Chat@Example.test";
     state.user = { ...state.user!, emailVerified: true };
@@ -653,8 +655,11 @@ describe("POST /api/chat/stream", () => {
     expect(again.at(-1)).toMatchObject({
       type: "done",
       cached: true,
-      model: "Qwen3 235B A22b",
     });
+    expect(again.at(-1)).not.toHaveProperty("model");
+    expect(JSON.stringify(again.at(-1))).not.toMatch(
+      /Qwen|Nemotron|openrouter/i,
+    );
     expect(
       again
         .filter((event) => event.type === "text")

@@ -704,34 +704,26 @@ test("agents: an answer streams in, thinking shows its time, the thread joins th
   await expect(
     page.getByRole("button", { name: "Antwort kopieren" }),
   ).toBeVisible();
-  // Owner's decision 2026-12-01: the answer names the model that wrote it.
-  await expect(page.locator(".ac-answered-by")).toHaveText("Claude Sonnet 5.5");
+  await expect(page.locator(".ac-answered-by")).toHaveCount(0);
+  await expect(page.getByText("Claude Sonnet 5.5")).toHaveCount(0);
+  await expect(page.getByText(/Nemotron/)).toHaveCount(0);
   const sent = log.find((entry) => entry.path === "/api/chat/stream");
   expect(sent?.body).toMatchObject({ message: "Hallo", sessionId: null });
   expect(sent?.body).not.toHaveProperty("model");
   await expect(page.getByRole("link", { name: "Hallo" })).toBeVisible();
 });
 
-test("code: the model picker searches, picks with the keyboard and remembers the choice", async ({
+test("code: Osirus chooses the model and the page does not name one", async ({
   page,
 }) => {
   await mockApis(page);
   await openSurface(page, "coding");
-  await page.getByRole("button", { name: /GPT-5/ }).click();
-  const search = page.getByPlaceholder(/Modelle durchsuchen/);
-  await expect(search).toBeFocused();
-  await search.fill("llama");
   await expect(
-    page.getByRole("listbox", { name: "Modelle" }).getByRole("option"),
-  ).toHaveCount(1);
-  await search.press("Enter");
-  await expect(
-    page.getByRole("button", { name: /Llama 3\.3 70B Instruct/ }),
+    page.getByText("Osirus wählt das Modell für diese Aufgabe."),
   ).toBeVisible();
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: /Llama 3\.3 70B Instruct/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /GPT-5/ })).toHaveCount(0);
+  await expect(page.getByPlaceholder(/Modelle durchsuchen/)).toHaveCount(0);
+  await expect(page.getByText(/Llama 3/)).toHaveCount(0);
 });
 
 test("agents: a refused message explains why and offers a retry", async ({

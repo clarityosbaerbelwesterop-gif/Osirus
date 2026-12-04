@@ -1208,6 +1208,13 @@
   font-weight: var(--weight-medium);
 }
 
+.coding-model-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
 /* Code */
 
 .code-hero {

@@ -53,6 +53,7 @@ vi.mock("@/lib/agents/bot-computer", () => ({
     state.saved += 1;
     return true;
   },
+  rememberRun: async () => undefined,
 }));
 vi.mock("@/lib/agents/bot-computer-files", () => ({
   databaseComputerFiles: () => ({
@@ -154,6 +155,20 @@ describe("a bot's computer API", () => {
     state.bot = { id: "8a6f3c1e-1d2b-4c3d-9e4f-5a6b7c8d9e0f", name: "R" };
     expect((await post({ action: "kill", id: "../../etc" })).status).toBe(400);
     expect((await post({ action: "shutdown" })).status).toBe(400);
+    expect(state.calls).toEqual([]);
+  });
+
+  it("refuses a path that leaves the working folder", async () => {
+    expect(
+      (await post({ action: "read", path: "../.osirus/open-terminal.key" }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await post({ action: "files", path: "work/../../etc/passwd" })).status,
+    ).toBe(400);
+    expect((await post({ action: "read", path: ".git/config" })).status).toBe(
+      400,
+    );
     expect(state.calls).toEqual([]);
   });
 });

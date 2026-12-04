@@ -4,6 +4,7 @@ import {
   type HistoryEntry,
 } from "@/components/bots/history-browser";
 import { PageFrame } from "@/components/shell/page-frame";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { listAgents, listGroupChats } from "@/lib/agents/store";
 import { sessionHref } from "@/lib/product/surfaces";
 import { requireProductSession } from "@/lib/product/session";
@@ -29,7 +30,9 @@ export default async function HistoryPage() {
     listGroupChats(identity).catch(() => []),
     listAgents(identity).catch(() => []),
   ]);
-  const botName = new Map(bots.map((bot) => [bot.id, bot.name]));
+  const botName = new Map(
+    bots.map((bot) => [bot.id, displayBotName(bot.name)]),
+  );
   const entries: HistoryEntry[] = [
     ...sessions.map((session) => ({
       id: session.id,
@@ -47,7 +50,9 @@ export default async function HistoryPage() {
       kind: "group" as const,
       href: `/app/agents/groups/${group.id}`,
       seeds: group.members.map((member) => member.id),
-      detail: group.members.map((member) => member.name).join(", ") || null,
+      detail:
+        group.members.map((member) => displayBotName(member.name)).join(", ") ||
+        null,
     })),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return (

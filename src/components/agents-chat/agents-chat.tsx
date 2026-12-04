@@ -36,6 +36,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { IMAGE_ACCEPT, normalizeImage } from "@/lib/attachments/client-image";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { sessionHref } from "@/lib/product/surfaces";
 import { BotOrb, type OrbState } from "../bots/bot-orb";
 import { useVoice } from "../bots/use-voice";
@@ -69,7 +70,10 @@ export type AgentsChatMessage = {
   computer?: ComputerStepView[];
   /** Files the bot's computer produced, offered as downloadable artifacts. */
   computerFiles?: Array<{ path: string; size: number | null }>;
-  /** The model that wrote the answer. */
+  /**
+   * Older clients kept the model name here. It is never rendered.
+   * New payloads do not send it.
+   */
   modelName?: string | null;
   /** Served from the answer cache: nothing was charged. */
   cached?: boolean;
@@ -339,7 +343,7 @@ const Thinking = memo(function Thinking(props: {
   );
 });
 
-const MessageView = memo(function MessageView(props: {
+export const MessageView = memo(function MessageView(props: {
   message: UiMessage;
   botName: string | null;
   botSeed: string | null;
@@ -532,17 +536,12 @@ const MessageView = memo(function MessageView(props: {
             {message.partial ? (
               <span className="ac-model-tag">abgebrochen</span>
             ) : null}
-            {message.modelName ? (
+            {message.cached ? (
               <span
                 className="ac-answered-by"
-                title={
-                  message.cached
-                    ? "Aus dem Antwort-Cache: kein neuer Modellaufruf, zählt nicht gegen dein Kontingent"
-                    : "Das Modell, das diese Antwort geschrieben hat"
-                }
+                title="Aus dem Antwort-Cache: kein neuer Aufruf, zählt nicht gegen dein Kontingent"
               >
-                {message.modelName}
-                {message.cached ? " · aus dem Cache" : ""}
+                aus dem Cache
               </span>
             ) : null}
           </div>
@@ -857,9 +856,13 @@ export function AgentsChat(props: {
         ? null
         : trimmed.match(/^@([^\s].{0,79}?)\s+([\s\S]+)$/);
       if (mention) {
-        const hit = props.bots.find(
-          (bot) => mention[1].toLowerCase() === bot.name.toLowerCase(),
-        );
+        const hit = props.bots.find((bot) => {
+          const said = mention[1].toLowerCase();
+          return (
+            said === bot.name.toLowerCase() ||
+            said === displayBotName(bot.name).toLowerCase()
+          );
+        });
         if (hit) {
           targetBot = hit.id;
           content = mention[2];
@@ -1083,7 +1086,6 @@ export function AgentsChat(props: {
               ...message,
               id: event.messageId ?? message.id,
               streaming: false,
-              modelName: event.model ?? message.modelName ?? null,
               cached: Boolean(event.cached),
               thinkingMs:
                 thinkingMs ??
@@ -1286,7 +1288,7 @@ export function AgentsChat(props: {
         <div className="ac-bot-active">
           <Bot size={14} aria-hidden="true" />
           <span>
-            Mit <strong>{activeBot.name}</strong>
+            Mit <strong>{displayBotName(activeBot.name)}</strong>
           </span>
           <button
             type="button"
@@ -1339,7 +1341,7 @@ export function AgentsChat(props: {
           voice.listening
             ? "Ich höre zu …"
             : activeBot
-              ? `Nachricht an ${activeBot.name}`
+              ? `Nachricht an ${displayBotName(activeBot.name)}`
               : "Frag Osirus irgendetwas …"
         }
         aria-label="Nachricht"
@@ -1413,7 +1415,7 @@ export function AgentsChat(props: {
             onClick={toggleReadAloud}
             aria-pressed={readAloud}
             aria-label="Vorlesen"
-            title={`${room.bot.name} antwortet laut; ein gesprochener Satz wird gleich gesendet`}
+            title={`${displayBotName(room.bot.name)} antwortet laut; ein gesprochener Satz wird gleich gesendet`}
           >
             {readAloud ? (
               <Volume2 size={16} aria-hidden="true" />
@@ -1429,7 +1431,7 @@ export function AgentsChat(props: {
             title="Osirus wählt für jede Aufgabe das passende Modell"
           >
             <Sparkles size={13} aria-hidden="true" />
-            {activeBot ? activeBot.name : "Auto"}
+            {activeBot ? displayBotName(activeBot.name) : "Auto"}
           </span>
         )}
         <span className="ac-composer-spacer" />
@@ -1472,7 +1474,7 @@ export function AgentsChat(props: {
   return (
     <div className={cx("ac", empty && "ac-empty")}>
       <TopBar
-        title={title ?? (room ? room.bot.name : "Agents")}
+        title={title ?? (room ? displayBotName(room.bot.name) : "Agents")}
         titleAs="p"
         actions={
           <>
@@ -1495,7 +1497,7 @@ export function AgentsChat(props: {
       {room && computerOpen ? (
         <BotComputerDrawer
           botId={room.bot.id}
-          botName={room.bot.name}
+          botName={displayBotName(room.bot.name)}
           onClose={() => setComputerOpen(false)}
         />
       ) : null}
@@ -1508,7 +1510,7 @@ export function AgentsChat(props: {
               state={orbState}
               className="room-hero-orb"
             />
-            <h1 className="ac-hero-title">{room.bot.name}</h1>
+            <h1 className="ac-hero-title">{displayBotName(room.bot.name)}</h1>
             <p className="ac-hero-sub">
               {room.role ?? "Dein Bot"}
               {props.greetingName
@@ -1595,7 +1597,8 @@ export function AgentsChat(props: {
                     aria-pressed={bot.id === botId}
                     onClick={() => setBotId(bot.id === botId ? null : bot.id)}
                   >
-                    <BotOrb seed={bot.id} size={16} /> {bot.name}
+                    <BotOrb seed={bot.id} size={16} />{" "}
+                    {displayBotName(bot.name)}
                   </button>
                 ))}
                 <Link
@@ -1617,7 +1620,9 @@ export function AgentsChat(props: {
             {room ? (
               <div className="room-strip">
                 <BotOrb seed={room.bot.id} size={30} state={orbState} />
-                <span className="room-strip-name">{room.bot.name}</span>
+                <span className="room-strip-name">
+                  {displayBotName(room.bot.name)}
+                </span>
                 {room.role ? (
                   <span className="room-strip-role">{room.role}</span>
                 ) : null}
@@ -1629,8 +1634,10 @@ export function AgentsChat(props: {
                 message={message}
                 botName={
                   message.botId
-                    ? (botsById.get(message.botId)?.name ??
-                      (room?.bot.id === message.botId ? room.bot.name : "Bot"))
+                    ? displayBotName(
+                        botsById.get(message.botId)?.name ??
+                          (room?.bot.id === message.botId ? room.bot.name : ""),
+                      )
                     : null
                 }
                 botSeed={message.botId ?? null}
