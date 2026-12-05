@@ -6,6 +6,7 @@ import { completeGateway } from "../gateway/stream";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
 import { sandboxErrorSummary } from "../sandbox/error-summary";
+import { redact } from "../security/redact";
 import {
   COMPUTER_FILES_MAX_BYTES,
   type ComputerFiles,
@@ -279,10 +280,13 @@ export async function runStep(
     command,
     exitCode: result.exitCode,
   });
+  // The output goes back to the model and onto the person's screen: a key
+  // a command printed (an env dump, a config file) is removed first.
   return {
     exitCode: result.exitCode,
-    output:
+    output: redact(
       `${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`.trim(),
+    ),
     durationMs: result.durationMs,
   };
 }
@@ -413,6 +417,13 @@ export async function runComputer(input: {
       if (input.signal?.aborted) break;
       const next = await input.plan(steps, { deadline });
       if (!next) break;
+      // A planner that asks for the same command a third time in a row is
+      // stuck: its output will not change, so the run ends instead of
+      // spending the remaining steps and quota on it.
+      if (repeatsItself(steps, next.command)) {
+        logPlan("loop", "repeated");
+        break;
+      }
       if (!machine) {
         input.onOpen?.();
         machine = await openComputer(
@@ -450,6 +461,19 @@ export async function runComputer(input: {
     );
     return { steps, files, error: "computer_failed", release };
   }
+}
+
+/** Times the same command may run back to back before the run stops. */
+export const COMPUTER_REPEAT_LIMIT = 2;
+
+/** The command is the same as the last COMPUTER_REPEAT_LIMIT ones. */
+export function repeatsItself(steps: ComputerStep[], command: string) {
+  const same = (value: string) => value.replace(/\s+/g, " ").trim();
+  const recent = steps.slice(-COMPUTER_REPEAT_LIMIT);
+  return (
+    recent.length === COMPUTER_REPEAT_LIMIT &&
+    recent.every((step) => same(step.command) === same(command))
+  );
 }
 
 /**

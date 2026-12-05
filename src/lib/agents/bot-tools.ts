@@ -34,14 +34,26 @@ export { parseToolPlan, toolPlanMessages };
 
 /** Reviewed, enabled MCP tools of this workspace; empty on any failure. */
 export async function botToolCatalog(
-  identity: Pick<ProductIdentity, "userId" | "workspaceId">,
+  identity: Pick<ProductIdentity, "userId" | "workspaceId" | "organizationId">,
 ): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   try {
     const { mcpToolsForWorkspace } = await import("../connectors/mcp-store");
-    tools.push(...(await mcpToolsForWorkspace(identity)).slice(0, 40));
+    // Every reviewed tool of every enabled server. The planner is shown the
+    // ones that fit the message (toolsForPlanning), not a fixed first 40.
+    tools.push(...(await mcpToolsForWorkspace(identity)));
   } catch {
     // No MCP tools: the catalog is not empty if a phone tool is configured.
+  }
+  // The person's GitHub connection (reads and writes on their repositories,
+  // Osirus' own included when they connected it). Like every bot tool, a
+  // call runs only after the person approved its exact input.
+  try {
+    const { githubToolsForWorkspace } =
+      await import("../connectors/github-tools");
+    tools.push(...(await githubToolsForWorkspace(identity)));
+  } catch {
+    // No GitHub grant or GitHub unreachable: the other tools stay.
   }
   // The built-in phone tool (Twilio) is a standard option, always offered.
   // Like the platform model keys behind the Grok bot, the Twilio keys live
@@ -62,6 +74,7 @@ export function newToolRequest(
   return {
     id: randomUUID(),
     toolId: call.toolId,
+    definitionFingerprint: tool.definitionFingerprint,
     label: tool.title.slice(0, 160),
     arguments: call.arguments,
     reason: call.reason,
@@ -174,6 +187,19 @@ export async function decideToolRequest(
       status: "failed",
       error:
         "Dieses Werkzeug ist nicht mehr freigegeben oder der Server ist aus.",
+    };
+  } else if (
+    request.definitionFingerprint !== undefined &&
+    tool.definitionFingerprint !== request.definitionFingerprint
+  ) {
+    // The card approved one reviewed version; the tool the catalog now
+    // holds is a different one (the server changed it and it was
+    // re-reviewed meanwhile). The stored arguments are not approved for it.
+    finished = {
+      ...request,
+      status: "failed",
+      error:
+        "Das Werkzeug hat sich seit der Anfrage geändert. Frage erneut, damit die Freigabe zur aktuellen Version passt.",
     };
   } else {
     const startedAt = Date.now();
