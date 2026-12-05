@@ -8,7 +8,13 @@ const config: NextConfig = {
   poweredByHeader: false,
   typedRoutes: true,
   async redirects() {
-    return canonicalHostRedirects();
+    return [
+      ...canonicalHostRedirects(),
+      // English paths people type or link to: the pages are German.
+      { source: "/pricing", destination: "/preise", permanent: true },
+      { source: "/help", destination: "/hilfe", permanent: true },
+      { source: "/login", destination: "/auth/sign-in", permanent: true },
+    ];
   },
   async headers() {
     const common = [
