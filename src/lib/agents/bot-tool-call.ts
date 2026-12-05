@@ -36,9 +36,10 @@ export async function planBotToolCall(input: {
     ? AbortSignal.any([deadline, input.signal])
     : deadline;
   const attempts: string[] = [];
+  const catalog = toolsForPlanning(input.message, input.catalog);
   for (const model of input.models.slice(0, PLAN_MODELS)) {
     if (signal.aborted) break;
-    const planned = await planWith({ ...input, model, signal }).catch(
+    const planned = await planWith({ ...input, catalog, model, signal }).catch(
       (error: unknown) => {
         attempts.push(
           `${model.ref}:${error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "error"}`,
@@ -167,6 +168,48 @@ export function toolPlanWorthwhile(
   for (const tool of catalog) {
     const vocabulary = words(`${tool.id} ${tool.title} ${tool.summary}`);
     for (const word of said) if (vocabulary.has(word)) return true;
+  }
+  return false;
+}
+
+/** Tools shown to the planner at most: a longer list costs tokens and aim. */
+export const PLAN_TOOL_LIMIT = 40;
+
+/**
+ * The tools the planner sees for one message: all of them when they fit,
+ * otherwise the ones sharing the most topic words with the message (a tool
+ * named by id or title first), in catalog order on a tie. Nothing is lost:
+ * the next message is ranked again against the whole catalog.
+ */
+export function toolsForPlanning<
+  T extends { id: string; title: string; summary: string },
+>(message: string, catalog: T[], limit = PLAN_TOOL_LIMIT): T[] {
+  if (catalog.length <= limit) return catalog;
+  const said = words(message);
+  const lower = message.toLowerCase();
+  return catalog
+    .map((tool, index) => {
+      const vocabulary = words(`${tool.id} ${tool.title} ${tool.summary}`);
+      let score = 0;
+      for (const word of said) if (vocabulary.has(word)) score += 1;
+      if (mentions(lower, tool.id.toLowerCase())) score += 100;
+      if (tool.title && lower.includes(tool.title.toLowerCase())) score += 50;
+      return { tool, index, score };
+    })
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, limit)
+    .sort((a, b) => a.index - b.index)
+    .map((entry) => entry.tool);
+}
+
+/** The id stands on its own in the text, not as part of a longer id. */
+function mentions(text: string, id: string) {
+  let from = text.indexOf(id);
+  while (from >= 0) {
+    const before = text[from - 1] ?? " ";
+    const after = text[from + id.length] ?? " ";
+    if (!/[\w.]/.test(before) && !/\w/.test(after)) return true;
+    from = text.indexOf(id, from + 1);
   }
   return false;
 }

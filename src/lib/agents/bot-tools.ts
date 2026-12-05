@@ -34,14 +34,26 @@ export { parseToolPlan, toolPlanMessages };
 
 /** Reviewed, enabled MCP tools of this workspace; empty on any failure. */
 export async function botToolCatalog(
-  identity: Pick<ProductIdentity, "userId" | "workspaceId">,
+  identity: Pick<ProductIdentity, "userId" | "workspaceId" | "organizationId">,
 ): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   try {
     const { mcpToolsForWorkspace } = await import("../connectors/mcp-store");
-    tools.push(...(await mcpToolsForWorkspace(identity)).slice(0, 40));
+    // Every reviewed tool of every enabled server. The planner is shown the
+    // ones that fit the message (toolsForPlanning), not a fixed first 40.
+    tools.push(...(await mcpToolsForWorkspace(identity)));
   } catch {
     // No MCP tools: the catalog is not empty if a phone tool is configured.
+  }
+  // The person's GitHub connection (reads and writes on their repositories,
+  // Osirus' own included when they connected it). Like every bot tool, a
+  // call runs only after the person approved its exact input.
+  try {
+    const { githubToolsForWorkspace } =
+      await import("../connectors/github-tools");
+    tools.push(...(await githubToolsForWorkspace(identity)));
+  } catch {
+    // No GitHub grant or GitHub unreachable: the other tools stay.
   }
   // The built-in phone tool (Twilio) is a standard option, always offered.
   // Like the platform model keys behind the Grok bot, the Twilio keys live
