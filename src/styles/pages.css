@@ -223,7 +223,9 @@
 
 .price-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* The plans sit in the settings column (about 700px) as well as on wide
+     pages: as many cards per row as fit, never four squeezed ones. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -234,6 +236,7 @@
   display: grid;
   align-content: start;
   gap: var(--space-3);
+  min-width: 0;
   padding: var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -278,6 +281,16 @@
 
 .price-card h3 {
   font-size: var(--text-base);
+}
+
+/* A plan button may wrap onto two lines instead of sticking out of its card. */
+.price-card .btn {
+  min-width: 0;
+  max-width: 100%;
+  padding-block: var(--space-2);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
 }
 
 .price-amount {
