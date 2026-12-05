@@ -5,8 +5,9 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 // One real session on the live site, recorded as the landing page's product
 // trailer: sign-up with the age check, a question to Agents, a bot that
-// computes on its own cloud computer, Code, the prices. A caption names each
-// scene; a visible pointer shows where the person clicks. The test account
+// works in its own workspace, Code, the prices. A caption names each
+// scene; a visible pointer shows where the person clicks. Name and email of
+// the test account are blurred in the picture. The test account
 // is deleted at the end, also when a scene fails. Nothing secret is logged.
 
 const base = process.env.PROD_BASE_URL ?? "https://osirus-ai.com";
@@ -25,6 +26,7 @@ const OVERLAY = () => {
     style.textContent = `
       #trailer-pointer{position:fixed;z-index:2147483647;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 0 2px rgba(37,99,235,.9),0 6px 18px rgba(0,0,0,.35);pointer-events:none;transition:transform .08s ease-out,opacity .2s;opacity:0}
       #trailer-pointer.down{transform:scale(.72)}
+      input[name="name"],input[name="email"]{filter:blur(7px)}
       #trailer-caption{position:fixed;z-index:2147483646;left:50%;bottom:34px;transform:translate(-50%,12px);max-width:min(88vw,980px);padding:14px 26px;border-radius:999px;background:rgba(9,12,20,.86);color:#fff;font:600 22px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:-.01em;text-align:center;box-shadow:0 18px 48px rgba(0,0,0,.4);opacity:0;transition:opacity .35s ease,transform .35s ease;pointer-events:none}
       #trailer-caption.on{opacity:1;transform:translate(-50%,0)}
       #trailer-caption small{display:block;margin-top:4px;font-weight:500;font-size:15px;opacity:.78}
@@ -258,7 +260,7 @@ test("Osirus in use, recorded on the live site", async () => {
   await pause(2_500);
   await page.screenshot({ path: path.join(out, "osirus-trailer-poster.png") });
 
-  // 3. A bot with its own cloud computer.
+  // 3. Bots, each with its own workspace.
   await page.goto("/app/agents");
   await caption(
     "Bots: Spezialisten mit eigener Rolle",
