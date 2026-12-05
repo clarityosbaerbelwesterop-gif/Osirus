@@ -408,7 +408,7 @@ export async function githubToolsForWorkspace(
       id: "github.file.write",
       title: "Datei auf GitHub schreiben",
       summary:
-        "Create or replace one file on a branch, as one commit. A missing branch is created from the default branch. Asks for approval first.",
+        "Create or replace one file on a named feature branch, as one commit. Writes to the default branch are refused; open a pull request from the branch afterwards. Asks for approval first.",
       trust: "connector",
       effect: "external",
       risk: "medium",
@@ -418,7 +418,7 @@ export async function githubToolsForWorkspace(
         path: z.string().min(1).max(500),
         content: z.string().max(200_000),
         message: z.string().min(1).max(300),
-        branch: z.string().max(200).optional(),
+        branch: z.string().min(1).max(200),
       }),
       run: async (input) => {
         const args = input as {
@@ -426,7 +426,7 @@ export async function githubToolsForWorkspace(
           path: string;
           content: string;
           message: string;
-          branch?: string;
+          branch: string;
         };
         const { owner, name } = repositoryRef(args.repository);
         const token = await write();
@@ -434,7 +434,7 @@ export async function githubToolsForWorkspace(
         const repo = await call(token, base);
         if (!repo.ok) fail(repo.status, repo.body);
         const summary = repoSummary(repo.body);
-        let branch = args.branch?.trim() || summary.defaultBranch;
+        let branch = args.branch.trim();
         let createdBranch = false;
         const head = await call(
           token,
@@ -445,7 +445,13 @@ export async function githubToolsForWorkspace(
           // The first commit of an empty repository lands on its default
           // branch; a feature branch can only start from a commit.
           branch = summary.defaultBranch;
-        } else if (branch !== summary.defaultBranch) {
+        } else if (branch === summary.defaultBranch) {
+          // The person works over a branch and a pull request, never by
+          // writing the default branch directly.
+          throw new Error(
+            "github_default_branch_write_refused: Änderungen nur auf einem eigenen Branch; gib branch an und öffne danach einen Pull Request.",
+          );
+        } else {
           const existing = await call(
             token,
             `${base}/git/ref/heads/${pathSegments(branch)}`,
