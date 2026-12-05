@@ -74,6 +74,7 @@ export function newToolRequest(
   return {
     id: randomUUID(),
     toolId: call.toolId,
+    definitionFingerprint: tool.definitionFingerprint,
     label: tool.title.slice(0, 160),
     arguments: call.arguments,
     reason: call.reason,
@@ -186,6 +187,19 @@ export async function decideToolRequest(
       status: "failed",
       error:
         "Dieses Werkzeug ist nicht mehr freigegeben oder der Server ist aus.",
+    };
+  } else if (
+    request.definitionFingerprint !== undefined &&
+    tool.definitionFingerprint !== request.definitionFingerprint
+  ) {
+    // The card approved one reviewed version; the tool the catalog now
+    // holds is a different one (the server changed it and it was
+    // re-reviewed meanwhile). The stored arguments are not approved for it.
+    finished = {
+      ...request,
+      status: "failed",
+      error:
+        "Das Werkzeug hat sich seit der Anfrage geändert. Frage erneut, damit die Freigabe zur aktuellen Version passt.",
     };
   } else {
     const startedAt = Date.now();
