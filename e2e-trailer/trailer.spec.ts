@@ -262,7 +262,7 @@ test("Osirus in use, recorded on the live site", async () => {
   await page.goto("/app/agents");
   await caption(
     "Bots: Spezialisten mit eigener Rolle",
-    "und eigenem Cloud-Computer",
+    "und eigenem Arbeitsbereich",
   );
   await pause(2_200);
 

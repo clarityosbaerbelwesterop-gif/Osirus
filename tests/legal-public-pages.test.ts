@@ -103,6 +103,28 @@ describe("the help centre", () => {
   });
 });
 
+// Owner rule 2026-12-04/05: the bots' workspace is a sleeping Linux sandbox
+// with PyPI/npm only, so public copy must not sell it as a "Cloud-Computer"
+// (an always-on machine) and must not advertise it as live.
+describe("public copy about the bots' workspace stays honest", () => {
+  it("does not call it a Cloud-Computer on prices, help or the trailer captions", async () => {
+    const pricing = renderToStaticMarkup(
+      createElement((await import("../src/app/preise/page")).default),
+    );
+    const help = renderToStaticMarkup(
+      createElement((await import("../src/app/hilfe/page")).default),
+    );
+    expect(pricing).not.toMatch(/Cloud-Computer/i);
+    expect(help).not.toMatch(/Cloud-Computer/i);
+    expect(help).toMatch(/schläft, bis ein Befehl sie weckt/);
+    expect(help).toMatch(/nur die Paketquellen PyPI und npm/);
+    expect(read("public/trailer/osirus-trailer.de.vtt")).not.toMatch(
+      /Cloud-Computer/i,
+    );
+    expect(read("e2e-trailer/trailer.spec.ts")).not.toMatch(/Cloud-Computer/i);
+  });
+});
+
 describe("AVV, TOM and the published documents", () => {
   it("are current and no longer mention the Rouge Agent", () => {
     for (const file of ["avv-vorlage.md", "tom.md"]) {

@@ -1508,6 +1508,7 @@ export function AgentsChat(props: {
                   voice.inCall && "btn-primary",
                 )}
                 aria-pressed={voice.inCall}
+                title="Sprachgespräch im Browser, kein Telefonanruf"
                 onClick={toggleCall}
               >
                 <Phone size={14} aria-hidden="true" />
