@@ -345,11 +345,16 @@ test("Osirus at work, recorded on the live site", async () => {
   await press(page.getByRole("button", { name: "Konto erstellen" }));
   await page.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
   signedUp = true;
-  const tour = page.getByRole("dialog");
-  if (await tour.isVisible().catch(() => false)) {
-    await pause(800);
-    await tour.getByRole("button", { name: "Überspringen" }).click();
-  }
+  // The introduction opens by itself on the app pages until it is skipped,
+  // sometimes a moment after a page loaded: live 2026-12-07 it opened over
+  // the Code page and took every click for 30 minutes. Whenever it is in the
+  // way, it is skipped.
+  await page.addLocatorHandler(
+    page.getByRole("button", { name: "Überspringen" }),
+    async (skip) => {
+      await skip.click();
+    },
+  );
 
   // 2. Agents: a question, an answer.
   scene("agents");

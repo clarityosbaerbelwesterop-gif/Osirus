@@ -1921,6 +1921,8 @@ const SLICE_DEADLINES = new Set([
   "background_budget",
   "runtime_finished",
   "request_aborted",
+  // executor.ts REQUEST_BUDGET: the starting request's slice is over.
+  "request_budget",
 ]);
 
 export function sliceDeadlineAbort(signal: AbortSignal | undefined) {
