@@ -26,7 +26,9 @@ concurrency:
 jobs:
   journey:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The Code autonomy check (manual runs) stays away from its page for ten
+    # minutes on purpose.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
