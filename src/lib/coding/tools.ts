@@ -345,7 +345,12 @@ export function workspaceTools(
           const cwd = request.cwd
             ? `repo/${await ws.resolve(request.cwd)}`
             : undefined;
-          const record = await ws.exec(cmd, args, {
+          // A job: when the slice ends while it runs, it keeps running and
+          // the same call in the next slice picks up its result (live
+          // 2026-12-07: slices end at 240 s; a large repository's tests and
+          // build run longer).
+          const record = await ws.runJob(cmd, args, {
+            key: `agent:${context.stageId}:${context.worldVersion ?? 0}`,
             cwd,
             timeoutMs: (request.timeoutSeconds ?? 300) * 1000,
             signal: context.signal,

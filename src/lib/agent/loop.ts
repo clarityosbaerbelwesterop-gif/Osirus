@@ -139,7 +139,17 @@ export type LoopState = {
    * input and nothing else, and a re-decided call with different arguments
    * would need a new approval.
    */
-  pendingCall?: { toolId: string; input: unknown; summary: string };
+  pendingCall?: {
+    toolId: string;
+    input: unknown;
+    summary: string;
+    /**
+     * How many slices ended while this call ran. A call cut by a slice
+     * deadline is made again first in the next slice (a command still
+     * running in the workspace is picked up there), never counted as failed.
+     */
+    cuts?: number;
+  };
   /** Present after the loop has started. Older checkpoints may omit it. */
   kernel?: TaskKernel;
   /**
@@ -195,6 +205,12 @@ const MAX_NOTES = 5;
 
 /** Identical attempts at a failing call before the loop stops making it. */
 const IDENTICAL_FAILED_ATTEMPTS = 2;
+/**
+ * Slices in a row a call may be cut off in before the model is asked again.
+ * A workspace job is bounded by its own timeout (at most 600 s, a few
+ * slices); this only stops a call that can never finish within one.
+ */
+export const MAX_CALL_CUTS = 6;
 
 /** Identical reads allowed before the loop says the answer is already there. */
 const IDENTICAL_READS = 3;
@@ -949,23 +965,71 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           continue;
         }
         state.toolCalls += 1;
+        // The slice ended (its deadline, a pause, a stop) while the call ran:
+        // the call did not fail, it did not finish. Live 2026-12-07 such cuts
+        // were recorded as failures, and the same command cut twice was
+        // refused for good. It is not counted, and the next slice makes it
+        // again before anything else; a long command still running in the
+        // workspace is picked up there (workspace.ts runJob).
+        const cut = (): LoopResult => {
+          state.toolCalls = Math.max(0, state.toolCalls - 1);
+          const cuts =
+            (pending?.toolId === decision.toolId ? (pending?.cuts ?? 0) : 0) +
+            1;
+          if (cuts <= MAX_CALL_CUTS) {
+            state.pendingCall = {
+              toolId: decision.toolId!,
+              input: decision.toolInput ?? {},
+              summary: decision.summary,
+              cuts,
+            };
+          } else {
+            // Never finishes within a slice: the model decides what to do.
+            noteCall(false, "call_outlasted_slices");
+            state.observations.push(
+              observe(
+                `${decision.toolId}.refused`,
+                `call_outlasted_slices: this call was cut off by the end of ${cuts} work slices in a row. Make it smaller (fewer tests, one package) or give it a shorter timeout.`,
+              ),
+            );
+          }
+          return isPauseAbort(input.signal)
+            ? {
+                status: "yielded",
+                state,
+                answer: state.answer ?? null,
+                reason: "paused",
+              }
+            : {
+                status: "failed",
+                state,
+                answer: state.answer ?? null,
+                reason: "aborted",
+              };
+        };
         let result: ToolResult;
         try {
           result = await input.tools.invoke({
             toolId: decision.toolId!,
             rawInput: decision.toolInput ?? {},
-            context: { ...input.toolContext, signal: input.signal },
+            context: {
+              ...input.toolContext,
+              signal: input.signal,
+              worldVersion: state.worldVersion ?? 0,
+            },
           });
         } catch (error) {
-          if (isPauseAbort(input.signal) || error instanceof CodingTaskLeft) {
-            if (error instanceof CodingTaskLeft) {
-              return {
-                status: "failed",
-                state,
-                answer: null,
-                reason: "action_left_task",
-              };
-            }
+          if (error instanceof CodingTaskLeft) {
+            return {
+              status: "failed",
+              state,
+              answer: null,
+              reason: "action_left_task",
+            };
+          }
+          if (input.signal?.aborted && !(error instanceof ToolApprovalRequired))
+            return cut();
+          if (isPauseAbort(input.signal)) {
             return {
               status: "yielded",
               state,
@@ -1037,6 +1101,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           );
           continue;
         }
+        if (!result.ok && input.signal?.aborted) return cut();
         noteCall(result.ok, result.ok ? undefined : result.error);
         state.observations.push(asPromptContext(result));
         await input.hooks?.onToolResult?.({

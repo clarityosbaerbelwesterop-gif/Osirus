@@ -47,6 +47,11 @@ export type ToolContext = {
   organizationId: string;
   workspaceId: string;
   signal?: AbortSignal;
+  /**
+   * How often the agent changed something before this call (loop.ts
+   * worldVersion): a long command's result belongs to that state of the work.
+   */
+  worldVersion?: number;
 };
 
 export type ToolDefinition<Input = unknown, Output = unknown> = {
