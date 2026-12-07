@@ -6,6 +6,16 @@
   min-height: 0;
 }
 
+/* The open workbench's width is held by the page itself until the panel's
+   markup is in the document. A browser paints streamed HTML before the whole
+   page has arrived; on a busy machine that first frame came before the panel,
+   so the conversation filled the full width and then jumped aside when the
+   panel landed (layout shift 0.11-0.16 on the coding chat). With the width
+   held here the first frame already has the final layout. */
+.chat-page[data-workbench="open"]:not(:has(> .workbench)) {
+  padding-right: var(--workbench-w, 420px);
+}
+
 .chat-column {
   display: flex;
   min-width: 0;
