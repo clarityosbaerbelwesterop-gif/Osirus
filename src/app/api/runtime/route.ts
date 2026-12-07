@@ -219,7 +219,12 @@ export async function POST(request: Request) {
   // A request that names no surface is a plain run, not an agent task (the
   // runtime's own default, kept for automations).
   const surface = parsed.data.surface ?? "ai";
-  if (!pinnedModel && surface === "coding") {
+  // Code always pins a listed model. A pick the list no longer has (hidden
+  // after a 404, a stale id) must do the same on Agents: leaving the pin
+  // empty sends the run to the legacy router, which failed the free-plan
+  // journey in 11s with stage_failed (2026-12-04, "Claude Haiku 5.5",
+  // fallback unavailable). A run that named no model keeps that router.
+  if (!pinnedModel && (surface === "coding" || modelFallback)) {
     // One model for the whole run: Code defaults to the strongest coding
     // model of the plan.
     const listing = await listGatewayModels().catch(() => null);

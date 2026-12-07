@@ -3,6 +3,12 @@
 export type BotToolRequest = {
   id: string;
   toolId: string;
+  /**
+   * The definition the planner saw (MCP tools): the approval is for this
+   * exact version. A tool the server changed since is refused, even when it
+   * was re-reviewed meanwhile.
+   */
+  definitionFingerprint?: string;
   /** "server: tool", shown on the card. */
   label: string;
   arguments: Record<string, unknown>;

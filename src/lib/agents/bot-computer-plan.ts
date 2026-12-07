@@ -188,15 +188,27 @@ export function parseComputerStep(
 }
 
 /** What the answering model is told about the computer's real results. */
-export function computerMaterial(steps: ComputerStep[]) {
+export function computerMaterial(input: {
+  steps: ComputerStep[];
+  /** Files the run produced, so the answer can mention what was built. */
+  files?: Array<{ path: string; size: number | null }>;
+}) {
+  const { steps, files = [] } = input;
   if (!steps.length) return "";
+  const built = files.length
+    ? [
+        `The run produced these files in the working folder, which the person can download under your answer:`,
+        ...files.map((file) => `- ${file.path}`),
+      ].join("\n")
+    : "";
   return [
     "",
     "You used your own cloud computer for this answer. These commands really ran, with this output:",
     "```",
     planTranscript(steps),
     "```",
-    "Base the answer on this real output and never invent results it does not show. Say briefly what you ran when it helps; if a step failed, say so.",
+    built ? `\n${built}\n` : "",
+    "Base the answer on this real output and never invent results it does not show. Say briefly what you ran and, when the run built files, name the files you produced so the person can download them. If a step failed, say so.",
   ].join("\n");
 }
 
@@ -208,5 +220,16 @@ export function publicStep(step: ComputerStep) {
     exitCode: step.exitCode,
     output: capStepOutput(step.output, 2_000),
     durationMs: step.durationMs,
+  };
+}
+
+/** A file the run produced, as the browser and the stored thread see it. */
+export function publicArtifact(artifact: {
+  path: string;
+  size: number | null;
+}) {
+  return {
+    path: artifact.path.slice(0, 400),
+    size: artifact.size,
   };
 }

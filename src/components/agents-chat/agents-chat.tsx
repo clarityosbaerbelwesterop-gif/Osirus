@@ -13,6 +13,7 @@ import {
   Loader2,
   Mic,
   Paperclip,
+  Phone,
   RotateCcw,
   Sparkles,
   Square,
@@ -36,6 +37,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { IMAGE_ACCEPT, normalizeImage } from "@/lib/attachments/client-image";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { sessionHref } from "@/lib/product/surfaces";
 import { BotOrb, type OrbState } from "../bots/bot-orb";
 import { useVoice } from "../bots/use-voice";
@@ -67,7 +69,12 @@ export type AgentsChatMessage = {
   toolRequest?: ToolRequestView;
   /** Commands the bot ran on its own cloud computer for this answer. */
   computer?: ComputerStepView[];
-  /** The model that wrote the answer. */
+  /** Files the bot's computer produced, offered as downloadable artifacts. */
+  computerFiles?: Array<{ path: string; size: number | null }>;
+  /**
+   * Older clients kept the model name here. It is never rendered.
+   * New payloads do not send it.
+   */
   modelName?: string | null;
   /** Served from the answer cache: nothing was charged. */
   cached?: boolean;
@@ -337,7 +344,7 @@ const Thinking = memo(function Thinking(props: {
   );
 });
 
-const MessageView = memo(function MessageView(props: {
+export const MessageView = memo(function MessageView(props: {
   message: UiMessage;
   botName: string | null;
   botSeed: string | null;
@@ -427,6 +434,12 @@ const MessageView = memo(function MessageView(props: {
           <ComputerPanel
             steps={message.computer ?? []}
             opening={Boolean(message.computerOpening && message.streaming)}
+          />
+        ) : null}
+        {message.computerFiles?.length ? (
+          <ComputerFilesPanel
+            files={message.computerFiles}
+            botId={message.botId}
           />
         ) : null}
         {message.toolRequest ? (
@@ -524,17 +537,12 @@ const MessageView = memo(function MessageView(props: {
             {message.partial ? (
               <span className="ac-model-tag">abgebrochen</span>
             ) : null}
-            {message.modelName ? (
+            {message.cached ? (
               <span
                 className="ac-answered-by"
-                title={
-                  message.cached
-                    ? "Aus dem Antwort-Cache: kein neuer Modellaufruf, zählt nicht gegen dein Kontingent"
-                    : "Das Modell, das diese Antwort geschrieben hat"
-                }
+                title="Aus dem Antwort-Cache: kein neuer Aufruf, zählt nicht gegen dein Kontingent"
               >
-                {message.modelName}
-                {message.cached ? " · aus dem Cache" : ""}
+                aus dem Cache
               </span>
             ) : null}
           </div>
@@ -582,9 +590,30 @@ export function AgentsChat(props: {
   const voice = useVoice((text, final) => {
     setInput(text);
     // Talking to a bot that answers aloud is a conversation: a finished
-    // sentence is sent at once.
+    // sentence is sent at once. A call uses the same path.
     if (final && text && readAloudRef.current) sendRef.current(text);
   });
+  const [callNote, setCallNote] = useState<string | null>(null);
+  const callAvailable = voice.dictation && voice.speech;
+  const toggleCall = () => {
+    if (voice.inCall) {
+      voice.endCall();
+      readAloudRef.current = false;
+      setReadAloud(false);
+      setCallNote(null);
+      return;
+    }
+    if (!callAvailable) {
+      setCallNote(
+        "Dieser Browser kann kein Gespräch führen: Spracherkennung oder Sprachausgabe fehlt. Osirus speichert kein Audio. Ein Anruf auf eine Telefonnummer geht nur, wenn der Bot ihn vorschlägt und du ihn freigibst. Ohne die Twilio-Zugangsdaten der Plattform wird nicht gewählt.",
+      );
+      return;
+    }
+    setCallNote(null);
+    readAloudRef.current = true;
+    setReadAloud(true);
+    voice.beginCall();
+  };
   const speak = voice.speak;
   const [atBottom, setAtBottom] = useState(true);
   const [web, setWeb] = useState(false);
@@ -849,9 +878,13 @@ export function AgentsChat(props: {
         ? null
         : trimmed.match(/^@([^\s].{0,79}?)\s+([\s\S]+)$/);
       if (mention) {
-        const hit = props.bots.find(
-          (bot) => mention[1].toLowerCase() === bot.name.toLowerCase(),
-        );
+        const hit = props.bots.find((bot) => {
+          const said = mention[1].toLowerCase();
+          return (
+            said === bot.name.toLowerCase() ||
+            said === displayBotName(bot.name).toLowerCase()
+          );
+        });
         if (hit) {
           targetBot = hit.id;
           content = mention[2];
@@ -1030,6 +1063,11 @@ export function AgentsChat(props: {
             } else {
               patch((message) => ({ ...message, computerOpening: true }));
             }
+          } else if (event.type === "artifacts") {
+            patch((message) => ({
+              ...message,
+              computerFiles: event.files,
+            }));
           } else if (event.type === "sources") {
             const sources = event.sources;
             patch((message) => ({ ...message, sources, searching: false }));
@@ -1070,7 +1108,6 @@ export function AgentsChat(props: {
               ...message,
               id: event.messageId ?? message.id,
               streaming: false,
-              modelName: event.model ?? message.modelName ?? null,
               cached: Boolean(event.cached),
               thinkingMs:
                 thinkingMs ??
@@ -1273,7 +1310,7 @@ export function AgentsChat(props: {
         <div className="ac-bot-active">
           <Bot size={14} aria-hidden="true" />
           <span>
-            Mit <strong>{activeBot.name}</strong>
+            Mit <strong>{displayBotName(activeBot.name)}</strong>
           </span>
           <button
             type="button"
@@ -1326,7 +1363,7 @@ export function AgentsChat(props: {
           voice.listening
             ? "Ich höre zu …"
             : activeBot
-              ? `Nachricht an ${activeBot.name}`
+              ? `Nachricht an ${displayBotName(activeBot.name)}`
               : "Frag Osirus irgendetwas …"
         }
         aria-label="Nachricht"
@@ -1400,7 +1437,7 @@ export function AgentsChat(props: {
             onClick={toggleReadAloud}
             aria-pressed={readAloud}
             aria-label="Vorlesen"
-            title={`${room.bot.name} antwortet laut; ein gesprochener Satz wird gleich gesendet`}
+            title={`${displayBotName(room.bot.name)} antwortet laut; ein gesprochener Satz wird gleich gesendet`}
           >
             {readAloud ? (
               <Volume2 size={16} aria-hidden="true" />
@@ -1416,7 +1453,7 @@ export function AgentsChat(props: {
             title="Osirus wählt für jede Aufgabe das passende Modell"
           >
             <Sparkles size={13} aria-hidden="true" />
-            {activeBot ? activeBot.name : "Auto"}
+            {activeBot ? displayBotName(activeBot.name) : "Auto"}
           </span>
         )}
         <span className="ac-composer-spacer" />
@@ -1459,10 +1496,25 @@ export function AgentsChat(props: {
   return (
     <div className={cx("ac", empty && "ac-empty")}>
       <TopBar
-        title={title ?? (room ? room.bot.name : "Agents")}
+        title={title ?? (room ? displayBotName(room.bot.name) : "Agents")}
         titleAs="p"
         actions={
           <>
+            {room ? (
+              <button
+                type="button"
+                className={cx(
+                  "btn btn-secondary btn-sm",
+                  voice.inCall && "btn-primary",
+                )}
+                aria-pressed={voice.inCall}
+                title="Sprachgespräch im Browser, kein Telefonanruf"
+                onClick={toggleCall}
+              >
+                <Phone size={14} aria-hidden="true" />
+                {voice.inCall ? "Auflegen" : "Anrufen"}
+              </button>
+            ) : null}
             {room ? (
               <button
                 type="button"
@@ -1479,10 +1531,17 @@ export function AgentsChat(props: {
           </>
         }
       />
+      {room && (voice.inCall || callNote) ? (
+        <p className="ac-call" role="status">
+          {voice.inCall
+            ? `Gespräch mit ${displayBotName(room.bot.name)} in diesem Browser. Osirus hört zu und liest Antworten vor. Es wird kein Audio gespeichert. Das ist kein Telefonnetz. Eine Nummer wählt der Bot nur nach deiner Freigabe.`
+            : callNote}
+        </p>
+      ) : null}
       {room && computerOpen ? (
         <BotComputerDrawer
           botId={room.bot.id}
-          botName={room.bot.name}
+          botName={displayBotName(room.bot.name)}
           onClose={() => setComputerOpen(false)}
         />
       ) : null}
@@ -1495,7 +1554,7 @@ export function AgentsChat(props: {
               state={orbState}
               className="room-hero-orb"
             />
-            <h1 className="ac-hero-title">{room.bot.name}</h1>
+            <h1 className="ac-hero-title">{displayBotName(room.bot.name)}</h1>
             <p className="ac-hero-sub">
               {room.role ?? "Dein Bot"}
               {props.greetingName
@@ -1582,7 +1641,8 @@ export function AgentsChat(props: {
                     aria-pressed={bot.id === botId}
                     onClick={() => setBotId(bot.id === botId ? null : bot.id)}
                   >
-                    <BotOrb seed={bot.id} size={16} /> {bot.name}
+                    <BotOrb seed={bot.id} size={16} />{" "}
+                    {displayBotName(bot.name)}
                   </button>
                 ))}
                 <Link
@@ -1604,7 +1664,9 @@ export function AgentsChat(props: {
             {room ? (
               <div className="room-strip">
                 <BotOrb seed={room.bot.id} size={30} state={orbState} />
-                <span className="room-strip-name">{room.bot.name}</span>
+                <span className="room-strip-name">
+                  {displayBotName(room.bot.name)}
+                </span>
                 {room.role ? (
                   <span className="room-strip-role">{room.role}</span>
                 ) : null}
@@ -1616,8 +1678,10 @@ export function AgentsChat(props: {
                 message={message}
                 botName={
                   message.botId
-                    ? (botsById.get(message.botId)?.name ??
-                      (room?.bot.id === message.botId ? room.bot.name : "Bot"))
+                    ? displayBotName(
+                        botsById.get(message.botId)?.name ??
+                          (room?.bot.id === message.botId ? room.bot.name : ""),
+                      )
                     : null
                 }
                 botSeed={message.botId ?? null}
@@ -1650,6 +1714,55 @@ export function AgentsChat(props: {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Files, folders and outputs the bot's computer produced for this answer.
+ * Each one downloads straight from the bot's machine, so what the bot built
+ * (a report, a script, a dataset, a folder's contents) is handed over, not
+ * only described -- Grok/OpenAI-bot style.
+ */
+function ComputerFilesPanel(props: {
+  files: Array<{ path: string; size: number | null }>;
+  botId: string | null | undefined;
+}) {
+  return (
+    <section className="ac-computer" aria-label="Artefakte">
+      <p className="ac-computer-title">
+        <FileText size={14} aria-hidden="true" /> Artefakte
+        <span className="ac-computer-status">
+          {props.files.length} {props.files.length === 1 ? "Datei" : "Dateien"}
+        </span>
+      </p>
+      <ul className="ac-files">
+        {props.files.map((file) => (
+          <li key={file.path} className="ac-file">
+            <FileText size={13} aria-hidden="true" className="ac-file-icon" />
+            <span className="ac-file-path">{file.path}</span>
+            {file.size !== null ? (
+              <span className="ac-file-size">
+                {file.size < 1024
+                  ? `${file.size} B`
+                  : `${(file.size / 1024).toFixed(1)} KB`}
+              </span>
+            ) : null}
+            {props.botId ? (
+              <a
+                className="ac-file-download"
+                href={`/api/agents/${props.botId}/computer/file?path=${encodeURIComponent(
+                  file.path,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ArrowDown size={12} aria-hidden="true" /> Herunterladen
+              </a>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

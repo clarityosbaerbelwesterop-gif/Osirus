@@ -157,7 +157,25 @@ export async function mockApis(
     },
   ]);
   await page.route("**/api/health", (route) => json(route, HEALTHY));
-  await page.route("**/api/models", (route) => json(route, MODELS_FIXTURE));
+  await page.route("**/api/models/code", (route) =>
+    json(route, MODELS_FIXTURE),
+  );
+  await page.route("**/api/models", (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/code")) {
+      return json(route, MODELS_FIXTURE);
+    }
+    const { models, ...rest } = MODELS_FIXTURE;
+    return json(route, {
+      ...rest,
+      models: models.map(({ id, tier, free, reasoning, contextLength }) => ({
+        id,
+        tier,
+        free,
+        reasoning,
+        contextLength,
+      })),
+    });
+  });
   await page.route("**/api/chat/stream", (route) => {
     record(route);
     return route.fulfill({

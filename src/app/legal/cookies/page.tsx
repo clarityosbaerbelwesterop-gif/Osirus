@@ -104,22 +104,22 @@ export default function CookiesPage() {
               <td>osirus.code.model</td>
               <td>localStorage</td>
               <td>
-                Das Modell, das du in Code gewählt hast, nur wenn du eines
-                wählst.
+                Deine Modellwahl in Code: „auto“ oder eine undurchsichtige
+                Kennung aus dem Katalog. Kein Anbietername.
               </td>
               <td>§ 25 Abs. 2 Nr. 2 TDDDG</td>
-              <td>bis du es änderst oder den Browserspeicher löschst</td>
+              <td>bis du sie änderst oder löschst</td>
             </tr>
             <tr>
-              <td>osirus.models.v5</td>
+              <td>osirus.models.v5.code</td>
               <td>localStorage</td>
               <td>
-                Kopie der Liste verfügbarer Modelle, damit die Auswahl sofort
-                erscheint, während eine aktuelle Liste lädt. Enthält keine
-                personenbezogenen Daten.
+                Die Modellliste für die Auswahl in Code, inklusive Anzeigename,
+                damit die Liste sofort da ist. Bot-Karten und der Chat lesen sie
+                nicht.
               </td>
               <td>§ 25 Abs. 2 Nr. 2 TDDDG</td>
-              <td>24 Stunden, danach wird sie neu geladen</td>
+              <td>1 Tag</td>
             </tr>
           </tbody>
         </table>
@@ -134,10 +134,13 @@ export default function CookiesPage() {
 
       <h2>4. Mikrofon</h2>
       <p>
-        Für das Diktieren fragt dein Browser nach der Erlaubnis, das Mikrofon zu
-        nutzen. Diese Erlaubnis verwaltet dein Browser; Osirus speichert sie
-        nicht. Du kannst sie in den Einstellungen deines Browsers jederzeit
-        entziehen. Einzelheiten zur Verarbeitung stehen in Abschnitt 11 der{" "}
+        Für das Diktieren und für „Anrufen“ bei einem Bot fragt dein Browser
+        nach der Erlaubnis, das Mikrofon zu nutzen. Osirus erhält nur den
+        erkannten Text und speichert kein Audio. Ein Anruf auf eine
+        Telefonnummer wird erst gewählt, nachdem du ihn freigegeben hast. Diese
+        Erlaubnis verwaltet dein Browser; Osirus speichert sie nicht. Du kannst
+        sie in den Einstellungen deines Browsers jederzeit entziehen.
+        Einzelheiten zur Verarbeitung stehen in Abschnitt 11 der{" "}
         <Link href="/legal/privacy">Datenschutzerklärung</Link>.
       </p>
 
@@ -158,7 +161,7 @@ export default function CookiesPage() {
         Voreinstellungen.
       </p>
 
-      <p>Stand: 29. Oktober 2026.</p>
+      <p>Stand: 4. Dezember 2026.</p>
     </article>
   );
 }

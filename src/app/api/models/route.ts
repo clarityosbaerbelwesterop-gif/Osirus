@@ -14,9 +14,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * The models Code offers the signed-in person, best first, and the default
- * (the strongest coding model). Names and classes only: no service names,
- * no internal references.
+ * Opaque ids and classes for a signed-in session. Display names stay on
+ * the server. Code does not show a picker; the server chooses.
  */
 export async function GET() {
   const session = await loadProductSession();

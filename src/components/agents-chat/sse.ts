@@ -9,6 +9,12 @@ export type ComputerStepView = {
   durationMs: number;
 };
 
+/** A file the bot's computer produced, shown as a downloadable artifact. */
+export type ComputerArtifactView = {
+  path: string;
+  size: number | null;
+};
+
 export type ChatStreamEvent =
   | {
       type: "start";
@@ -42,12 +48,12 @@ export type ChatStreamEvent =
   /** The bot's cloud computer: starting up, then each command it ran. */
   | { type: "computer"; phase: "open" }
   | { type: "computer"; step: ComputerStepView }
+  /** Files the bot's computer produced, downloadable as artifacts. */
+  | { type: "artifacts"; files: ComputerArtifactView[] }
   | {
       type: "done";
       messageId: string | null;
       latencyMs: number;
-      /** The model that wrote the answer (a model name, no service). */
-      model?: string | null;
       /** Served from the answer cache: no model call, nothing charged. */
       cached?: boolean;
       usage?: { inputTokens?: number; outputTokens?: number };

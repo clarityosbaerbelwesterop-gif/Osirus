@@ -6,7 +6,8 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 // One real session on the live site, recorded as the landing page's product
 // trailer (owner's request 2026-12-02: show Code and Bots at work). Sign-up
 // with the age check, a question to Agents, a bot that computes on its own
-// cloud computer and answers from the real output, Code fixing a real bug in
+// workspace (a sandboxed Linux environment) and answers from the real output,
+// Code fixing a real bug in
 // the demo project with the tests and the approvals, the prices. Nothing is
 // staged: every answer, command and diff comes from the live service.
 //
@@ -318,7 +319,7 @@ test("Osirus at work, recorded on the live site", async () => {
   await realTime();
   await pause(1_800);
 
-  // 3. A bot with its own cloud computer, computing for real.
+  // 3. A bot computing for real in its own workspace.
   scene("bot");
   await page.goto("/app/agents");
   await caption("Bots: dein Team aus Spezialisten", "jeder mit eigener Rolle");
@@ -342,8 +343,8 @@ test("Osirus at work, recorded on the live site", async () => {
   await press(form.getByRole("button", { name: "Bot anlegen und chatten" }));
   await page.waitForURL(/\/app\/agents\/[0-9a-f-]{36}/, { timeout: 30_000 });
   await caption(
-    "Ada hat ihren eigenen Cloud-Computer",
-    "sie rechnet wirklich, statt zu raten",
+    "Ada rechnet in ihrem eigenen Arbeitsbereich",
+    "mit Python, statt zu raten",
   );
   const botComposer = page.getByRole("textbox", { name: "Nachricht" });
   await botComposer.click();
@@ -359,7 +360,7 @@ test("Osirus at work, recorded on the live site", async () => {
     page.locator(".ac-computer-step .ac-computer-ok").first(),
   ).toBeVisible({ timeout: 150_000 });
   await realTime();
-  await caption("Befehl ausgeführt, Ausgabe geprüft", "auf Adas Computer");
+  await caption("Befehl ausgeführt, Ausgabe geprüft", "in Adas Arbeitsbereich");
   await step.scrollIntoViewIfNeeded();
   await pause(2_600);
   await fastForward(4);

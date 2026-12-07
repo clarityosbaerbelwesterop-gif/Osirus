@@ -1,3 +1,5 @@
+import { displayBotName } from "./bot-name";
+
 /**
  * Who speaks in a group chat.
  *
@@ -20,10 +22,16 @@ export function agentsMentioned(
   for (const agent of members) {
     const name = agent.name.trim();
     if (!name) continue;
-    const pattern = new RegExp(`@${escapeRegExp(name)}(?=$|[\\s.,!?;:])`, "gi");
-    for (const match of content.matchAll(pattern)) {
-      if (match.index === undefined) continue;
-      hits.push({ agent, index: match.index, length: name.length });
+    const labels = new Set([name, displayBotName(name)]);
+    for (const label of labels) {
+      const pattern = new RegExp(
+        `@${escapeRegExp(label)}(?=$|[\\s.,!?;:])`,
+        "gi",
+      );
+      for (const match of content.matchAll(pattern)) {
+        if (match.index === undefined) continue;
+        hits.push({ agent, index: match.index, length: label.length });
+      }
     }
   }
   hits.sort((a, b) => a.index - b.index || b.length - a.length);

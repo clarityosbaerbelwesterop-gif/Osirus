@@ -6,6 +6,7 @@ import { completeGateway } from "../gateway/stream";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
 import { sandboxErrorSummary } from "../sandbox/error-summary";
+import { redact } from "../security/redact";
 import {
   COMPUTER_FILES_MAX_BYTES,
   type ComputerFiles,
@@ -47,6 +48,9 @@ export type ComputerPlanner = (
   reason: string;
 } | null>;
 
+/** Unusable plans in one step. The next model may answer; a third does not. */
+const MAX_UNPARSABLE_PLANS = 2;
+
 /** Planner backed by the bot's models; any failure means "no command". */
 export function modelPlanner(input: {
   identity: ProductIdentity;
@@ -63,6 +67,7 @@ export function modelPlanner(input: {
       steps,
     });
     const skipped = new Set<string>();
+    let unparsable = 0;
     for (const model of input.models.slice(0, PLAN_MODELS)) {
       if (input.signal?.aborted) return null;
       if (skipped.has(model.provider)) continue;
@@ -78,35 +83,45 @@ export function modelPlanner(input: {
           temperature: 0,
           signal: input.signal ? AbortSignal.any([input.signal, limit]) : limit,
         });
-        await recordGatewayCall({
-          identity: input.identity,
-          model,
-          surface: "ai",
-          sessionId: input.sessionId,
-          status: "completed",
-          usage: {
-            ...result.usage,
-            inputTokens:
-              result.usage.inputTokens ??
-              estimateTokens(messages.map((entry) => entry.content).join("\n")),
-            outputTokens:
-              result.usage.outputTokens ?? estimateTokens(result.text),
-          },
-          latencyMs: Date.now() - started,
-        }).catch(() => undefined);
+        const usage = {
+          ...result.usage,
+          inputTokens:
+            result.usage.inputTokens ??
+            estimateTokens(messages.map((entry) => entry.content).join("\n")),
+          outputTokens:
+            result.usage.outputTokens ?? estimateTokens(result.text),
+        };
+        const note = (status: "completed" | "failed", errorCode?: string) =>
+          recordGatewayCall({
+            identity: input.identity,
+            model,
+            surface: "ai",
+            sessionId: input.sessionId,
+            status,
+            usage,
+            latencyMs: Date.now() - started,
+            errorCode,
+          }).catch(() => undefined);
         const next = parseComputerStep(result.text);
         if (next) {
+          await note("completed");
           logPlan(model.ref, "command");
           return next;
         }
-        // A clear "no command" is the planner's answer; anything else (prose,
-        // broken JSON) is a planner that did not follow the format, so the
-        // next model gets the question.
+        // A clear "no command" is a real answer. Prose or broken JSON is
+        // not: it is recorded as failed, so it does not spend quota, and
+        // the next model may try once. A second unusable reply ends the
+        // step instead of asking every remaining model.
         if (declinesComputer(result.text)) {
+          await note("completed");
           logPlan(model.ref, "declined");
           return null;
         }
+        unparsable += 1;
+        await note("failed", "invalid_json");
         logPlan(model.ref, "unparsable");
+        if (unparsable >= MAX_UNPARSABLE_PLANS) return null;
+        continue;
       } catch (error) {
         const code = (error as { code?: unknown } | null)?.code;
         if (typeof code === "string" && PROVIDER_WIDE_CODES.has(code))
@@ -259,21 +274,111 @@ export async function runStep(
     timeoutMs: (line.seconds + 15) * 1000,
     signal,
   });
+  // The command itself stays a file. The journal line is another file, so
+  // the shell line that appends it never contains the command.
+  await rememberRun(machine, {
+    command,
+    exitCode: result.exitCode,
+  });
+  // The output goes back to the model and onto the person's screen: a key
+  // a command printed (an env dump, a config file) is removed first.
   return {
     exitCode: result.exitCode,
-    output:
+    output: redact(
       `${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`.trim(),
+    ),
     durationMs: result.durationMs,
   };
 }
 
+/**
+ * Append one finished command to the working folder. The folder is what
+ * survives the machine going to sleep, so the Prozesse tab can still show
+ * what the bot ran. Failures here do not fail the command.
+ */
+export async function rememberRun(
+  machine: SandboxHandle,
+  entry: { command: string; exitCode: number | null },
+) {
+  const command = entry.command.replace(/\s+/g, " ").trim().slice(0, 400);
+  if (!command) return;
+  const line = JSON.stringify({
+    id: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    command,
+    status: "exited",
+    exit_code: entry.exitCode,
+  });
+  try {
+    await machine.writeFiles([
+      { path: ".osirus/run-line.json", content: `${line}\n` },
+    ]);
+    await machine.runCommand({
+      cmd: "bash",
+      args: [
+        "-c",
+        "mkdir -p work/.osirus && cat .osirus/run-line.json >> work/.osirus/runs.jsonl && tail -n 40 work/.osirus/runs.jsonl > work/.osirus/runs.jsonl.tmp && mv work/.osirus/runs.jsonl.tmp work/.osirus/runs.jsonl && rm -f .osirus/run-line.json",
+      ],
+      timeoutMs: 10_000,
+    });
+  } catch {
+    // The answer still stands when the journal cannot be written.
+  }
+}
+
+/** A file the bot's computer produced during a run, shown as an artifact. */
+export type ComputerArtifact = {
+  /** Path relative to the working folder, e.g. "report.md" or "out/data.csv". */
+  path: string;
+  /** Bytes, when the listing carried it. */
+  size: number | null;
+};
+
 export type ComputerRun = {
   steps: ComputerStep[];
+  /**
+   * Files the run created or changed in the working folder, listed from the
+   * machine itself. Shown as downloadable artifacts under the answer, so a
+   * bot that built files, folders or a program's outputs (Grok/OpenAI-style)
+   * hands them to the person instead of only describing them.
+   */
+  files: ComputerArtifact[];
   /** Why the computer could not be used, when it could not. */
   error: string | null;
   /** Stops the machine (files kept); call after the answer is sent. */
   release: () => Promise<void>;
 };
+
+/**
+ * The files the machine's working folder holds right now, as artifacts.
+ * Listed from the machine itself (find, depth-limited, sizes only): what the
+ * bot built is what the person gets, not what the model says it built.
+ * Runs before the machine stops, so the answer can carry the artifacts.
+ */
+export async function listWorkFiles(
+  machine: SandboxHandle,
+): Promise<ComputerArtifact[]> {
+  const result = await machine
+    .runCommand({
+      cmd: "bash",
+      args: [
+        "-c",
+        `cd work 2>/dev/null && find . -type f -not -path '*/.git/*' -not -path './.osirus/*' -not -path '*/.osirus/*' -printf '%s\\t%p\\n' 2>/dev/null | head -200`,
+      ],
+      timeoutMs: 15_000,
+    })
+    .catch(() => null);
+  if (!result || result.exitCode !== 0) return [];
+  const files: ComputerArtifact[] = [];
+  for (const line of result.stdout.split("\n")) {
+    const [sizeRaw, ...rest] = line.split("\t");
+    const path = rest.join("\t").replace(/^\.\//, "").trim();
+    if (!path) continue;
+    const size = Number(sizeRaw);
+    files.push({ path, size: Number.isFinite(size) && size > 0 ? size : null });
+    if (files.length >= 100) break;
+  }
+  return files;
+}
 
 /**
  * Plan, run, look at the output, plan again, up to COMPUTER_MAX_STEPS. The
@@ -293,6 +398,7 @@ export async function runComputer(input: {
   budgetMs?: number;
 }): Promise<ComputerRun> {
   const steps: ComputerStep[] = [];
+  const files: ComputerArtifact[] = [];
   let machine: SandboxHandle | null = null;
   const release = async () => {
     if (!machine) return;
@@ -302,7 +408,7 @@ export async function runComputer(input: {
   const deadline =
     Date.now() + Math.min(COMPUTER_BUDGET_MS, input.budgetMs ?? Infinity);
   if (!input.driver.availability().configured)
-    return { steps, error: "not_configured", release };
+    return { steps, files, error: "not_configured", release };
   try {
     while (
       steps.length < COMPUTER_MAX_STEPS &&
@@ -311,6 +417,13 @@ export async function runComputer(input: {
       if (input.signal?.aborted) break;
       const next = await input.plan(steps, { deadline });
       if (!next) break;
+      // A planner that asks for the same command a third time in a row is
+      // stuck: its output will not change, so the run ends instead of
+      // spending the remaining steps and quota on it.
+      if (repeatsItself(steps, next.command)) {
+        logPlan("loop", "repeated");
+        break;
+      }
       if (!machine) {
         input.onOpen?.();
         machine = await openComputer(
@@ -334,16 +447,33 @@ export async function runComputer(input: {
       steps.push(step);
       input.onStep?.(step);
     }
-    return { steps, error: null, release };
+    // List what the run built before the machine stops, so the answer can
+    // carry the artifacts. The listing is the machine's own answer.
+    if (machine) files.push(...(await listWorkFiles(machine).catch(() => [])));
+    return { steps, files, error: null, release };
   } catch (error) {
-    if (input.signal?.aborted) return { steps, error: "cancelled", release };
+    if (input.signal?.aborted)
+      return { steps, files, error: "cancelled", release };
     // The cause for the operator (credentials removed); a code for callers.
     console.error(
       "bot.computer failed",
       JSON.stringify(sandboxErrorSummary(error)),
     );
-    return { steps, error: "computer_failed", release };
+    return { steps, files, error: "computer_failed", release };
   }
+}
+
+/** Times the same command may run back to back before the run stops. */
+export const COMPUTER_REPEAT_LIMIT = 2;
+
+/** The command is the same as the last COMPUTER_REPEAT_LIMIT ones. */
+export function repeatsItself(steps: ComputerStep[], command: string) {
+  const same = (value: string) => value.replace(/\s+/g, " ").trim();
+  const recent = steps.slice(-COMPUTER_REPEAT_LIMIT);
+  return (
+    recent.length === COMPUTER_REPEAT_LIMIT &&
+    recent.every((step) => same(step.command) === same(command))
+  );
 }
 
 /**

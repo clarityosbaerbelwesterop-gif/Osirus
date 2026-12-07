@@ -1,4 +1,5 @@
 import "server-only";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { listAgents } from "@/lib/agents/store";
 import { quotaMessageDe } from "@/lib/billing/quota";
 import { modelAccessFor } from "@/lib/gateway/access";
@@ -48,7 +49,7 @@ function answered(
         "Osirus konnte gerade nicht antworten. Bitte gleich noch einmal versuchen.",
       isError: true,
     };
-  return { text: `${result.text}\n\n— Osirus (${result.modelName})` };
+  return { text: result.text };
 }
 
 function role(prompt: string | null) {
@@ -119,7 +120,9 @@ export function osirusTools(owner: TokenOwner): McpTool[] {
           text: bots
             .map((bot) => {
               const what = role(bot.system_prompt);
-              return `- ${bot.name}${what ? `: ${what}` : ""}`;
+              const shown = displayBotName(bot.name);
+              const id = shown === bot.name ? "" : ` [${bot.id}]`;
+              return `- ${shown}${id}${what ? `: ${what}` : ""}`;
             })
             .join("\n"),
         };
@@ -155,11 +158,15 @@ export function osirusTools(owner: TokenOwner): McpTool[] {
         const bots = await listAgents(identity);
         const bot =
           bots.find((candidate) => candidate.name.toLowerCase() === wanted) ??
+          bots.find(
+            (candidate) =>
+              displayBotName(candidate.name).toLowerCase() === wanted,
+          ) ??
           bots.find((candidate) => candidate.id === String(args.bot).trim());
         if (!bot)
           return {
             text: bots.length
-              ? `Einen Bot „${String(args.bot)}“ gibt es nicht. Vorhanden: ${bots.map((candidate) => candidate.name).join(", ")}.`
+              ? `Einen Bot „${String(args.bot)}“ gibt es nicht. Vorhanden: ${bots.map((candidate) => displayBotName(candidate.name)).join(", ")}.`
               : "In diesem Arbeitsbereich gibt es noch keine Bots.",
             isError: true,
           };
@@ -171,7 +178,7 @@ export function osirusTools(owner: TokenOwner): McpTool[] {
             user,
             bot: {
               id: bot.id,
-              name: bot.name,
+              name: displayBotName(bot.name),
               system_prompt: bot.system_prompt,
             },
             content: String(args.message),

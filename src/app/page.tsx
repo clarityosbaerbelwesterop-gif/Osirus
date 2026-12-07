@@ -18,6 +18,13 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+// The product trailer was recorded before the 4 Dec 2026 copy fixes: it
+// shows model names and its captions call the bots' workspace a "Cloud-
+// Computer" (burned into the picture). It stays off until it is re-recorded
+// (manual workflow product-trailer.yml), then flip
+// this to true.
+const SHOW_TRAILER = false;
+
 export default async function HomePage() {
   const { data: session } = await auth
     .getSession()
@@ -89,9 +96,11 @@ export default async function HomePage() {
           <Link className="ln-nav-section" href="/sicherheit">
             Sicherheit
           </Link>
-          <a className="ln-nav-section" href="#video">
-            Video
-          </a>
+          {SHOW_TRAILER ? (
+            <a className="ln-nav-section" href="#video">
+              Video
+            </a>
+          ) : null}
           <Link className="ln-nav-login" href="/auth/sign-in">
             Anmelden
           </Link>
@@ -228,43 +237,44 @@ export default async function HomePage() {
           </p>
         </section>
 
-        <section
-          className="ln-wrap ln-trailer"
-          id="video"
-          aria-labelledby="trailer-title"
-        >
-          <h2 id="trailer-title" className="ln-overline">
-            So arbeitet Osirus
-          </h2>
-          <p className="ln-trailer-lede">
-            Eine echte Sitzung, aufgenommen auf osirus-ai.com mit einem
-            Test-Konto: Ein Bot rechnet auf seinem eigenen Cloud-Computer, Code
-            findet und behebt einen Fehler, mit Tests und deiner Freigabe.
-          </p>
-          <video
-            className="ln-video"
-            controls
-            muted
-            playsInline
-            preload="none"
-            poster="/trailer/osirus-trailer-poster.jpg"
-            aria-describedby="trailer-note"
+        {SHOW_TRAILER ? (
+          <section
+            className="ln-wrap ln-trailer"
+            id="video"
+            aria-labelledby="trailer-title"
           >
-            <source src="/trailer/osirus-trailer.webm" type="video/webm" />
-            <source src="/trailer/osirus-trailer.mp4" type="video/mp4" />
-            <track
-              kind="captions"
-              src="/trailer/osirus-trailer.de.vtt"
-              srcLang="de"
-              label="Deutsch"
-              default
-            />
-          </video>
-          <p id="trailer-note" className="ln-facts">
-            Ohne Ton, mit Untertiteln · Wartezeiten im Zeitraffer, im Bild
-            markiert · Das Test-Konto wurde nach der Aufnahme gelöscht
-          </p>
-        </section>
+            <h2 id="trailer-title" className="ln-overline">
+              So arbeitet Osirus
+            </h2>
+            <p className="ln-trailer-lede">
+              Eine echte Sitzung, aufgenommen auf osirus-ai.com mit einem
+              Test-Konto: anmelden, fragen, Bots, Code, Preise.
+            </p>
+            <video
+              className="ln-video"
+              controls
+              muted
+              playsInline
+              preload="none"
+              poster="/trailer/osirus-trailer-poster.jpg"
+              aria-describedby="trailer-note"
+            >
+              <source src="/trailer/osirus-trailer.webm" type="video/webm" />
+              <source src="/trailer/osirus-trailer.mp4" type="video/mp4" />
+              <track
+                kind="captions"
+                src="/trailer/osirus-trailer.de.vtt"
+                srcLang="de"
+                label="Deutsch"
+                default
+              />
+            </video>
+            <p id="trailer-note" className="ln-facts">
+              Ohne Ton, mit Untertiteln · Das Test-Konto wurde nach der Aufnahme
+              gelöscht
+            </p>
+          </section>
+        ) : null}
 
         <section className="ln-wrap ln-close" aria-labelledby="start-title">
           <h2 id="start-title" className="ln-statement">

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { computerHonesty } from "@/lib/agents/computer-honesty";
 import { cx } from "../ui/cx";
 
 // A bot's cloud computer as Open Terminal shows it: a shell, the files in
@@ -181,6 +182,7 @@ export function BotComputerDrawer(props: {
           </button>
         ))}
       </div>
+      <p className="bc-note">{computerHonesty().summary}</p>
       {error ? (
         <p className="bc-error" role="alert">
           {error}
@@ -196,10 +198,7 @@ export function BotComputerDrawer(props: {
         <div className="bc-body">
           <div className="bc-history" aria-live="polite">
             {history.length === 0 ? (
-              <p className="bc-note">
-                Linux mit Python, Node, pip und npm. Dateien bleiben zwischen
-                Gesprächen erhalten. Internet nur für Paketquellen.
-              </p>
+              <p className="bc-note">Noch kein Befehl in diesem Gespräch.</p>
             ) : (
               history.map((item) => (
                 <div key={item.id} className="bc-run">
@@ -274,36 +273,40 @@ export function BotComputerDrawer(props: {
             </div>
           ) : (
             <ul className="bc-list">
-              {(entries ?? []).map((entry) => (
-                <li key={entry.name}>
-                  <button
-                    type="button"
-                    className="bc-entry"
-                    onClick={() =>
-                      entry.type === "directory"
-                        ? void loadFiles(join(entry.name))
-                        : void guarded(async () => {
-                            const result = await call<{ content: string }>(
-                              props.botId,
-                              { action: "read", path: join(entry.name) },
-                            );
-                            setFile({
-                              path: join(entry.name),
-                              content: result.content ?? "",
-                            });
-                          })
-                    }
-                  >
-                    {entry.type === "directory" ? (
-                      <Folder size={14} aria-hidden="true" />
-                    ) : (
-                      <FileText size={14} aria-hidden="true" />
-                    )}
-                    {entry.name}
-                  </button>
-                </li>
-              ))}
-              {entries && entries.length === 0 ? (
+              {(entries ?? [])
+                .filter((entry) => entry.name !== ".osirus")
+                .map((entry) => (
+                  <li key={entry.name}>
+                    <button
+                      type="button"
+                      className="bc-entry"
+                      onClick={() =>
+                        entry.type === "directory"
+                          ? void loadFiles(join(entry.name))
+                          : void guarded(async () => {
+                              const result = await call<{ content: string }>(
+                                props.botId,
+                                { action: "read", path: join(entry.name) },
+                              );
+                              setFile({
+                                path: join(entry.name),
+                                content: result.content ?? "",
+                              });
+                            })
+                      }
+                    >
+                      {entry.type === "directory" ? (
+                        <Folder size={14} aria-hidden="true" />
+                      ) : (
+                        <FileText size={14} aria-hidden="true" />
+                      )}
+                      {entry.name}
+                    </button>
+                  </li>
+                ))}
+              {entries &&
+              entries.filter((entry) => entry.name !== ".osirus").length ===
+                0 ? (
                 <li className="bc-note">Noch keine Dateien.</li>
               ) : null}
             </ul>
@@ -354,7 +357,10 @@ export function BotComputerDrawer(props: {
               </li>
             ))}
             {processes && processes.length === 0 ? (
-              <li className="bc-note">Keine Prozesse.</li>
+              <li className="bc-note">
+                Gerade läuft nichts. Befehle aus dem Chat und aus diesem
+                Terminal bleiben hier stehen, auch wenn sie schon fertig sind.
+              </li>
             ) : null}
           </ul>
         </div>

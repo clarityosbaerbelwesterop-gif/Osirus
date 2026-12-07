@@ -68,14 +68,14 @@ function steps(name: string | null): Step[] {
       id: "bots",
       icon: Bot,
       title: "Bots: deine Spezialisten",
-      body: "Lege Bots mit einer festen Rolle an, etwa Software-Engineer, Jurist oder Übersetzer. Jeder Bot arbeitet mit einem festen Modell, das zu seiner Rolle passt; Experten bekommen automatisch ein Top-Modell.",
+      body: "Lege Bots mit einer festen Rolle an, etwa Software-Engineer, Jurist oder Übersetzer. Osirus wählt die Stärke passend zur Rolle.",
       action: { label: "Bots ansehen", href: "/app/agents" },
     },
     {
       id: "code",
       icon: Code2,
       title: "Code: dein Entwickler",
-      body: "Verbinde GitHub, wähle ein Repository und beschreibe die Aufgabe. Code liest den Code, ändert ihn, führt Tests aus und öffnet einen Pull Request. Nur hier wählst du das Modell selbst.",
+      body: "Verbinde GitHub, wähle ein Repository und beschreibe die Aufgabe. Code liest den Code, ändert ihn, führt Tests aus und öffnet einen Pull Request. Das Modell wählt Osirus.",
       action: { label: "Code öffnen", href: "/app/coding" },
     },
     {

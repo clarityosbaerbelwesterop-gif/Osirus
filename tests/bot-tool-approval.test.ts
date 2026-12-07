@@ -10,6 +10,7 @@ import { createTestDatabase, type TestDatabase } from "./helpers/pglite";
 const holder = vi.hoisted(() => ({
   db: null as TestDatabase | null,
   calls: 0,
+  fingerprint: "fp-1",
 }));
 
 vi.mock("server-only", () => ({}));
@@ -29,6 +30,7 @@ vi.mock("../src/lib/connectors/mcp-store", () => ({
       title: "Nachricht senden",
       summary: "Sendet eine Nachricht.",
       trust: "mcp",
+      definitionFingerprint: holder.fingerprint,
       effect: "external",
       risk: "medium",
       arms: ["general"],
@@ -55,7 +57,7 @@ afterAll(async () => {
   await db?.close();
 });
 
-async function pendingRequest() {
+async function pendingRequest(fingerprint?: string) {
   const identity = await db.seedTenant(
     `tool-${Math.random().toString(36).slice(2, 7)}`,
   );
@@ -76,6 +78,7 @@ async function pendingRequest() {
         arguments: { text: "Hallo" },
         reason: "Die Person bat darum.",
         status: "pending",
+        ...(fingerprint ? { definitionFingerprint: fingerprint } : {}),
       },
     },
   });
@@ -117,6 +120,32 @@ describe("approving a bot's tool call", () => {
     ]);
     expect(declined?.status).toBe("denied");
     expect(approved?.status).toBe("denied");
+    expect(holder.calls).toBe(0);
+  });
+
+  it("runs a call whose definition fingerprint still matches the request", async () => {
+    holder.calls = 0;
+    holder.fingerprint = "fp-1";
+    const { identity, sessionId, messageId } = await pendingRequest("fp-1");
+    const decided = await decideToolRequest(identity as never, {
+      sessionId,
+      messageId,
+      approve: true,
+    });
+    expect(decided?.status).toBe("done");
+    expect(holder.calls).toBe(1);
+  });
+
+  it("refuses a call whose tool definition changed after the request was planned", async () => {
+    holder.calls = 0;
+    holder.fingerprint = "fp-2";
+    const { identity, sessionId, messageId } = await pendingRequest("fp-1");
+    const decided = await decideToolRequest(identity as never, {
+      sessionId,
+      messageId,
+      approve: true,
+    });
+    expect(decided?.status).toBe("failed");
     expect(holder.calls).toBe(0);
   });
 });

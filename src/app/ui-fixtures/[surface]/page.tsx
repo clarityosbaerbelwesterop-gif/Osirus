@@ -128,6 +128,7 @@ export default async function FixturePage({
                 {
                   id: "m2",
                   role: "assistant",
+                  modelName: "Nemotron 3 Ultra 550B A55b",
                   reasoning:
                     "Polling und Notify parallel betreiben, dann umschalten. Rückweg muss jederzeit möglich sein.",
                   content:
@@ -177,6 +178,13 @@ export default async function FixturePage({
                   status: "active",
                   role: "Research Analyst",
                   tier: "top",
+                },
+                {
+                  id: "99999999-9999-4999-8999-999999999999",
+                  name: "7:€&:€;&;€;&",
+                  status: "active",
+                  role: null,
+                  tier: "balanced",
                 },
               ]}
               groups={[

@@ -10,7 +10,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const CHAT_SURFACES = ["ai", "bot"] as const;
 
-/** One message as the browser receives it: never which model wrote it. */
+/**
+ * One message as the browser receives it. The model that wrote it stays in
+ * the row for operators; it is not part of this object.
+ */
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -19,8 +22,6 @@ export type ChatMessage = {
   reasoning: string | null;
   botId: string | null;
   partial: boolean;
-  /** The model that wrote an answer (a model name, never a service). */
-  modelName?: string | null;
   /** The answer came from the answer cache: nothing was charged. */
   cached?: boolean;
   /** Web sources an answer cites as [n]. */
@@ -97,7 +98,6 @@ export function toChatMessage(row: MessageRow): ChatMessage | null {
     reasoning: text(meta.reasoning),
     botId: text(meta.botId),
     partial: meta.partial === true,
-    modelName: text(meta.modelName),
     cached: meta.cached === true,
     ...(Array.isArray(meta.sources) && meta.sources.length
       ? { sources: meta.sources as NonNullable<ChatMessage["sources"]> }

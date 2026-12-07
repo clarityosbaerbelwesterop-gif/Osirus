@@ -353,6 +353,8 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     console.log(
       `Models: ${body.models.length} listed, ${body.featuredIds?.length ?? 0} recommended`,
     );
+    expect(body.models.every((model) => !("name" in model))).toBe(true);
+    expect(JSON.stringify(body)).not.toMatch(/Nemotron|Qwen3|GPT-5/i);
     expect(body.featuredIds?.length ?? 0).toBeGreaterThan(0);
     expect(body.featuredIds!.length).toBeLessThanOrEqual(10);
     expect(body.featuredIds!.every((id) => ids.has(id))).toBe(true);
@@ -398,12 +400,9 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
       freeOnly: boolean;
     };
     const free = listed.models.filter((model) => model.free);
-    const pick =
-      free.find((model) => /haiku/i.test(model.name)) ??
-      free.find((model) => model.id !== listed.defaultId) ??
-      free[0];
+    const pick = free.find((model) => model.id !== listed.defaultId) ?? free[0];
     console.log(
-      `Free plan: ${listed.freeOnly}; ${free.length} Free model(s); picked ${pick?.name ?? "none"}`,
+      `Free plan: ${listed.freeOnly}; ${free.length} Free model(s); picked ${pick?.id ?? "none"}`,
     );
     expect(listed.freeOnly).toBe(true);
     expect(pick).toBeTruthy();

@@ -52,9 +52,16 @@ describe("product model allowlist", () => {
     expect(turns).not.toContain('z.enum(["rouge"');
     expect(hub).toContain("DEFAULT_PRODUCT_MODEL_ID");
     expect(hub).not.toContain('return "rouge"');
-    // Code offers the gateway's listed models; /api/runtime resolves the
-    // chosen reference against the same list before it pins a run.
+    // Code picks from the named catalog. Bot cards do not.
     expect(coding).toContain("useGatewayModels");
+    expect(coding).toContain("/api/models/code");
+    expect(coding).toContain("allowAuto");
     expect(coding).not.toContain('"rouge"');
+    const bots = readFileSync(
+      join(process.cwd(), "src/components/bots/bots-hub.tsx"),
+      "utf8",
+    );
+    expect(bots).toContain("never its model");
+    expect(bots).not.toContain("model.name");
   });
 });

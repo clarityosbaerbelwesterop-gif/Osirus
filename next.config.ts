@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { canonicalHostRedirects } from "./src/lib/http/canonical-host";
 import { staticContentSecurityPolicy } from "./src/lib/security/csp";
 
 const isDevelopment = process.env.NODE_ENV !== "production";
@@ -6,6 +7,15 @@ const isDevelopment = process.env.NODE_ENV !== "production";
 const config: NextConfig = {
   poweredByHeader: false,
   typedRoutes: true,
+  async redirects() {
+    return [
+      ...canonicalHostRedirects(),
+      // English paths people type or link to: the pages are German.
+      { source: "/pricing", destination: "/preise", permanent: true },
+      { source: "/help", destination: "/hilfe", permanent: true },
+      { source: "/login", destination: "/auth/sign-in", permanent: true },
+    ];
+  },
   async headers() {
     const common = [
       { key: "X-Content-Type-Options", value: "nosniff" },

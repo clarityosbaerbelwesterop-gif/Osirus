@@ -704,10 +704,12 @@ export async function resolveModelSelection(
   return resolveGatewayModel(value, options);
 }
 
-/** What pickers receive: a name and a class, never the service behind it. */
+/**
+ * What a signed-in customer can fetch. An opaque id and a class.
+ * The display name stays on the server: it is not a customer payload.
+ */
 export type PublicModel = {
   id: string;
-  name: string;
   tier: ModelTier;
   free: boolean;
   reasoning: boolean;
@@ -852,10 +854,20 @@ export function uniqueByName<T extends { name: string }>(models: readonly T[]) {
 export function publicModel(model: GatewayModel): PublicModel {
   return {
     id: publicModelId(model.ref),
-    name: model.name,
     tier: tierOf(model),
     free: model.free,
     reasoning: model.reasoning,
     contextLength: model.contextLength,
   };
+}
+
+/**
+ * The Code picker names the model. The name is the catalog label, never
+ * the provider or the reference. Chat, bot cards, SSE and GET /api/models
+ * keep using publicModel, which has no name.
+ */
+export type PublicCodeModel = PublicModel & { name: string };
+
+export function publicCodeModel(model: GatewayModel): PublicCodeModel {
+  return { ...publicModel(model), name: model.name };
 }

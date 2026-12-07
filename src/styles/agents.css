@@ -27,6 +27,14 @@
   scroll-padding-bottom: var(--space-16);
 }
 
+.ac-call {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 /* Empty state: greeting, composer, suggestions, bots */
 
 .ac-hero {
@@ -1208,6 +1216,13 @@
   font-weight: var(--weight-medium);
 }
 
+.coding-model-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
 /* Code */
 
 .code-hero {
@@ -1684,6 +1699,59 @@
   word-break: break-word;
   background: rgba(0, 0, 0, 0.35);
   color: #e5e7eb;
+}
+.ac-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ac-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: var(--text-xs, 0.75rem);
+  border-top: 1px solid var(--color-border);
+}
+.ac-file:first-child {
+  border-top: none;
+}
+.ac-file-icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.ac-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, monospace);
+}
+.ac-file-size {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--text-2xs, 0.6875rem);
+  color: var(--color-text-muted);
+  background: rgba(127, 127, 127, 0.12);
+}
+.ac-file-download {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: var(--text-2xs, 0.6875rem);
+  font-weight: 600;
+  color: var(--color-accent, #6366f1);
+  background: rgba(99, 102, 241, 0.12);
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.ac-file-download:hover {
+  background: rgba(99, 102, 241, 0.22);
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-computer-spin {

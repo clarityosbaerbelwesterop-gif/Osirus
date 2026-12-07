@@ -704,20 +704,22 @@ test("agents: an answer streams in, thinking shows its time, the thread joins th
   await expect(
     page.getByRole("button", { name: "Antwort kopieren" }),
   ).toBeVisible();
-  // Owner's decision 2026-12-01: the answer names the model that wrote it.
-  await expect(page.locator(".ac-answered-by")).toHaveText("Claude Sonnet 5.5");
+  await expect(page.locator(".ac-answered-by")).toHaveCount(0);
+  await expect(page.getByText("Claude Sonnet 5.5")).toHaveCount(0);
+  await expect(page.getByText(/Nemotron/)).toHaveCount(0);
   const sent = log.find((entry) => entry.path === "/api/chat/stream");
   expect(sent?.body).toMatchObject({ message: "Hallo", sessionId: null });
   expect(sent?.body).not.toHaveProperty("model");
   await expect(page.getByRole("link", { name: "Hallo" })).toBeVisible();
 });
 
-test("code: the model picker searches, picks with the keyboard and remembers the choice", async ({
+test("code: the model picker offers Auto and a catalog model", async ({
   page,
 }) => {
   await mockApis(page);
   await openSurface(page, "coding");
-  await page.getByRole("button", { name: /GPT-5/ }).click();
+  await expect(page.getByRole("button", { name: "Auto" })).toBeVisible();
+  await page.getByRole("button", { name: "Auto" }).click();
   const search = page.getByPlaceholder(/Modelle durchsuchen/);
   await expect(search).toBeFocused();
   await search.fill("llama");

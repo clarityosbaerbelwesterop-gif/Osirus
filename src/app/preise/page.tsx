@@ -29,7 +29,7 @@ function multipleOfPro(plan: PaidPlan) {
 
 const FEATURES = [
   "Agents: Chat mit Quellen, Dateien und Fotos",
-  "Bots mit eigener Rolle und eigenem Cloud-Computer",
+  "Bots mit eigener Rolle, Gedächtnis und eigenem Arbeitsbereich für Dateien und Code",
   "Code: Aufgaben im eigenen GitHub-Repository",
   "Automationen und Verbindungen (GitHub, MCP)",
 ];

@@ -63,12 +63,12 @@ describe("honest AI mode labels", () => {
         onInteractionChange: () => undefined,
       }),
     );
-    expect(html).toContain("Bald verfügbar");
     expect(html).not.toContain("DARUS");
     expect(html).not.toContain("ROUGE");
     expect(html).not.toContain("QUASNIR");
+    expect(html).not.toContain("UNOROUTER");
+    expect(html).not.toContain('aria-label="Modell"');
     expect(html).toContain("Kein nativer Checkpoint");
-    expect(html).toContain('aria-label="Modell"');
   });
 
   it("does not call the agent a model", () => {
@@ -82,8 +82,8 @@ describe("honest AI mode labels", () => {
       }),
     );
     expect(html).toContain(">Bereit<");
-    expect(html).toContain("nicht der Agent");
-    expect(html).toContain("Bald verfügbar");
+    expect(html).not.toContain('aria-label="Modell"');
     expect(html).not.toContain("ROUGE");
+    expect(html).not.toContain("QUASNIR");
   });
 });

@@ -105,6 +105,17 @@ beforeAll(async () => {
     model: freeModel,
     usage: { inputTokens: 5_000, outputTokens: 500 },
   });
+  // A failed call: the model refused before producing anything. It must be
+  // recorded (for diagnostics) but must not spend the person's budget.
+  // Production 2026-12-04: a GPT 6 call on the Ultra plan failed and the
+  // failed request consumed the whole quota.
+  await recordGatewayCall({
+    ...base,
+    status: "failed",
+    model: claude,
+    usage: { inputTokens: 1_000, outputTokens: 0 },
+    errorCode: "insufficient_credit",
+  });
 }, 120_000);
 
 afterAll(async () => {
@@ -141,6 +152,25 @@ describe("owner sign-ins (osirus.verified_owner_ids)", () => {
 describe("the owner's economics on the real schema", () => {
   it("counts only paid, uncached OpenRouter calls as spend", async () => {
     expect(await providerSpendUsd(7)).toBeCloseTo(0.1, 6);
+  });
+
+  it("charges a failed call nothing, while recording it for diagnostics", async () => {
+    const rows = await db.raw<{
+      status: string;
+      estimated_cost_usd: string | number | null;
+      error_code: string | null;
+    }>(
+      `select status, estimated_cost_usd, error_code
+         from osirus.model_calls
+        where request_metadata->>'gateway' = 'true'
+        order by created_at desc
+        limit 1`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.status).toBe("failed");
+    // The failure is recorded; its cost is not charged against the budget.
+    expect(Number(rows[0]!.estimated_cost_usd)).toBe(0);
+    expect(rows[0]!.error_code).toBe("insufficient_credit");
   });
 
   it("adds up what the answer cache and the prompt cache saved", async () => {

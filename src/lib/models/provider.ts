@@ -72,10 +72,20 @@ export type ProviderRefusal = {
 
 // capacity_deferred (M49): the capacity scheduler held a P2-P4 caller back
 // so user requests keep the scarce free capacity. It clears on its own.
+//
+// timeout (2026-12-04): a model request that outlives the provider's own
+// request timeout is a provider-side condition, not a verdict about the
+// work. Left out, the agent loop counted each timed-out call as an unusable
+// model reply, so a run on a large model (Ultra/GPT-6) whose calls need
+// longer than the 90 s request timeout aborted as "consecutive failures"
+// after ~9 minutes and the work done up to that point was lost. Treated as
+// transient, the stage is parked with a retry-after and the run continues in
+// the background from its last checkpoint.
 const TRANSIENT_REFUSALS = new Set([
   "rate_limited",
   "provider_unavailable",
   "capacity_deferred",
+  "timeout",
   // Billing: the user's 5-hour or weekly budget is spent; it refills itself.
   "quota_exhausted",
 ]);

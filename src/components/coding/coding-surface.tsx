@@ -53,9 +53,10 @@ type Repo = {
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 
 /**
- * Coding is its own page: repository, branch, model, and effort, then a run.
- * Nothing here is shared with Chat. A run is marked started only after the
- * server accepts the connected grant.
+ * Coding is its own page: repository, branch, model and effort, then a run.
+ * The picker lists the live catalog (GET /api/models/code), including Auto.
+ * Bot cards and GET /api/models stay nameless. A run is marked started only
+ * after the server accepts the connected grant.
  */
 export function CodingSurface(props: {
   initialSessionId: string | null;
@@ -137,7 +138,7 @@ export function CodingSurface(props: {
   const [branch, setBranch] = useState("");
   const handoffRepo = props.handoff?.repo?.toLowerCase() ?? null;
   const handoffBranch = props.handoff?.branch ?? null;
-  // Every model a configured key can call; the choice is remembered here.
+  // Names come from the Code catalog only. Auto leaves the choice to the server.
   const {
     models: gatewayModels,
     featured: featuredModels,
@@ -146,7 +147,10 @@ export function CodingSurface(props: {
     selected: model,
     choose: chooseModel,
     reload: reloadModels,
-  } = useGatewayModels("osirus.code.model");
+  } = useGatewayModels("osirus.code.model", {
+    endpoint: "/api/models/code",
+    auto: true,
+  });
   const [chosen, setChosen] = useState<EffortId | null>(
     props.initialEffortChosen ? props.initialEffort : null,
   );
@@ -403,7 +407,6 @@ export function CodingSurface(props: {
         message?: string;
       };
       setStartFailure(body.message ?? "Die Code-Aufgabe konnte nicht starten.");
-      // The server refused the model: read the list again without it.
       if (
         body.error === "model_unavailable" ||
         body.error === "model_not_in_plan"
@@ -417,7 +420,7 @@ export function CodingSurface(props: {
     const startedSession = response.headers.get("X-Osirus-Session-Id");
     if (response.headers.get("X-Osirus-Model-Fallback")) {
       setNotice(
-        "Das gewählte Modell war gerade nicht verfügbar. Osirus arbeitet mit dem besten verfügbaren Modell.",
+        "Das gewählte Modell war gerade nicht verfügbar. Osirus arbeitet mit einem verfügbaren Modell aus dem Katalog.",
       );
       reloadModels(model);
     }
@@ -678,6 +681,7 @@ export function CodingSurface(props: {
                   disabled={running || paused}
                   freeOnly={freeOnly}
                   error={modelsError}
+                  allowAuto
                 />
               </div>
               {running || paused ? null : (
