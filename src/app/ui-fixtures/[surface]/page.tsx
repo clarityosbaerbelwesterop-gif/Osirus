@@ -330,6 +330,23 @@ export default async function FixturePage({
           />
         </AppShell>
       );
+    case "coding-returned": {
+      // A session opened again after its autonomous run finished.
+      const done = codingRunFixture("done");
+      return (
+        <AppShell data={shell}>
+          <CodingSurface
+            initialSessionId={done.run.sessionId}
+            initialMessages={done.messages}
+            initialRunId={null}
+            initialSnapshotRunId={done.run.id}
+            initialEffort={null}
+            initialModel={null}
+            initialPermission="autonomous"
+          />
+        </AppShell>
+      );
+    }
     case "live-runs":
       return (
         <AppShell data={shell}>

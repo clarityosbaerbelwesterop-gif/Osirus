@@ -149,6 +149,14 @@ export type LoopState = {
    * Older checkpoints omit it.
    */
   callLog?: Record<string, CallRecord>;
+  /**
+   * Successful calls that changed something (any effect but a read, and not
+   * the repeat of a call that already succeeded), counted. An identical call
+   * judged against an older count is a new call: the tests are run again
+   * after the fix, the file is read again after the edit. Older checkpoints
+   * omit it; omitted reads as 0.
+   */
+  worldVersion?: number;
   /** The agent's own task list, as it last sent it. */
   todos?: AgentTodo[];
   /** Notes the person sent while the run worked, newest last. */
@@ -173,6 +181,11 @@ export type CallRecord = {
   step: number;
   count: number;
   error?: string;
+  /**
+   * LoopState.worldVersion when this call last ran (after its own change).
+   * Older checkpoints omit it; omitted reads as 0.
+   */
+  version?: number;
 };
 
 /** Items of the agent's task list kept and shown. */
@@ -225,13 +238,23 @@ export function callSignature(toolId: string, toolInput: unknown) {
  * Whether an identical call may run again, and if not, what the model is told.
  * A failed call fails the same way when repeated; a change (anything but a
  * read) that already happened must not happen twice; a read may repeat a few
- * times, since what it reads can change (a CI status, a deployment).
+ * times, since what it reads can change (a CI status, a deployment). All of
+ * this holds while nothing changed in between: after a change, an identical
+ * call is a new one, except an outside effect that already succeeded.
  */
 export function repeatedCallNote(
   prior: CallRecord | undefined,
   effect: string | undefined,
+  worldVersion = 0,
 ): string | null {
   if (!prior) return null;
+  // Something changed since this call last ran: it is a new call, and it
+  // may well turn out differently (live 2026-12-07: the tests were refused
+  // after the fix, and the agent never verified it). The exception is an
+  // outside effect that already happened: the same message sent, the same
+  // repository created twice is a duplicate whatever changed in between.
+  const changedSince = (prior.version ?? 0) !== worldVersion;
+  if (changedSince && !(prior.ok && effect === "external")) return null;
   if (!prior.ok) {
     // One identical retry is allowed: a failure can be passing (a timeout,
     // an outage, a race). A second identical failure is not passing, and a
@@ -857,10 +880,13 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           decision.toolId!,
           decision.toolInput ?? {},
         );
+        const effect = input.tools.describe(input.toolContext.armId, [
+          decision.toolId!,
+        ])[0]?.effect;
         const repeated = repeatedCallNote(
           state.callLog?.[signature],
-          input.tools.describe(input.toolContext.armId, [decision.toolId!])[0]
-            ?.effect,
+          effect,
+          state.worldVersion ?? 0,
         );
         if (repeated) {
           consecutiveFailures += 1;
@@ -879,13 +905,25 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
         }
         const noteCall = (ok: boolean, error?: string) => {
           const prior = state.callLog?.[signature];
+          // Counted from the last change: identical calls before it are
+          // calls against another state of the work.
+          const before = state.worldVersion ?? 0;
+          const count =
+            prior && (prior.version ?? 0) === before ? prior.count : 0;
+          // A change counts once. The same call that already succeeded (the
+          // tests run again, the same file written again) changes nothing
+          // new; counting it would let two such calls in turn make each
+          // other new forever.
+          if (ok && effect !== "read" && !prior?.ok)
+            state.worldVersion = before + 1;
           state.callLog = {
             ...(state.callLog ?? {}),
             [signature]: {
               toolId: decision.toolId!,
               ok,
               step: state.steps.length,
-              count: (prior?.count ?? 0) + 1,
+              count: count + 1,
+              version: state.worldVersion ?? 0,
               ...(error ? { error: error.slice(0, 240) } : {}),
             },
           };

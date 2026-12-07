@@ -84,6 +84,8 @@ let page: Page;
 let started = 0;
 let signedUp = false;
 let finished = false;
+/** The Code run of the recording, for its timeline in the job log. */
+let codeRun: string | null = null;
 const cues: Cue[] = [];
 const speeds: Speed[] = [];
 let speeding: Speed | null = null;
@@ -227,6 +229,12 @@ test.beforeAll(async ({ browser }) => {
   ]);
   page = await context.newPage();
   started = Date.now();
+  // Where the recording browser is, with the time: 2026-12-07 it ended up
+  // on the Agents home in the middle of the Code run, and nothing said when.
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame())
+      console.log(`[${seconds().toFixed(1)} s] at ${frame.url()}`);
+  });
 });
 
 test.afterAll(async ({ browser }) => {
@@ -251,6 +259,26 @@ test.afterAll(async ({ browser }) => {
       await again.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
     } catch {
       // The delete below reports what happened.
+    }
+    // The Code run's timeline, read before the account (and the run) is
+    // gone: what the server did, and when.
+    if (codeRun) {
+      const snapshot = (await again.request
+        .get(`/api/runtime/${codeRun}`)
+        .then((response) => response.json())
+        .catch(() => null)) as {
+        run?: { status?: string };
+        events?: Array<{ type: string; summary: string; at: string }>;
+      } | null;
+      console.log(
+        [
+          `Code run ${codeRun}: ${snapshot?.run?.status ?? "unreadable"}`,
+          ...(snapshot?.events ?? []).map(
+            (event) =>
+              `  ${event.at} ${event.type}: ${event.summary.slice(0, 120)}`,
+          ),
+        ].join("\n"),
+      );
     }
     const deleted = await again.request
       .fetch("/api/account", {
@@ -415,7 +443,16 @@ test("Osirus at work, recorded on the live site", async () => {
     "finde den Fehler, behebe ihn, teste erneut",
   );
   await pause(1_600);
+  const startResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/runtime") &&
+      response.request().method() === "POST",
+    { timeout: 60_000 },
+  );
   await press(page.getByRole("button", { name: "Start" }));
+  const startedRun = await startResponse;
+  codeRun = startedRun.headers()["x-osirus-run-id"] ?? null;
+  const codeSession = startedRun.headers()["x-osirus-session-id"] ?? "";
   await caption("Code liest, testet und plant", "jeder Schritt live");
   await fastForward(8);
 
@@ -432,6 +469,13 @@ test("Osirus at work, recorded on the live site", async () => {
   let diffShown = false;
   let poster = false;
   while (Date.now() < deadline) {
+    if (!new URL(page.url()).pathname.startsWith("/app/coding")) {
+      console.log(
+        `[${seconds().toFixed(1)} s] left the Code page for ${page.url()}; back to the run`,
+      );
+      await page.goto(`/app/coding?session=${codeSession}`);
+      continue;
+    }
     if (await done.count()) break;
     if (await failed.count())
       throw new Error("The Code run ended without finishing.");

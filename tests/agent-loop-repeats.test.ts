@@ -251,3 +251,229 @@ describe("agent loop: identical calls", () => {
     expect(repeatedCallNote(undefined, "external")).toBeNull();
   });
 });
+
+// Live 2026-12-07 (trailer run on osirus-ai.com, Code in "Fragen" mode): the
+// agent ran the tests, fixed the bug, and was then refused the same test run
+// ("already succeeded ... not made again") because workspace.run counts as a
+// change. It read files and retried variants for six minutes and never
+// verified its fix. An identical call after the workspace changed is a new
+// call; without a change in between it stays refused.
+describe("agent loop: identical calls after the workspace changed", () => {
+  function workspace() {
+    const state = { fixed: false, runs: 0, reads: 0, sends: 0 };
+    const registry = new ToolRegistry({ approvalGate: async () => "approved" })
+      .register({
+        id: "workspace.run",
+        title: "Run",
+        summary: "Run a project command.",
+        trust: "builtin",
+        effect: "write",
+        risk: "medium",
+        arms: ["building"],
+        inputSchema: z.object({ commandId: z.string() }),
+        run: async () => {
+          state.runs += 1;
+          return state.fixed
+            ? { exitCode: 0, stdout: "# pass 3\n# fail 0" }
+            : { exitCode: 1, stdout: "# pass 2\n# fail 1" };
+        },
+      })
+      .register({
+        id: "workspace.replace",
+        title: "Replace",
+        summary: "Replace text in a file.",
+        trust: "builtin",
+        effect: "write",
+        risk: "low",
+        arms: ["building"],
+        inputSchema: z.object({ path: z.string(), find: z.string() }),
+        run: async () => {
+          state.fixed = true;
+          return { replaced: 1 };
+        },
+      })
+      .register({
+        id: "workspace.read",
+        title: "Read",
+        summary: "Read a file.",
+        trust: "builtin",
+        effect: "read",
+        risk: "low",
+        arms: ["building"],
+        inputSchema: z.object({ path: z.string() }),
+        run: async () => {
+          state.reads += 1;
+          return { content: state.fixed ? "fixed" : "broken" };
+        },
+      })
+      .register({
+        id: "mail.send",
+        title: "Send",
+        summary: "Send a message.",
+        trust: "builtin",
+        effect: "external",
+        risk: "medium",
+        arms: ["building"],
+        inputSchema: z.object({ to: z.string() }),
+        run: async () => {
+          state.sends += 1;
+          return { sent: true };
+        },
+      });
+    return { state, registry };
+  }
+
+  const runTests: AgentDecision = {
+    action: "USE_TOOL",
+    summary: "Tests ausführen",
+    toolId: "workspace.run",
+    toolInput: { commandId: "test" },
+  };
+  const fix: AgentDecision = {
+    action: "USE_TOOL",
+    summary: "Fehler beheben",
+    toolId: "workspace.replace",
+    toolInput: { path: "src/rechnung.js", find: "netto * 1.19 - rabatt" },
+  };
+  const readFile: AgentDecision = {
+    action: "USE_TOOL",
+    summary: "rechnung.js lesen",
+    toolId: "workspace.read",
+    toolInput: { path: "src/rechnung.js" },
+  };
+  const finish: AgentDecision = {
+    action: "FINISH",
+    summary: "Fertig",
+    answer: "Behoben, die Tests sind grün.",
+  };
+
+  function loop(
+    registry: ToolRegistry,
+    decisions: AgentDecision[],
+    resume?: Parameters<typeof runAgentLoop>[0]["resume"],
+  ) {
+    const { decide, prompts } = scripted(decisions);
+    return runAgentLoop({
+      objective: "Die Tests schlagen fehl: finde den Fehler und behebe ihn",
+      directives: [],
+      context: [],
+      tools: registry,
+      toolContext: context,
+      decide,
+      resume,
+    }).then((result) => ({ result, prompts }));
+  }
+
+  it("runs the tests again after the fix and sees them pass", async () => {
+    const { state, registry } = workspace();
+
+    const { result, prompts } = await loop(registry, [
+      runTests,
+      fix,
+      runTests,
+      finish,
+    ]);
+
+    expect(state.runs).toBe(2);
+    expect(
+      result.state.steps.filter((step) => step.detail === "repeated_call"),
+    ).toHaveLength(0);
+    expect(prompts[3]).toContain("# fail 0");
+    expect(result.status).toBe("finished");
+  });
+
+  it("still refuses the same run when nothing changed in between", async () => {
+    const { state, registry } = workspace();
+
+    const { result, prompts } = await loop(registry, [
+      runTests,
+      readFile,
+      runTests,
+      finish,
+    ]);
+
+    expect(state.runs).toBe(1);
+    expect(result.state.steps.at(-2)?.detail).toBe("repeated_call");
+    expect(prompts[3]).toContain("already succeeded");
+  });
+
+  it("reads a file again after it changed, past the identical-read limit", async () => {
+    const { state, registry } = workspace();
+
+    await loop(registry, [readFile, readFile, readFile, fix, readFile, finish]);
+
+    expect(state.reads).toBe(4);
+  });
+
+  it("never sends the same message twice, whatever changed in between", async () => {
+    const { state, registry } = workspace();
+    const send: AgentDecision = {
+      action: "USE_TOOL",
+      summary: "Bericht senden",
+      toolId: "mail.send",
+      toolInput: { to: "owner" },
+    };
+
+    await loop(registry, [send, fix, send, finish]);
+
+    expect(state.sends).toBe(1);
+  });
+
+  it("does not let two identical changes in turn make each other new", async () => {
+    const { state, registry } = workspace();
+    let writes = 0;
+    registry.register({
+      id: "workspace.write",
+      title: "Write",
+      summary: "Write a file.",
+      trust: "builtin",
+      effect: "write",
+      risk: "low",
+      arms: ["building"],
+      inputSchema: z.object({ path: z.string(), content: z.string() }),
+      run: async () => {
+        writes += 1;
+        return { written: true };
+      },
+    });
+    const sameWrite: AgentDecision = {
+      action: "USE_TOOL",
+      summary: "rechnung.js schreiben",
+      toolId: "workspace.write",
+      toolInput: { path: "src/rechnung.js", content: "unverändert" },
+    };
+
+    const { result } = await loop(registry, [
+      runTests,
+      sameWrite,
+      runTests,
+      sameWrite,
+      finish,
+    ]);
+
+    // The run after the write is new; the same write again changes nothing.
+    expect(state.runs).toBe(2);
+    expect(writes).toBe(1);
+    expect(result.state.steps.at(-2)?.detail).toBe("repeated_call");
+  });
+
+  it("keeps judging against the change across a resumed slice", async () => {
+    const { state, registry } = workspace();
+    const first = await loop(registry, [
+      runTests,
+      fix,
+      { action: "YIELD", summary: "Weiter" },
+    ]);
+    expect(first.result.status).toBe("yielded");
+
+    const second = await loop(
+      registry,
+      [runTests, runTests, finish],
+      first.result.state,
+    );
+
+    // The run after the fix is new; the one after it, with nothing changed, is not.
+    expect(state.runs).toBe(2);
+    expect(second.result.state.steps.at(-2)?.detail).toBe("repeated_call");
+  });
+});
