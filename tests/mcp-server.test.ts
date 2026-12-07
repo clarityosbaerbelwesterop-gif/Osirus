@@ -274,6 +274,8 @@ describe("POST /api/mcp-server", () => {
       "ask_bot",
       "list_approvals",
       "get_quota",
+      "start_code_task",
+      "get_code_task",
     ]);
   });
 
@@ -375,6 +377,51 @@ describe("POST /api/mcp-server", () => {
     expect(quota.result.content[0]?.text).toMatch(
       /5-Stunden-Kontingent: \d+ % frei/,
     );
+  });
+
+  // Owner's request 2026-12-06: Code from an MCP client, with every check the
+  // browser's start makes (runtime/start.ts).
+  it("starts Code only in a repository the person shared, and reads runs back", async () => {
+    // Arrange
+    const { token } = await newToken();
+    const call = async (name: string, args: Record<string, unknown>) =>
+      (await (
+        await rpc(token, {
+          jsonrpc: "2.0",
+          id: 9,
+          method: "tools/call",
+          params: { name, arguments: args },
+        })
+      ).json()) as {
+        result: { isError: boolean; content: Array<{ text: string }> };
+      };
+
+    // Act: a repository without a GitHub connection, then a run id that is
+    // not the caller's, then one of their own.
+    const refused = await call("start_code_task", {
+      repository: "someone/elsewhere",
+      task: "Fix the failing test",
+    });
+    const unknown = await call("get_code_task", {
+      run_id: "00000000-0000-4000-8000-000000000000",
+    });
+    const own = await db.seedRun(tenant);
+    const read = await call("get_code_task", { run_id: own.runId });
+
+    // Assert: refused by the grant check, nothing started; RLS hides other
+    // runs; the person's own run is described.
+    expect(refused.result.isError).toBe(true);
+    expect(refused.result.content[0]?.text).not.toMatch(/Gestartet/);
+    const runs = await db.raw<{ count: string }>(
+      `select count(*)::text as count from osirus.runs
+        where requested_by = $1 and input->>'surface' = 'coding'`,
+      [tenant.userId],
+    );
+    expect(runs[0]?.count).toBe("0");
+    expect(unknown.result.isError).toBe(true);
+    expect(unknown.result.content[0]?.text).toBe("Diesen Lauf gibt es nicht.");
+    expect(read.result.isError).toBe(false);
+    expect(read.result.content[0]?.text).toMatch(/^Status: arbeitet/);
   });
 
   it("answers a batch, skipping the notifications in it", async () => {

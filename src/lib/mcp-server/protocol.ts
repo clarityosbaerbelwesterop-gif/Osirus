@@ -17,13 +17,14 @@ export const SERVER_INFO = {
 };
 
 const INSTRUCTIONS =
-  "Osirus ist ein KI-Team mit Freigabeknopf: Agents beantwortet Fragen, Bots sind Spezialisten mit eigener Rolle. Fragen über diese Werkzeuge zählen gegen das Osirus-Kontingent der Person. Freigaben entscheidet die Person in Osirus selbst; dieser Server kann sie nur anzeigen.";
+  "Osirus ist ein KI-Team mit Freigabeknopf: Agents beantwortet Fragen, Bots sind Spezialisten mit eigener Rolle, Code arbeitet Aufgaben in GitHub-Repositories ab. Alles über diese Werkzeuge zählt gegen das Osirus-Kontingent der Person. Freigaben entscheidet die Person in Osirus selbst; dieser Server kann sie nur anzeigen. Eine autonome Code-Aufgabe braucht keine Freigabe: sie arbeitet in ihrer Sandbox und liefert einen Pull Request auf einem neuen Branch, nie direkt auf main.";
 
 type JsonSchemaProperty = {
   type: "string" | "boolean";
   description: string;
   maxLength?: number;
   minLength?: number;
+  enum?: readonly string[];
 };
 
 export type McpTool = {
