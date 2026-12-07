@@ -400,14 +400,7 @@ describe("agent loop: identical calls after the workspace changed", () => {
   it("reads a file again after it changed, past the identical-read limit", async () => {
     const { state, registry } = workspace();
 
-    await loop(registry, [
-      readFile,
-      readFile,
-      readFile,
-      fix,
-      readFile,
-      finish,
-    ]);
+    await loop(registry, [readFile, readFile, readFile, fix, readFile, finish]);
 
     expect(state.reads).toBe(4);
   });
@@ -435,7 +428,11 @@ describe("agent loop: identical calls after the workspace changed", () => {
     ]);
     expect(first.result.status).toBe("yielded");
 
-    const second = await loop(registry, [runTests, runTests, finish], first.result.state);
+    const second = await loop(
+      registry,
+      [runTests, runTests, finish],
+      first.result.state,
+    );
 
     // The run after the fix is new; the one after it, with nothing changed, is not.
     expect(state.runs).toBe(2);
