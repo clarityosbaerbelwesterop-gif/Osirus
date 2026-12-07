@@ -62,6 +62,12 @@ export function CodingSurface(props: {
   initialSessionId: string | null;
   initialMessages: ChatMessage[];
   initialRunId: string | null;
+  /**
+   * The session's finished run, shown (not polled) when the session is
+   * opened again: someone who left an autonomous task comes back to its
+   * result, its checks and its diff.
+   */
+  initialSnapshotRunId?: string | null;
   initialEffort: EffortId | null;
   initialEffortChosen?: boolean;
   initialPaused?: boolean;
@@ -176,7 +182,7 @@ export function CodingSurface(props: {
   };
   const [paused, setPaused] = useState(Boolean(props.initialPaused));
   const [permission, setPermissionState] = useState<CodingPermission>(
-    props.initialPermission === "accept-edits" ? "accept-edits" : "ask",
+    props.initialPermission ?? "ask",
   );
   const [running, setRunning] = useState(
     Boolean(props.initialRunId) && !props.initialPaused,
@@ -185,7 +191,9 @@ export function CodingSurface(props: {
     props.initialRunId ? props.initialEffort : null,
   );
   const [snapshot, setSnapshot] = useState<RunSnapshot | null>(null);
-  const [runId, setRunId] = useState(props.initialRunId);
+  const [runId, setRunId] = useState(
+    props.initialRunId ?? props.initialSnapshotRunId ?? null,
+  );
   const threadKey = props.initialSessionId ?? "new";
   const [seenThread, setSeenThread] = useState(threadKey);
   if (seenThread !== threadKey) {
@@ -193,7 +201,7 @@ export function CodingSurface(props: {
     setTask(draftAfterSurfaceChange("ai", "coding", task));
     setMessages(props.initialMessages);
     setSessionId(props.initialSessionId);
-    setRunId(props.initialRunId);
+    setRunId(props.initialRunId ?? props.initialSnapshotRunId ?? null);
     setRunning(Boolean(props.initialRunId) && !props.initialPaused);
     setSnapshot(null);
     setFailure(null);
@@ -305,6 +313,17 @@ export function CodingSurface(props: {
     const timer = window.setInterval(() => void refresh(id), 2000);
     return () => window.clearInterval(timer);
   }, [refresh, runId, running]);
+
+  // A session opened again after its run finished shows that run once: its
+  // status, checks and diff. Production 2026-12-07: an autonomous task
+  // finished while its page was away, and on return the page showed no run
+  // at all -- nothing said it was done.
+  useEffect(() => {
+    const id = props.initialRunId ? null : props.initialSnapshotRunId;
+    if (!id) return;
+    const timer = window.setTimeout(() => void refresh(id), 0);
+    return () => window.clearTimeout(timer);
+  }, [props.initialRunId, props.initialSnapshotRunId, refresh]);
 
   // Leaving the page no longer stops the run (owner's request 2026-12-06:
   // Code works on its own). It keeps running on the server and is in the

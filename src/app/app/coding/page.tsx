@@ -46,15 +46,14 @@ export default async function CodingPage({
       initialSessionId={state.sessionId}
       initialMessages={state.messages}
       initialRunId={state.activeRunId}
+      initialSnapshotRunId={state.activeRunId ? null : state.recentRunId}
       initialEffort={state.activeRunId && selection ? selection.effort : null}
       initialEffortChosen={Boolean(
         state.activeRunId && selection?.effortChosen,
       )}
       initialPaused={Boolean(state.activeRunId && control.paused)}
       initialModel={selection?.model ?? null}
-      initialPermission={
-        control.permission === "accept-edits" ? "accept-edits" : "ask"
-      }
+      initialPermission={control.permission ?? "ask"}
       handoff={
         params.repo || params.task
           ? {

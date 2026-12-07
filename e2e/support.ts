@@ -32,6 +32,7 @@ export const SURFACES = [
   "history",
   "agent-archive",
   "tour",
+  "coding-returned",
 ] as const;
 export type Surface = (typeof SURFACES)[number];
 

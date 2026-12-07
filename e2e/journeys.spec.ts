@@ -669,6 +669,29 @@ test("code: an autonomous run keeps going when you leave the page", async ({
   expect(cancels).toEqual([]);
 });
 
+test("code: a session opened again shows its finished run and its mode", async ({
+  page,
+}) => {
+  // Production 2026-12-07: an autonomous task finished while its page was
+  // away; opened again, the page showed no run at all (nothing said it was
+  // done) and "Fragen" instead of "Autonom".
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().includes("/api/runtime/"))
+      reads.push(request.url());
+  });
+  await mockApis(page);
+  await openSurface(page, "coding-returned");
+  await expect(page.locator('[aria-label="Lauf: Fertig"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Autonom" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Shown once, not polled: the run is over.
+  await page.waitForTimeout(2_500);
+  expect(reads).toHaveLength(1);
+});
+
 test("work recommends a model, a reviewer and sub-agents", async ({ page }) => {
   await mockApis(page);
   await openSurface(page, "work");
