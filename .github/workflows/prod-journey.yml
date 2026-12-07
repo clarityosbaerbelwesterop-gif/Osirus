@@ -19,6 +19,10 @@ on:
         description: Run only the tests whose title matches this (empty runs all)
         type: string
         default: ""
+      code_model:
+        description: Model the Code autonomy check runs on, by its listed name (empty lets Osirus choose)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,8 +35,8 @@ jobs:
   journey:
     runs-on: ubuntu-latest
     # The Code autonomy check (manual runs) stays away from its page for ten
-    # minutes on purpose.
-    timeout-minutes: 45
+    # minutes on purpose, and waits up to 30 more for a chosen model.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,6 +63,7 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           # Passed through the environment, never pasted into the script.
           ONLY: ${{ inputs.only }}
+          CODE_MODEL: ${{ inputs.code_model }}
         run: npx playwright test --config playwright.prod.config.ts ${ONLY:+--grep "$ONLY"}
       - uses: actions/upload-artifact@v7.0.2
         if: always()
