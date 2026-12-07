@@ -265,10 +265,20 @@ export class WorkspaceSession {
    * failures noise. The phases not reached are simply absent from the result,
    * and the verifier treats absent as not run.
    */
-  async runChecks(signal?: AbortSignal): Promise<CheckRun[]> {
+  async runChecks(
+    signal?: AbortSignal,
+    /**
+     * What the results belong to (the checks stage). Each phase runs as a
+     * job under it: when the slice ends mid-way, the next one reuses the
+     * phases that finished and waits for the one still running. Without a
+     * key nothing is reused.
+     */
+    key = `checks:${crypto.randomUUID()}`,
+  ): Promise<CheckRun[]> {
     const runs: CheckRun[] = [];
     for (const command of checkSequence(this.record.commands)) {
-      const record = await this.workspace.exec(command.cmd, command.args, {
+      const record = await this.workspace.runJob(command.cmd, command.args, {
+        key,
         timeoutMs: 600_000,
         signal,
       });

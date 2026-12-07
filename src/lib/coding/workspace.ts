@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   canonicalGithubCloneUrl,
   cloneBranch,
@@ -51,6 +52,42 @@ const NEEDS_NO_INSTALL = new Set([
 /** POSIX single-quote a word for sh -c. */
 export function shellQuote(word: string) {
   return `'${word.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Long commands outlive the request that starts them: a slice ends at 240 s
+ * and the platform ends the function at 300 s, while a large repository's
+ * tests or build take longer. A command the agent runs, and each of the
+ * repository's checks, therefore runs as a job in the workspace: started in
+ * the background, its exit code and the tail of its output kept in files
+ * next to the repository (never in it, so they show up in no diff). When a
+ * slice ends while the job runs, the job goes on; the next slice that asks
+ * for the same command under the same key waits for that job instead of
+ * starting it again, and a finished job's result is reused under that key.
+ */
+const JOBS_DIR = "../.osirus-jobs";
+/** Output kept per stream, enough for the record and the failure analysis. */
+const JOB_OUTPUT_BYTES = 20_000;
+/** Jobs untouched for longer than this are pruned when a new one starts. */
+const JOB_RETENTION_MIN = 240;
+/** The machine's boot, so a job lost with a restarted VM is told apart. */
+const BOOT_ID =
+  "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo none)";
+
+type JobState =
+  | { kind: "missing" | "lost" | "running" }
+  | {
+      kind: "done";
+      exitCode: number | null;
+      startedAt: number;
+      endedAt: number;
+    };
+
+/** The error a command cut by its signal ends with: the reason, not a code. */
+export function abortedBy(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  if (reason instanceof Error) return reason;
+  return new Error(typeof reason === "string" ? reason : "aborted");
 }
 
 export class CodingWorkspace {
@@ -110,6 +147,10 @@ export class CodingWorkspace {
       timeoutMs: options.timeoutMs ?? 180_000,
       signal: options.signal,
     });
+    // Cut by its signal (a slice deadline, a pause, a stop): the command did
+    // not fail, it did not finish. Reported as such, never as an exit code.
+    if (options.signal?.aborted && result.exitCode === null)
+      throw abortedBy(options.signal);
     const record: CommandRecord = {
       ...result,
       command: this.redact(result.command),
@@ -120,6 +161,183 @@ export class CodingWorkspace {
     };
     if (options.record !== false) this.log.push(record);
     return record;
+  }
+
+  /**
+   * Run a command as a job that outlives the slice (see JOBS_DIR). `key`
+   * names what the result belongs to -- the stage, and the state of the work
+   * -- so a finished job is reused only where nothing it depends on changed.
+   * Without a driver that keeps a process running between calls, the command
+   * runs inline, as exec does.
+   */
+  async runJob(
+    cmd: string,
+    args: string[],
+    options: {
+      key: string;
+      cwd?: string;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+    },
+  ): Promise<CommandRecord> {
+    const { signal } = options;
+    // Commands that only read the tree are quick: a job's extra round trips
+    // would cost more than they could save.
+    if (!this.handle.startBackground || NEEDS_NO_INSTALL.has(cmd))
+      return this.exec(cmd, args, {
+        cwd: options.cwd,
+        timeoutMs: options.timeoutMs,
+        signal,
+      });
+    const cwd = options.cwd ?? REPO_DIR;
+    if (
+      !isSafeRelativePath(cwd) ||
+      (cwd !== REPO_DIR && !cwd.startsWith(`${REPO_DIR}/`))
+    )
+      throw new Error("cwd_outside_workspace");
+    if (!NEEDS_NO_INSTALL.has(cmd)) await this.awaitInstall(signal);
+    const id = createHash("sha256")
+      .update(JSON.stringify([options.key, cmd, args, cwd]))
+      .digest("hex")
+      .slice(0, 24);
+    const dir = `${JOBS_DIR}/${id}`;
+    const timeoutS = Math.max(
+      1,
+      Math.ceil((options.timeoutMs ?? 180_000) / 1000),
+    );
+    const waitedFrom = Date.now();
+    // Started by an earlier slice, finished since, or not there at all.
+    let state = await this.jobState(dir, 0, signal);
+    // A job lost with its machine is started once more, never in a loop.
+    for (let round = 0; state.kind !== "done" && round < 3; round += 1) {
+      if (state.kind !== "running")
+        await this.startJob(dir, cmd, args, cwd, timeoutS);
+      state = await this.jobState(dir, timeoutS + 60, signal);
+    }
+    const command = this.redact([cmd, ...args].join(" "));
+    if (state.kind !== "done") {
+      const record: CommandRecord = {
+        command,
+        exitCode: null,
+        stdout: "",
+        stderr: `job_${state.kind}: the command did not finish in the workspace`,
+        durationMs: Date.now() - waitedFrom,
+        cwd,
+        at: new Date().toISOString(),
+      };
+      this.log.push(record);
+      return record;
+    }
+    const read = (stream: "out" | "err") =>
+      this.handle
+        .runCommand({
+          cmd: "cat",
+          args: [`${dir}/${stream}`],
+          cwd: REPO_DIR,
+          timeoutMs: 15_000,
+        })
+        .then((result) => (result.exitCode === 0 ? result.stdout : ""));
+    const [stdout, stderr] = await Promise.all([read("out"), read("err")]);
+    const ran = state.endedAt - state.startedAt;
+    const record: CommandRecord = {
+      command,
+      exitCode: state.exitCode,
+      stdout: this.redact(stdout).slice(-JOB_OUTPUT_BYTES),
+      stderr:
+        this.redact(stderr).slice(-JOB_OUTPUT_BYTES) +
+        // timeout(1) ends a command that ran past its limit with 124.
+        (state.exitCode === 124 ? `\n[stopped after ${timeoutS} s]` : ""),
+      durationMs:
+        Number.isFinite(ran) && ran >= 0 ? ran : Date.now() - waitedFrom,
+      cwd,
+      at: new Date().toISOString(),
+    };
+    this.log.push(record);
+    return record;
+  }
+
+  /** Prepare a job's directory, then start it in the background. */
+  private async startJob(
+    dir: string,
+    cmd: string,
+    args: string[],
+    cwd: string,
+    timeoutS: number,
+  ) {
+    const d = shellQuote(dir);
+    const within = cwd === REPO_DIR ? "." : cwd.slice(REPO_DIR.length + 1);
+    const command = [cmd, ...args].map(shellQuote).join(" ");
+    // The markers exist before the process does, so a wait that starts a
+    // moment later can never take a starting job for a missing one.
+    await this.handle.runCommand({
+      cmd: "sh",
+      args: [
+        "-c",
+        `D=${d}; mkdir -p "$D" && rm -f "$D/exit" "$D/pid" "$D/out" "$D/err" && ` +
+          `echo ${BOOT_ID} > "$D/boot" && date +%s > "$D/t0" && date +%s%3N > "$D/started"; ` +
+          `find ${shellQuote(JOBS_DIR)} -mindepth 1 -maxdepth 1 -type d -mmin +${JOB_RETENTION_MIN} -exec rm -rf {} + 2>/dev/null; true`,
+      ],
+      cwd: REPO_DIR,
+      timeoutMs: 15_000,
+    });
+    await this.handle.startBackground!({
+      cmd: "sh",
+      args: [
+        "-c",
+        `D=${d}; echo $$ > "$D/pid"; ` +
+          `(cd ${shellQuote(within)} && exec timeout -k 10 ${timeoutS} ${command}) > "$D/out.full" 2> "$D/err.full" < /dev/null; code=$?; ` +
+          `tail -c ${JOB_OUTPUT_BYTES} "$D/out.full" > "$D/out"; tail -c ${JOB_OUTPUT_BYTES} "$D/err.full" > "$D/err"; ` +
+          `rm -f "$D/out.full" "$D/err.full"; date +%s%3N > "$D/ended"; echo $code > "$D/exit.tmp" && mv "$D/exit.tmp" "$D/exit"`,
+      ],
+      cwd: REPO_DIR,
+    });
+  }
+
+  /**
+   * Where a job stands, waiting up to `waitS` seconds for it to finish. The
+   * signal ends the wait, never the job: that is the point of a job.
+   */
+  private async jobState(
+    dir: string,
+    waitS: number,
+    signal?: AbortSignal,
+  ): Promise<JobState> {
+    const result = await this.handle
+      .runCommand({
+        cmd: "sh",
+        args: [
+          "-c",
+          `D=${shellQuote(dir)}; B=${BOOT_ID}; i=0; while :; do ` +
+            `if [ -f "$D/exit" ]; then echo "done $(cat "$D/exit") $(cat "$D/started" 2>/dev/null || echo x) $(cat "$D/ended" 2>/dev/null || echo x)"; exit 0; fi; ` +
+            `if [ ! -f "$D/started" ]; then echo missing; exit 0; fi; ` +
+            `if [ "$(cat "$D/boot" 2>/dev/null)" != "$B" ]; then echo lost; exit 0; fi; ` +
+            // Started but never ran, or died without writing its exit code.
+            `if [ ! -f "$D/pid" ] && [ $(( $(date +%s) - $(cat "$D/t0" 2>/dev/null || echo 0) )) -gt 30 ]; then echo lost; exit 0; fi; ` +
+            `if [ -f "$D/pid" ] && ! kill -0 "$(cat "$D/pid")" 2>/dev/null && [ ! -f "$D/exit" ]; then echo lost; exit 0; fi; ` +
+            `if [ "$i" -ge ${Math.max(0, Math.floor(waitS))} ]; then echo running; exit 0; fi; ` +
+            `sleep 1; i=$((i+1)); done`,
+        ],
+        cwd: REPO_DIR,
+        timeoutMs: (waitS + 30) * 1000,
+        signal,
+      })
+      .catch((error: unknown) => {
+        if (signal?.aborted) throw abortedBy(signal);
+        throw error;
+      });
+    if (signal?.aborted) throw abortedBy(signal);
+    const [kind, exit, started, ended] = result.stdout.trim().split(/\s+/);
+    if (kind === "done") {
+      const exitCode = Number.parseInt(exit ?? "", 10);
+      return {
+        kind: "done",
+        exitCode: Number.isFinite(exitCode) ? exitCode : null,
+        startedAt: Number(started),
+        endedAt: Number(ended),
+      };
+    }
+    if (kind === "missing" || kind === "running") return { kind };
+    return { kind: "lost" };
   }
 
   /**

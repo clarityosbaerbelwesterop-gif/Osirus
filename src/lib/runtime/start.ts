@@ -7,17 +7,10 @@ import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 import { parseCodingPermission } from "@/lib/coding/intent";
 import { env, serverKeys } from "@/lib/env";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
-import { measuredPenalty, rankByMeasure } from "@/lib/gateway/measured";
+import { automaticPick } from "@/lib/gateway/auto-pick";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
-import {
-  listGatewayModels,
-  modelPenalty,
-  resolveModelSelection,
-  verifiedBackup,
-  verifiedLead,
-} from "@/lib/gateway/models";
+import { listGatewayModels, resolveModelSelection } from "@/lib/gateway/models";
 import { isGatewayRef } from "@/lib/gateway/providers";
-import { candidatesFor } from "@/lib/gateway/routing";
 import { isAllowedProductModel } from "@/lib/models/allowlist";
 import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
 import {
@@ -84,6 +77,8 @@ export type StartedRun = {
   capabilities: ReturnType<typeof routeCapabilities>;
   attachments: Array<{ id: string; kind: string }>;
   pinnedModel?: string;
+  /** The platform picked the model: the run routes around failing ones. */
+  modelAuto: boolean;
   modelFallback: "unavailable" | "not_in_plan" | null;
 };
 
@@ -164,6 +159,7 @@ export async function startProductRun(input: {
     }
   }
   let pinnedModel: string | undefined;
+  let modelAuto = false;
   let modelFallback: "unavailable" | "not_in_plan" | null = null;
   const requestedModel = data.coding?.model ?? data.modelId ?? "";
   if (
@@ -238,20 +234,12 @@ export async function startProductRun(input: {
       // What production measured for agent decisions (latency, failures):
       // a model that is slow or failing steps back, even among verified ones.
       const measured = await measuredModelStats();
-      const best = candidatesFor(pool, tier, {
+      const best = automaticPick(pool, measured, {
         coding: surface === "coding",
-        limit: 1,
-        penalty: (ref) =>
-          modelPenalty(ref) + measuredPenalty(measured.get(ref)),
-        // Measured models first: a ranked guess may be one the service no
-        // longer serves, and a run pins its model for every step.
-        lead: rankByMeasure(
-          [...verifiedLead(pool, tier), ...verifiedBackup(pool)],
-          measured,
-        ),
-      })[0];
+      });
       if (best) {
         pinnedModel = best.ref;
+        modelAuto = true;
         // Operator log: which model the run got and what was measured for it.
         const stat = measured.get(best.ref);
         console.info(
@@ -389,6 +377,7 @@ export async function startProductRun(input: {
     capabilities,
     attachments,
     pinnedModel,
+    modelAuto,
     modelFallback,
   };
 }

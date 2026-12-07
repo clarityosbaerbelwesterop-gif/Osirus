@@ -8,7 +8,12 @@ import {
   RateLimitError,
   RateLimitUnavailableError,
 } from "@/lib/security/rate-limit";
-import { chainDecision, isProductStage } from "@/lib/runtime/background";
+import {
+  BACKGROUND_BUDGET,
+  chainDecision,
+  isProductStage,
+  TICK_SLICE,
+} from "@/lib/runtime/background";
 import { budgetStopReason } from "@/lib/runtime/settlement";
 import { driveSlices, finalizeRun } from "@/lib/runtime/worker";
 
@@ -36,9 +41,6 @@ const HEADER = "x-osirus-scheduler-secret";
 // the same value to CRON_SECRET and OSIRUS_SCHEDULER_SECRET, so both forms
 // carry the same secret and neither widens who may call this route.
 const BEARER = /^Bearer\s+(.+)$/i;
-
-/** Work stops this long before the platform limit, leaving room to settle. */
-const TICK_BUDGET_MS = 240_000;
 
 /** Bounded per invocation so one tick cannot monopolise a function slot. */
 const MAX_STAGES_PER_TICK = 12;
@@ -92,6 +94,8 @@ async function authorized(request: Request) {
 const MAX_CHAIN = 288;
 
 async function tick(request: Request) {
+  // The platform's 300 s count from here, so the tick's budget does too.
+  const startedAt = Date.now();
   if (!env.OSIRUS_SCHEDULER_SECRET) {
     // Unconfigured means unavailable, never open.
     return Response.json(
@@ -131,6 +135,17 @@ async function tick(request: Request) {
       () => controller.abort(new Error("request_aborted")),
       { once: true },
     );
+  // The claim loop takes no stage after the deadline, and a model or tool
+  // call still in flight at it is ended here; the arms keep its work for the
+  // next tick (arms/base.ts SLICE_DEADLINES). Live 2026-12-07 a chained tick
+  // ended none: a long call ran on until the platform ended the function at
+  // 300 s, nothing was checkpointed, and the next tick -- asked for at the
+  // end -- was never asked for.
+  const deadlineAt = startedAt + TICK_SLICE.budgetMs;
+  const budget = setTimeout(
+    () => controller.abort(new Error(BACKGROUND_BUDGET)),
+    Math.max(0, deadlineAt - Date.now()),
+  );
 
   // Scheduled automations whose window has come start first, so the claim
   // loop below executes them in this same tick.
@@ -162,7 +177,6 @@ async function tick(request: Request) {
   const credit = await checkProviderCredit().catch(() => null);
 
   const workerId = `scheduler:${randomUUID()}`;
-  const deadlineAt = Date.now() + TICK_BUDGET_MS;
 
   // The Intelligence Foundry's bounded step: collect settled trials, start
   // the next one, advance the research cycle. Its trials are runs below
@@ -287,6 +301,8 @@ async function tick(request: Request) {
       exhausted: slice.exhausted,
     }).catch(() => undefined);
   }
+
+  clearTimeout(budget);
 
   // Keep going while there is Foundry work that moved in this tick: another
   // tick is requested from the server, after this response, within the

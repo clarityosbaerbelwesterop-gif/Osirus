@@ -46,3 +46,24 @@ export function rankByMeasure<T extends { ref: string }>(
     .sort((a, b) => a.penalty - b.penalty || a.index - b.index)
     .map((entry) => entry.model);
 }
+
+/**
+ * A measured penalty this high (a median over 20 s per decision, or many
+ * failures) takes a model out of the lead: it then competes with the rest
+ * under that penalty.
+ */
+export const LEAD_PENALTY_LIMIT = 20;
+
+/**
+ * The lead models production measured well enough to lead, the better ones
+ * first. Live 2026-12-07: the one verified top model outside UnoRouter was
+ * measured at a minute and more per decision and still led every pick.
+ */
+export function measuredLead<T extends { ref: string }>(
+  models: readonly T[],
+  stats: ReadonlyMap<string, MeasuredStat>,
+): T[] {
+  return rankByMeasure(models, stats).filter(
+    (model) => measuredPenalty(stats.get(model.ref)) < LEAD_PENALTY_LIMIT,
+  );
+}

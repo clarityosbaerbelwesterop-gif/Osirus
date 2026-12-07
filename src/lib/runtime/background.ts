@@ -34,13 +34,30 @@ export function isProductStage(
   return !policyOfStage(stageInput).model;
 }
 
-/** Product chains stop here (about four hours of ticks), before MAX_CHAIN. */
-export const MAX_PRODUCT_CHAIN = 60;
+/**
+ * A scheduler tick's slice, counted from the tick's start: it takes no stage
+ * after it and ends a call still in flight at it. The route is configured for
+ * 300 s; the rest is room to checkpoint, settle and ask for the next tick.
+ * Mutable for tests only.
+ */
+export const TICK_SLICE = { budgetMs: 240_000 };
+
+/**
+ * Why a tick's calls were ended at its deadline: its time is up, not the
+ * work's. The arms read it as a slice deadline (arms/base.ts SLICE_DEADLINES)
+ * and keep the work for the next tick.
+ */
+export const BACKGROUND_BUDGET = "background_budget";
 
 /**
  * Whether a tick asks for the next one, and whether that next tick is charged
  * to the Foundry's daily envelope (only Foundry, pulse or RSI work is: a
  * person's run never spends the research budget).
+ *
+ * A person's run keeps the chain going for as long as it moves, up to the
+ * hard cap; its own ceilings end it (run-budget.ts, up to eight hours for a
+ * Code task). Product chains used to stop after 60 ticks, about four hours,
+ * a limit from when runs had thirty minutes.
  */
 export function chainDecision(input: {
   chain: number;
@@ -53,6 +70,6 @@ export function chainDecision(input: {
 }) {
   if (input.chain >= input.maxChain) return { chained: false, charge: false };
   const research = input.foundry || input.pulse || input.rsi;
-  const product = input.productMoved > 0 && input.chain < MAX_PRODUCT_CHAIN;
+  const product = input.productMoved > 0;
   return { chained: research || product, charge: research };
 }

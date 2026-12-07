@@ -9,7 +9,8 @@ let cached: { at: number; stats: Map<string, MeasuredStat> } | null = null;
 
 /**
  * Per model, the agent decisions of the last 24 hours across all instances
- * (calls, failures, median latency). Cached for five minutes; empty when the
+ * (calls, failures, median latency) that a model answered or failed --
+ * not the cache's replays. Cached for five minutes; empty when the
  * database cannot be read, so the ranking alone decides.
  */
 export async function measuredModelStats(
@@ -31,6 +32,10 @@ export async function measuredModelStats(
         where created_at > now() - make_interval(hours => $1)
           and request_metadata ? 'loopCall'
           and latency_ms is not null
+          -- A decision the model cache replayed consumed no tokens and
+          -- took ~12 ms: it never reached a model (live 2026-12-07, it
+          -- made a minute-long model look instant).
+          and (input_tokens is null or input_tokens > 0)
         group by model`,
       [WINDOW_HOURS],
     );

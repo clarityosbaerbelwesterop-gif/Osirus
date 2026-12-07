@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   chainDecision,
-  MAX_PRODUCT_CHAIN,
   needsBackground,
+  TICK_SLICE,
 } from "../src/lib/runtime/background";
+import { CODING_RUN_BUDGET } from "../src/lib/runtime/run-budget";
 
 // A closed tab used to park a person's run until the next hourly tick.
 
@@ -54,17 +55,23 @@ describe("background continuation", () => {
     ).toEqual({ chained: true, charge: true });
   });
 
-  it("stops a product chain after its limit and every chain at the hard cap", () => {
+  it("keeps a person's run chained as long as it may work, and stops every chain at the hard cap", () => {
+    // Live 2026-12-07: a product chain stopped after 60 ticks, about four
+    // hours, while a Code task on "ultra" may work eight (run-budget.ts); the
+    // rest waited for the next hourly tick. Its own ceilings end a run.
+    const eightHours = Math.ceil(
+      CODING_RUN_BUDGET.ultra.maxWallClockMs / TICK_SLICE.budgetMs,
+    );
     expect(
       chainDecision({
-        chain: MAX_PRODUCT_CHAIN,
+        chain: eightHours,
         maxChain: 288,
-        productMoved: 5,
+        productMoved: 1,
         foundry: false,
         pulse: false,
         rsi: false,
       }).chained,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       chainDecision({
         chain: 288,

@@ -10,7 +10,7 @@ import {
   secretLeakCheck,
   structureCheck,
 } from "../verification/checks";
-import { BaseArm, readState, sandboxDriver } from "./base";
+import { BaseArm, readState, sandboxDriver, sliceDeadlineAbort } from "./base";
 import type {
   ArmId,
   ArmStageContext,
@@ -543,7 +543,20 @@ export class CodingArm extends BaseArm {
   ): Promise<StageOutcome> {
     const session = await this.reopen(context);
     if (!session) return this.checkCodeStage(context);
-    const runs = await session.runChecks(context.signal);
+    let runs: Awaited<ReturnType<typeof session.runChecks>>;
+    try {
+      // Keyed by this stage: a slice that ends mid-way hands the stage back,
+      // and the next one reuses the phases that finished and waits for the
+      // one still running in the workspace (a large repository's checks
+      // take longer than a slice).
+      runs = await session.runChecks(
+        context.signal,
+        `checks:${context.work.stageId}`,
+      );
+    } catch (error) {
+      if (!sliceDeadlineAbort(context.signal)) throw error;
+      return { kind: "PROGRESS", output: { checks: "running" }, resume: {} };
+    }
     context.state.checkRuns = runs;
     context.state.workspaceDiff = (session.record.diff ?? "").slice(0, 20_000);
     // A Foundry trial carries its own judge: test files restored over
