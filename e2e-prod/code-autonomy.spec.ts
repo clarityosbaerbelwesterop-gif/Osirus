@@ -102,7 +102,8 @@ test("an autonomous Code task keeps working after its page is left, and finishes
   console.log(`Left the Code page at ${leftAt.toISOString()}`);
   await page.goto("about:blank");
   await page.waitForTimeout(AWAY_MS);
-  console.log(`Back at ${new Date().toISOString()}`);
+  const backAt = new Date();
+  console.log(`Back at ${backAt.toISOString()}`);
 
   // Back on the task: it must not have stopped, and it finishes.
   await page.goto(`/app/coding?session=${session}`);
@@ -112,6 +113,50 @@ test("an autonomous Code task keeps working after its page is left, and finishes
   console.log(
     `Run ${run} ended at ${new Date().toISOString()}: ${(await done.count()) ? "Fertig" : "Nicht abgeschlossen"}`,
   );
+  await page.screenshot({
+    path: "test-results-prod/evidence/code-autonomy-end.png",
+    fullPage: true,
+  });
+
+  // The evidence, read before the account (and with it the run) is gone:
+  // what the server did while nobody watched, and whether the work was real.
+  const snapshot = (await (
+    await page.request.get(`/api/runtime/${run}`)
+  ).json()) as {
+    run: {
+      status: string;
+      errorCode?: string | null;
+      errorMessage?: string | null;
+    };
+    events: Array<{ type: string; summary: string; at: string }>;
+  };
+  const timeline = snapshot.events.map((event) => {
+    const at = new Date(event.at).getTime();
+    const when =
+      at < leftAt.getTime()
+        ? "before"
+        : at < backAt.getTime()
+          ? "away"
+          : "after";
+    return `${event.at} [${when}] ${event.type}: ${event.summary.slice(0, 120)}`;
+  });
+  console.log(
+    [
+      `Run status: ${snapshot.run.status}${snapshot.run.errorCode ? ` (${snapshot.run.errorCode}: ${snapshot.run.errorMessage ?? ""})` : ""}`,
+      `Events while away: ${timeline.filter((line) => line.includes("[away]")).length} of ${timeline.length}`,
+      ...timeline,
+    ].join("\n"),
+  );
+  const types = snapshot.events.map((event) => event.type);
+  // Live 2026-12-07: the demo workspace never opened and the run still
+  // showed "Fertig" with an answer that asked for a ZIP file.
+  expect(types, "the workspace opened").toContain("workspace.opened");
+  expect(types, "the workspace never failed").not.toContain("workspace.failed");
+  // The demo's failing test, fixed: the repository's own checks, run by the
+  // server after the agent, not the model's word.
+  expect
+    .soft(types, "the repository's checks passed")
+    .toContain("workspace.checks_passed");
   await expect(ended).toHaveCount(0);
   await expect(done).toBeVisible();
 });
