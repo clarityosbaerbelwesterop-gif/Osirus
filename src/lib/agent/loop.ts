@@ -523,6 +523,9 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
     : emptyState();
   ensureKernel(state, input);
   let consecutiveFailures = 0;
+  // This slice's steps and model-call durations, for the yield above.
+  const stepsAtStart = state.steps.length;
+  const callTimes: number[] = [];
   let unusableReplies = state.unusableReplies ?? 0;
   let replanStreak = state.replanStreak ?? 0;
   /** A task list the next recorded step carries to the person. */
@@ -640,12 +643,34 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           toolInput: pending.input as AgentDecision["toolInput"],
         } as AgentDecision;
       } else {
+        // A call that would outlast this slice is cut off and paid for
+        // nothing: yield first, the next slice starts it with time to spare.
+        // Only after this slice did a step, so every slice moves the task.
+        if (
+          input.bounds?.yieldOnWallClock &&
+          state.steps.length > stepsAtStart &&
+          callTimes.length > 0
+        ) {
+          const expected =
+            (callTimes.reduce((sum, ms) => sum + ms, 0) / callTimes.length) *
+            1.2;
+          if (now() - startedAt + expected >= bound(input, "maxWallMs")) {
+            return {
+              status: "yielded",
+              state,
+              answer: state.answer ?? null,
+              reason: "slice_wall_clock",
+            };
+          }
+        }
         state.modelCalls += 1;
+        const callStartedAt = now();
         decision = await input.decide({
           system: systemPrompt(input, state),
           user: userPrompt(input, state),
           signal: input.signal,
         });
+        callTimes.push(now() - callStartedAt);
       }
     } catch (error) {
       if (isPauseAbort(input.signal)) {
@@ -655,6 +680,21 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           state,
           answer: state.answer ?? null,
           reason: "paused",
+        };
+      }
+      // The slice's time ran out (or the run was stopped) while the model
+      // was answering: the model did nothing wrong. Live 2026-12-05 (Kimi
+      // K3.1 Pro, 20-80 s a call): such cuts were counted as unusable
+      // replies, told the person "Antwort des Modells war unbrauchbar", and
+      // two in a row stopped the run. The arm resumes a slice deadline as
+      // progress and settles a cancellation as such.
+      if (input.signal?.aborted) {
+        state.modelCalls = Math.max(0, state.modelCalls - 1);
+        return {
+          status: "failed",
+          state,
+          answer: state.answer ?? null,
+          reason: "aborted",
         };
       }
       // The provider refused the call: nothing the model said is wrong, so
@@ -938,8 +978,14 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
             }
           }
           noteCall(false, reason);
+          // Which fields were wrong, so the next call is right (live
+          // 2026-12-05: Kimi and Nemotron repeated invalid calls blind).
+          const details =
+            error instanceof ToolPermissionError && error.details
+              ? ` (${error.details})`
+              : "";
           state.observations.push(
-            observe(`${decision.toolId}.refused`, reason),
+            observe(`${decision.toolId}.refused`, `${reason}${details}`),
           );
           await record(
             {

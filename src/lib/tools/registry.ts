@@ -94,10 +94,26 @@ export class ToolPermissionError extends Error {
   constructor(
     readonly toolId: string,
     reason: string,
+    /** For invalid input: which fields were wrong, for the model to fix. */
+    readonly details?: string,
   ) {
     super(`tool_permission_denied:${toolId}:${reason}`);
     this.name = "ToolPermissionError";
   }
+}
+
+/** The input's problems in one short line: "path: message; ...". */
+export function inputProblems(error: {
+  issues: Array<{ path: PropertyKey[]; message: string }>;
+}) {
+  return error.issues
+    .slice(0, 6)
+    .map(
+      (issue) =>
+        `${issue.path.map(String).join(".") || "(input)"}: ${issue.message}`,
+    )
+    .join("; ")
+    .slice(0, 400);
 }
 
 export class ToolApprovalRequired extends Error {
@@ -305,7 +321,11 @@ export class ToolRegistry {
         latencyMs: Date.now() - startedAt,
         errorCode: "invalid_input",
       });
-      throw new ToolPermissionError(input.toolId, "invalid_input");
+      throw new ToolPermissionError(
+        input.toolId,
+        "invalid_input",
+        inputProblems(parsed.error),
+      );
     }
 
     const builtinRequiresApproval = needsApproval(tool);

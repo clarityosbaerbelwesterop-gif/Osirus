@@ -149,4 +149,10 @@ async function continueRun(
   } finally {
     clearTimeout(timer);
   }
+  // Hand over: the page that polled may be gone by now (owner's request
+  // 2026-12-06: Code keeps working when you leave). With work left, a
+  // scheduler tick continues the run; it chains while the run moves.
+  const { continueInBackground } =
+    await import("@/lib/runtime/background-kick");
+  await continueInBackground({ userId: identity.userId, runId });
 }

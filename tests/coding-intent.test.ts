@@ -129,6 +129,38 @@ describe("the one coding action", () => {
   });
 });
 
+// Owner's request 2026-12-06: Code works through a task on its own.
+describe("an autonomous coding run", () => {
+  it("does everything in its sandbox and delivers without asking", () => {
+    // Arrange
+    const ask = (toolId: string) =>
+      codingIntentDecision({ permission: "autonomous", toolId });
+
+    // Act + Assert: edits, deletes and commands in the sandbox pass, and so
+    // does the delivery as a pull request on a new branch.
+    expect(ask("workspace.write")).toBe("allow");
+    expect(ask("workspace.delete")).toBe("allow");
+    expect(ask("workspace.run")).toBe("allow");
+    expect(ask("git.deliver")).toBe("allow");
+    // Reads were never asked about; other tools keep their own rules.
+    expect(ask("workspace.read")).toBeNull();
+    expect(ask("github.file.write")).toBeNull();
+    // A workspace "deny" still holds.
+    expect(applyCodingIntent("deny", ask("workspace.run"))).toBe("deny");
+  });
+
+  it("is kept on the run and switched on with /autonom", () => {
+    expect(
+      codingPermissionFromInput({
+        surface: "coding",
+        coding: { permission: "autonomous" },
+      }),
+    ).toBe("autonomous");
+    expect(codingSlash("/autonom")).toBe("autonomous");
+    expect(codingSlash("/autonomous")).toBe("autonomous");
+  });
+});
+
 describe("slash commands that already exist", () => {
   it("keeps pause, resume, the mode switch, and stop, and skips the rest", () => {
     expect(codingSlash("/pause")).toBe("pause");

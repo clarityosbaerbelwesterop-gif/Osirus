@@ -574,6 +574,101 @@ test("code: the demo project starts without GitHub and asks GitHub nothing", asy
   expect(branchCalls).toEqual([]);
 });
 
+// Live 2026-12-02 (recording the trailer): the repository list answered "not
+// connected" only after the demo project was chosen, and the late answer
+// left "Starten" disabled for good.
+test("code: a late GitHub answer does not stop the demo project", async ({
+  page,
+}) => {
+  await mockApis(page);
+  let release: () => void = () => undefined;
+  const late = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/connectors/github/repos", async (route) => {
+    await late;
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: false,
+        error: "not_connected",
+        message: "GitHub ist noch nicht verbunden.",
+      }),
+    });
+  });
+  await openSurface(page, "coding");
+  await page
+    .getByLabel("Repository")
+    .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
+  await expect(page.getByLabel("Branch")).toHaveValue("main");
+  const answered = page.waitForResponse("**/api/connectors/github/repos");
+  release();
+  await answered;
+  await expect(page.locator(".composer-error")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Starten", exact: true }),
+  ).toBeEnabled();
+  // A GitHub repository still needs GitHub.
+  await page.getByLabel("Repository").selectOption({ value: "" });
+  await expect(page.locator(".composer-error")).toContainText(
+    "GitHub ist noch nicht verbunden.",
+  );
+});
+
+// Owner's request 2026-12-06: Code works through a task on its own. Leaving
+// the page used to stop the run (POST .../cancel on every link click).
+test("code: an autonomous run keeps going when you leave the page", async ({
+  page,
+}) => {
+  const snapshot = chatSnapshot();
+  snapshot.run.status = "running";
+  await mockApis(page, { runSnapshot: () => snapshot });
+  const cancels: string[] = [];
+  await page.route("**/api/runtime/*/cancel", (route) => {
+    cancels.push(route.request().url());
+    return route.fulfill({ status: 200, body: "{}" });
+  });
+  let started: Record<string, unknown> | null = null;
+  await page.route("**/api/runtime", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    started = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream",
+        "X-Osirus-Session-Id": SESSION,
+        "X-Osirus-Run-Id": RUN,
+      },
+      body: [
+        frame({ kind: "started", runId: RUN, sessionId: SESSION }),
+        frame({ kind: "done", runId: RUN, status: "running" }),
+      ].join(""),
+    });
+  });
+  await openSurface(page, "coding");
+  await page
+    .getByLabel("Repository")
+    .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
+  const autonomous = page.getByRole("button", { name: "Autonom" });
+  await autonomous.click();
+  await expect(autonomous).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Starten", exact: true }).click();
+  await expect.poll(() => started).not.toBeNull();
+  expect(started).toMatchObject({
+    surface: "coding",
+    coding: { repository: "osirus:demo", permission: "autonomous" },
+  });
+  // Leave for another page while the run works.
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByRole("link", { name: "Bots" })
+    .click();
+  // The old page cancelled on the click itself, before navigating.
+  await page.waitForTimeout(800);
+  expect(cancels).toEqual([]);
+});
+
 test("work recommends a model, a reviewer and sub-agents", async ({ page }) => {
   await mockApis(page);
   await openSurface(page, "work");
@@ -718,8 +813,10 @@ test("code: the model picker offers Auto and a catalog model", async ({
 }) => {
   await mockApis(page);
   await openSurface(page, "coding");
-  await expect(page.getByRole("button", { name: "Auto" })).toBeVisible();
-  await page.getByRole("button", { name: "Auto" }).click();
+  await expect(
+    page.getByRole("button", { name: "Auto", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Auto", exact: true }).click();
   const search = page.getByPlaceholder(/Modelle durchsuchen/);
   await expect(search).toBeFocused();
   await search.fill("llama");

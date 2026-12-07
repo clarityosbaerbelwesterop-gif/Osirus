@@ -175,6 +175,29 @@ export async function nextRetryInMs(runId: string): Promise<number | null> {
   return ms === null || ms === undefined ? null : Math.max(0, Number(ms));
 }
 
+/**
+ * Milliseconds until the next parked stage of any person's run (not a
+ * Foundry trial) becomes claimable, or null. The scheduler waits for it
+ * instead of ending its chain: otherwise a run that is waiting out a
+ * provider's refusal has no driver until the next poll or the daily cron
+ * (live 2026-12-05: a Code run left alone sat eleven hours).
+ */
+export async function nextProductRetryInMs(): Promise<number | null> {
+  const rows = await querySystem<{ ms: string | number | null }>(
+    `select extract(epoch from (min(s.runnable_after) - now())) * 1000 as ms
+       from osirus.run_stages s
+       join osirus.runs r on r.id = s.run_id
+      where s.status = 'blocked'
+        and s.runnable_after > now()
+        and r.priority >= 0
+        and r.paused_at is null
+        and r.cancel_requested = false
+        and r.status not in ('completed', 'failed', 'cancelled', 'cancelling')`,
+  );
+  const ms = rows[0]?.ms;
+  return ms === null || ms === undefined ? null : Math.max(0, Number(ms));
+}
+
 /** True when this run was paused. The scheduler must not claim it. */
 export async function runIsPaused(runId: string) {
   const rows = await querySystem<{ paused: boolean }>(

@@ -60,7 +60,7 @@ const inputSchema = z.object({
         .nullable()
         .optional(),
       effortChosen: z.boolean().optional(),
-      permission: z.enum(["ask", "accept-edits"]).optional(),
+      permission: z.enum(["ask", "accept-edits", "autonomous"]).optional(),
       model: z.string().trim().min(1).max(200).optional(),
     })
     .optional(),

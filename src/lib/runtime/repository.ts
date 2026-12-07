@@ -557,7 +557,7 @@ export class RuntimeRepository {
       effort: string;
       model?: string;
       effortChosen?: boolean;
-      permission?: "ask" | "accept-edits";
+      permission?: "ask" | "accept-edits" | "autonomous";
     };
     pinnedModel?: string;
     autonomy?: "task" | "ask";
@@ -1529,7 +1529,10 @@ export class RuntimeRepository {
   }
 
   /** Coding-surface permission only. Other surfaces are not updated. */
-  async setCodingPermission(runId: string, permission: "ask" | "accept-edits") {
+  async setCodingPermission(
+    runId: string,
+    permission: "ask" | "accept-edits" | "autonomous",
+  ) {
     const rows = await queryAs<{ id: string }>(
       this.actorId,
       `update osirus.runs
