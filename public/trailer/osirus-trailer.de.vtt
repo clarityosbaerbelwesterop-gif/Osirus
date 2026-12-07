@@ -1,53 +1,57 @@
 WEBVTT
 
 1
-00:00:03.950 --> 00:00:05.676
+00:00:03.770 --> 00:00:06.262
 Osirus – Chat, Bots und Code in einem Arbeitsbereich
 
 2
-00:00:05.676 --> 00:00:08.358
+00:00:06.262 --> 00:00:08.869
 Konto in einer Minute – mit Altersbestätigung ab 18
 
 3
-00:00:08.358 --> 00:00:15.539
+00:00:08.869 --> 00:00:16.708
 Agents: einfach fragen – Osirus wählt das Modell selbst
 
 4
-00:00:15.539 --> 00:00:17.850
+00:00:16.708 --> 00:00:18.975
 Bots: dein Team aus Spezialisten – jeder mit eigener Rolle
 
 5
-00:00:17.850 --> 00:00:21.300
+00:00:18.975 --> 00:00:22.744
 Ada rechnet in ihrem eigenen Arbeitsbereich – mit Python, statt zu raten
 
 6
-00:00:21.300 --> 00:00:31.466
+00:00:22.744 --> 00:00:33.396
 Befehl ausgeführt, Ausgabe geprüft – in Adas Arbeitsbereich
 
 7
-00:00:31.466 --> 00:00:35.304
+00:00:33.396 --> 00:00:36.663
 Die Antwort stammt aus der echten Ausgabe
 
 8
-00:00:35.304 --> 00:00:36.999
+00:00:36.663 --> 00:00:38.355
 Code: echte Aufgaben in deinem Repository – hier im Demo-Projekt, ganz ohne GitHub
 
 9
-00:00:36.999 --> 00:00:39.333
+00:00:38.355 --> 00:00:40.686
 Aufgabe: Die Tests schlagen fehl – finde den Fehler, behebe ihn, teste erneut
 
 10
-00:00:39.333 --> 00:00:41.919
+00:00:40.686 --> 00:00:48.701
 Code liest, testet und plant – jeder Schritt live
 
 11
-00:00:41.919 --> 00:03:32.994
-Erst der Diff, dann deine Freigabe – du siehst genau, was sich ändert
+00:00:48.701 --> 00:00:51.226
+Jeder Befehl, jede Änderung – erst nach deiner Freigabe
 
 12
-00:03:32.994 --> 00:03:36.498
-Fertig: Tests grün – der Fehler ist behoben
+00:00:51.226 --> 00:00:59.235
+Code arbeitet weiter – testet und prüft – jeder Schritt live
 
 13
-00:03:36.498 --> 00:03:40.553
+00:00:59.235 --> 00:01:02.946
+Fertig: Tests grün – der Fehler ist behoben
+
+14
+00:01:02.946 --> 00:01:07.185
 Transparente Preise – kostenlos starten, monatlich kündbar
