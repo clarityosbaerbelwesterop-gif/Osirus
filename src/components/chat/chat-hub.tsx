@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import type {
@@ -823,7 +824,11 @@ export function ChatHub(props: {
   return (
     <div
       className="chat-page"
-      data-workbench={open && wide ? "open" : "closed"}
+      // "open" only when the panel really renders beside the conversation
+      // (Workbench draws nothing without a snapshot): chat.css reserves its
+      // width from this before the panel's own markup is on the page.
+      data-workbench={open && wide && snapshot && liveView ? "open" : "closed"}
+      style={{ "--workbench-w": `${width}px` } as CSSProperties}
     >
       <div className="chat-column">
         <TopBar
