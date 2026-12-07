@@ -25,9 +25,12 @@ import type { ToolDefinition } from "../tools/registry";
 // yet, the call fails cleanly with provider_not_configured and the bot says
 // so.
 
+/** E.164: "+", then 7 to 15 digits, the first not 0. */
+const E164 = /^\+[1-9]\d{6,14}$/;
+
 export const phoneCallSchema = z.object({
-  /** E.164 number to call, e.g. "+15550100". */
-  to: z.string().min(3).max(32),
+  /** E.164 number to call, e.g. "+4930123456". */
+  to: z.string().regex(E164, "E.164, zum Beispiel +4930123456"),
   /** Message read aloud when no voice webhook is configured. */
   message: z.string().min(1).max(1_500).optional(),
 });
@@ -64,6 +67,102 @@ type TwilioCallResponse = {
   to?: string;
 };
 
+// Calls run on the platform's Twilio account, and the person who approves a
+// call is the person whose bot proposed it -- so the approval protects them,
+// not the operator's bill. Review 2026-12-06 (PR #200/#201): any account,
+// free plan included, could have its bot dial premium-rate or far-away
+// numbers at the operator's cost (toll fraud). Calls now go only to the
+// countries the operator allows (TWILIO_ALLOWED_PREFIXES, default DACH),
+// never to premium or special-service ranges, only from paid plans (and
+// owners), and at most PHONE_CALLS_PER_DAY a day per person.
+
+/** Premium-rate and special-service ranges in DACH: never dialed. */
+const BLOCKED_PREFIXES = [
+  "+49900", // Mehrwertdienste
+  "+49137", // Massenverkehr (Televoting)
+  "+49138",
+  "+49118", // Auskunftsdienste
+  "+49180", // Service-Dienste (shared cost)
+  "+49700", // persönliche Rufnummern
+  "+4912", // innovative Dienste
+  "+4919", // Online- und Sonderdienste
+  "+43900",
+  "+43901",
+  "+43930",
+  "+43931",
+  "+43939",
+  "+43118",
+  "+41900",
+  "+41901",
+  "+41906",
+];
+
+export const PHONE_CALLS_PER_DAY = 10;
+
+/** The countries a bot may call ("+49,+43,+41" unless the operator says otherwise). */
+export function allowedCallPrefixes() {
+  return (process.env.TWILIO_ALLOWED_PREFIXES ?? "+49,+43,+41")
+    .split(",")
+    .map((prefix) => prefix.trim())
+    .filter((prefix) => /^\+[1-9]\d{0,3}$/.test(prefix));
+}
+
+/** Why a number is not called, or null when it may be (pure). */
+export function phoneNumberRefusal(to: string): string | null {
+  if (!E164.test(to))
+    return "Die Nummer bitte im internationalen Format, zum Beispiel +4930123456.";
+  if (!allowedCallPrefixes().some((prefix) => to.startsWith(prefix)))
+    return "Anrufe gehen nur an Nummern in den freigeschalteten Ländern (Deutschland, Österreich, Schweiz).";
+  if (BLOCKED_PREFIXES.some((prefix) => to.startsWith(prefix)))
+    return "Sonder- und Mehrwertnummern werden nicht angerufen.";
+  return null;
+}
+
+/**
+ * Who may place a call, checked right before dialing: a paid plan or an
+ * owner, at most PHONE_CALLS_PER_DAY in 24 hours (owners excepted), and at
+ * most two a minute for everyone. Throws a German message otherwise.
+ */
+export async function phoneCallGuard(identity: { userId: string }) {
+  const { isOwnerUser } = await import("../gateway/owners");
+  const owner = await isOwnerUser(identity.userId);
+  const subject = `user:${identity.userId}`;
+  if (!owner) {
+    const [{ currentSubscription }, { BILLING_CONFIG }] = await Promise.all([
+      import("../billing/store"),
+      import("../billing/config"),
+    ]);
+    const subscription = await currentSubscription(identity.userId);
+    if (
+      !subscription ||
+      !BILLING_CONFIG.entitledStatuses.includes(subscription.status)
+    )
+      throw new Error(
+        "Telefonanrufe gibt es in den bezahlten Plänen. Im Free-Plan ruft der Bot nicht an.",
+      );
+    const { querySystem } = await import("../db/client");
+    const rows = await querySystem<{ calls: string | number | null }>(
+      `select coalesce(sum(request_count), 0) as calls
+         from osirus.request_rate_limits
+        where subject = $1 and route = 'phone.call'
+          and window_started_at > now() - interval '24 hours'`,
+      [subject],
+    );
+    if (Number(rows[0]?.calls ?? 0) >= PHONE_CALLS_PER_DAY)
+      throw new Error(
+        `Höchstens ${PHONE_CALLS_PER_DAY} Anrufe in 24 Stunden. Später wieder möglich.`,
+      );
+  }
+  const { enforceRateLimit } = await import("../security/rate-limit");
+  try {
+    await enforceRateLimit({ subject, route: "phone.call", limit: 2 });
+  } catch {
+    throw new Error(
+      "Höchstens zwei Anrufe in der Minute. Gleich wieder möglich.",
+    );
+  }
+}
+
 /**
  * Place an outbound call via the Twilio REST API.
  *
@@ -80,6 +179,8 @@ export async function placePhoneCall(
   if (!phoneToolConfigured()) {
     throw new Error("provider_not_configured");
   }
+  const refusal = phoneNumberRefusal(input.to);
+  if (refusal) throw new Error(refusal);
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const token = process.env.TWILIO_AUTH_TOKEN!;
   const from = process.env.TWILIO_PHONE_NUMBER!;
@@ -152,10 +253,12 @@ function escapeXml(text: string) {
  * configured, so an unconfigured deployment never sees a phone tool and never
  * places a call.
  */
-export function phoneToolDefinition(): ToolDefinition<
-  PhoneCallInput,
-  PhoneCallResult
-> {
+export function phoneToolDefinition(
+  options: {
+    /** Checked right before dialing: plan, daily and per-minute limits. */
+    guard?: () => Promise<void>;
+  } = {},
+): ToolDefinition<PhoneCallInput, PhoneCallResult> {
   return {
     id: "phone.call",
     title: "Telefonanruf",
@@ -166,6 +269,9 @@ export function phoneToolDefinition(): ToolDefinition<
     risk: "high",
     arms: ["general"],
     inputSchema: phoneCallSchema,
-    run: (input) => placePhoneCall(input),
+    run: async (input) => {
+      await options.guard?.();
+      return placePhoneCall(input);
+    },
   };
 }

@@ -43,7 +43,7 @@ export async function GET(
     return json(
       {
         error: "computer_unavailable",
-        message: "Der Cloud-Computer ist gerade nicht verfügbar.",
+        message: "Der Arbeitsbereich ist gerade nicht verfügbar.",
       },
       503,
     );
@@ -79,7 +79,7 @@ export async function GET(
     return json(
       {
         error: "computer_failed",
-        message: "Der Cloud-Computer hat die Datei nicht ausliefern können.",
+        message: "Der Arbeitsbereich hat die Datei nicht ausliefern können.",
       },
       502,
     );

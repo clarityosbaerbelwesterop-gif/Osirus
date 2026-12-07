@@ -1769,9 +1769,9 @@ function ComputerFilesPanel(props: {
 /** The bot's own cloud computer: each command it ran, with its output. */
 function ComputerPanel(props: { steps: ComputerStepView[]; opening: boolean }) {
   return (
-    <section className="ac-computer" aria-label="Cloud-Computer">
+    <section className="ac-computer" aria-label="Arbeitsbereich">
       <p className="ac-computer-title">
-        <Terminal size={14} aria-hidden="true" /> Cloud-Computer
+        <Terminal size={14} aria-hidden="true" /> Arbeitsbereich
         {props.opening ? (
           <span className="ac-computer-status">
             <Loader2

@@ -62,8 +62,10 @@ export async function botToolCatalog(
   // same approval flow as every MCP tool, the person approves it, then it
   // runs. If the platform has not configured telephony yet, the call fails
   // cleanly with provider_not_configured and the bot says so.
-  const { phoneToolDefinition } = await import("./phone-tool");
-  tools.push(phoneToolDefinition());
+  // Who may dial is checked right before the call (phone-tool.ts): a paid
+  // plan or an owner, allowed countries only, a daily and per-minute cap.
+  const { phoneCallGuard, phoneToolDefinition } = await import("./phone-tool");
+  tools.push(phoneToolDefinition({ guard: () => phoneCallGuard(identity) }));
   return tools;
 }
 

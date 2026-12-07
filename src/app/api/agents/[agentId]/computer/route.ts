@@ -108,7 +108,7 @@ export async function POST(
     return json(
       {
         error: "computer_unavailable",
-        message: "Der Cloud-Computer ist gerade nicht verfügbar.",
+        message: "Der Arbeitsbereich ist gerade nicht verfügbar.",
       },
       503,
     );
@@ -232,7 +232,7 @@ export async function POST(
       {
         error: "computer_failed",
         message:
-          "Der Cloud-Computer hat nicht geantwortet. Bitte erneut versuchen.",
+          "Der Arbeitsbereich hat nicht geantwortet. Bitte erneut versuchen.",
       },
       502,
     );

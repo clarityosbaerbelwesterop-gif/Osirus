@@ -34,7 +34,13 @@ export async function recordGatewayCall(input: {
   // budget: production 2026-12-04, a GPT 6 call on the Ultra plan failed and
   // the failed request still consumed the whole quota. The failure itself is
   // recorded (status, error_code) for diagnostics; only its cost is zero.
-  const charged = input.status === "completed" && !input.cached && !ownKey;
+  // Review 2026-12-06: what was produced is charged, whatever ended the call.
+  // A stopped answer the person already read (and the provider billed) was
+  // free under "completed only" -- start a long answer, stop it just before
+  // its end, keep the text. Nothing produced still costs nothing.
+  const produced =
+    input.status === "completed" || (input.usage.outputTokens ?? 0) > 0;
+  const charged = produced && !input.cached && !ownKey;
   const cost = charged ? callCostUsd(input.model, input.usage) : 0;
   // For the owner's overview: what an answer from the cache saved (the
   // usage of a hit is the estimate of the call it avoided), and what the

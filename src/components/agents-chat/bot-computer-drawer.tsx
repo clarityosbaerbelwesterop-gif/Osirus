@@ -42,7 +42,7 @@ async function call<T>(botId: string, body: Record<string, unknown>) {
   };
   if (!response?.ok || !data.ok)
     throw new Error(
-      data.message ?? "Der Cloud-Computer hat nicht geantwortet.",
+      data.message ?? "Der Arbeitsbereich hat nicht geantwortet.",
     );
   return data.result as T;
 }
@@ -142,11 +142,11 @@ export function BotComputerDrawer(props: {
       className="bc-drawer"
       role="dialog"
       aria-modal="false"
-      aria-label={`Cloud-Computer von ${props.botName}`}
+      aria-label={`Arbeitsbereich von ${props.botName}`}
     >
       <header className="bc-head">
         <Terminal size={16} aria-hidden="true" />
-        <p className="bc-title">Cloud-Computer · {props.botName}</p>
+        <p className="bc-title">Arbeitsbereich · {props.botName}</p>
         <button
           type="button"
           className="bc-icon"
