@@ -22,6 +22,7 @@ export const REQUIRED_EVENTS = [
   "customer.subscription.deleted",
   "customer.subscription.paused",
   "customer.subscription.resumed",
+  "invoice.paid",
 ];
 
 export function webhookUrl(publicUrl) {

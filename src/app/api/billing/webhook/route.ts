@@ -9,7 +9,11 @@ import {
   userIdForCustomer,
 } from "@/lib/billing/store";
 import { planForPrice, stripe } from "@/lib/billing/stripe";
-import { handleStripeEvent } from "@/lib/billing/webhook";
+import {
+  handleInvoicePaid,
+  handleStripeEvent,
+  isInvoiceEvent,
+} from "@/lib/billing/webhook";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,6 +54,28 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid_signature" }, { status: 400 });
 
   try {
+    if (isInvoiceEvent(event.type)) {
+      // The models' share of this payment goes to the providers.
+      const [{ currentSubscription }, funding] = await Promise.all([
+        import("@/lib/billing/store"),
+        import("@/lib/billing/provider-funding"),
+      ]);
+      const result = await handleInvoicePaid(event, {
+        claimEvent,
+        releaseEvent,
+        userIdForCustomer,
+        planForUser: async (userId) =>
+          (await currentSubscription(userId))?.plan ?? null,
+        recordFunding: (invoice) =>
+          funding.recordInvoiceFunding(
+            invoice,
+            funding.fundingMode() === "stripe_issuing"
+              ? funding.stripeFundingDeps(client)
+              : null,
+          ),
+      });
+      return Response.json({ received: true, ...result });
+    }
     const result = await handleStripeEvent(event, {
       retrieveSubscription: (id) => client.subscriptions.retrieve(id),
       planForPrice: (priceId) => planForPrice(priceId),

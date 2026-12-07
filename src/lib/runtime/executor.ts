@@ -1,3 +1,4 @@
+import { runBudgetFor } from "./run-budget";
 import { randomUUID } from "node:crypto";
 import {
   architectComposition,
@@ -53,13 +54,7 @@ export type RuntimeEmit = (packet: RuntimePacket) => void | Promise<void>;
 const SLICE_BUDGET_MS = 240_000;
 
 /** Ceilings written at run creation, enforced by osirus.consume_budget. */
-export const DEFAULT_RUN_BUDGET = {
-  maxModelCalls: 40,
-  maxToolCalls: 100,
-  maxAttempts: 60,
-  maxRepairRounds: 4,
-  maxWallClockMs: 30 * 60 * 1000,
-};
+export { DEFAULT_RUN_BUDGET } from "./run-budget";
 
 function complexityFor(objective: string): "low" | "medium" | "high" {
   if (objective.length > 4000) return "high";
@@ -84,7 +79,7 @@ export async function prepareRuntimeRun(input: {
     effort: string;
     model?: string;
     effortChosen?: boolean;
-    permission?: "ask" | "accept-edits";
+    permission?: "ask" | "accept-edits" | "autonomous";
   };
   pinnedModel?: string;
   autonomy?: "task" | "ask";
@@ -403,10 +398,12 @@ export async function planRuntimeRun(input: {
     )
     .catch(() => false);
 
+  // Coding runs get ceilings by their effort (run-budget.ts).
+  const stored = await repository.getRunInput(input.runId).catch(() => null);
   await setBudget({
     runId: input.runId,
     scope: "run",
-    ...DEFAULT_RUN_BUDGET,
+    ...runBudgetFor(stored),
   });
 
   await activity("capability.selected", "Selected capabilities", {

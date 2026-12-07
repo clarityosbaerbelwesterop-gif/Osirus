@@ -52,7 +52,66 @@ const CHECKOUT_EVENTS = new Set([
   "checkout.session.async_payment_succeeded",
 ]);
 
-export const HANDLED_EVENT_TYPES = [...CHECKOUT_EVENTS, ...SUBSCRIPTION_EVENTS];
+/** Every paid invoice (first payment and each renewal): the models' share. */
+const INVOICE_EVENTS = new Set(["invoice.paid"]);
+
+export const HANDLED_EVENT_TYPES = [
+  ...CHECKOUT_EVENTS,
+  ...SUBSCRIPTION_EVENTS,
+  ...INVOICE_EVENTS,
+];
+
+export function isInvoiceEvent(type: string) {
+  return INVOICE_EVENTS.has(type);
+}
+
+export type InvoiceDeps = {
+  claimEvent(id: string, type: string): Promise<boolean>;
+  releaseEvent(id: string): Promise<void>;
+  userIdForCustomer(customerId: string): Promise<string | null>;
+  planForUser(userId: string): Promise<string | null>;
+  recordFunding(invoice: {
+    id: string;
+    amountPaidCents: number;
+    currency: string;
+    userId: string | null;
+    plan: string | null;
+  }): Promise<{ recorded: boolean; status?: string; reason?: string }>;
+};
+
+/**
+ * invoice.paid: the models' share of what was just paid goes to the
+ * providers (billing/provider-funding.ts). Once per invoice; a failure
+ * releases the event so Stripe's retry records it.
+ */
+export async function handleInvoicePaid(
+  event: Stripe.Event,
+  deps: InvoiceDeps,
+): Promise<{ handled: boolean; reason?: string; status?: string }> {
+  if (!(await deps.claimEvent(event.id, event.type)))
+    return { handled: false, reason: "duplicate_event" };
+  try {
+    const invoice = event.data.object as Stripe.Invoice;
+    const customerId = idOf(invoice.customer as string | { id: string });
+    const userId = customerId ? await deps.userIdForCustomer(customerId) : null;
+    const plan = userId ? await deps.planForUser(userId) : null;
+    const result = await deps.recordFunding({
+      id: invoice.id ?? event.id,
+      amountPaidCents: Number(invoice.amount_paid ?? 0),
+      currency: String(invoice.currency ?? "eur"),
+      userId,
+      plan,
+    });
+    return {
+      handled: result.recorded,
+      ...(result.status ? { status: result.status } : {}),
+      ...(result.reason ? { reason: result.reason } : {}),
+    };
+  } catch (error) {
+    await deps.releaseEvent(event.id).catch(() => undefined);
+    throw error;
+  }
+}
 
 const idOf = (value: string | { id: string } | null | undefined) =>
   typeof value === "string" ? value : (value?.id ?? null);

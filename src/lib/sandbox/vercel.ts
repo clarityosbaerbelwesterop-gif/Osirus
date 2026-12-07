@@ -56,6 +56,14 @@ class VercelSandboxHandle implements SandboxHandle {
     );
   }
 
+  async setNetwork(network: { internet: true } | { allow: string[] }) {
+    const wanted =
+      "internet" in network ? "allow-all" : { allow: network.allow };
+    const current = this.sandbox.networkPolicy;
+    if (JSON.stringify(current) === JSON.stringify(wanted)) return;
+    await this.sandbox.update({ networkPolicy: wanted });
+  }
+
   async readFile(path: string) {
     const buffer = await this.sandbox.readFileToBuffer({ path });
     return buffer ? buffer.toString("utf8") : null;
@@ -202,6 +210,7 @@ export class VercelSandboxDriver implements SandboxDriver {
     ports?: number[];
     timeoutMs?: number;
     allowedDomains?: string[];
+    internet?: boolean;
     signal?: AbortSignal;
   }): Promise<SandboxHandle> {
     const sandbox = await Sandbox.create({
@@ -223,9 +232,11 @@ export class VercelSandboxDriver implements SandboxDriver {
       // "deny-all" is the default rather than a hardening option. A sandbox
       // running model-written code from a user-typed objective gets outbound
       // access only when a caller names the hosts it needs.
-      networkPolicy: input.allowedDomains?.length
-        ? { allow: input.allowedDomains }
-        : "deny-all",
+      networkPolicy: input.internet
+        ? "allow-all"
+        : input.allowedDomains?.length
+          ? { allow: input.allowedDomains }
+          : "deny-all",
     });
     return new VercelSandboxHandle(sandbox, !input.persistent);
   }

@@ -241,6 +241,12 @@ export type ArmStageContext = {
   work: ClaimedWork;
   runtime: ArmRuntime;
   signal: AbortSignal;
+  /**
+   * When the slice that runs this stage ends (request, poll or scheduler
+   * tick), if the driver knows. The agent loop yields before it instead of
+   * having a model call cut off at the deadline.
+   */
+  deadlineAt?: number;
   /** Accumulated run state, rebuilt from the latest checkpoint on resume. */
   state: Record<string, unknown>;
 };

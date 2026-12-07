@@ -643,6 +643,25 @@ export abstract class BaseArm implements AgentArm {
       this.loopBounds(),
       DEFAULT_BOUNDS,
     );
+    // The slice's own deadline, when the driver passed one: the loop's wall
+    // clock ends before it, so the last model call is not cut off and paid
+    // for nothing (it may take a minute on a large model).
+    const sliceLeftMs = context.deadlineAt
+      ? context.deadlineAt - Date.now() - SLICE_EXIT_MARGIN_MS
+      : null;
+    const loopBounds =
+      sliceLeftMs !== null && bounds.yieldOnWallClock
+        ? {
+            ...bounds,
+            maxWallMs: Math.max(
+              MIN_SLICE_LOOP_MS,
+              Math.min(
+                bounds.maxWallMs ?? DEFAULT_BOUNDS.maxWallMs,
+                sliceLeftMs,
+              ),
+            ),
+          }
+        : bounds;
     const policyContext = await this.policyContext(context, policy);
     const modelUse = modelUseUnder(policy);
     const { agentDecisionSchema, coerceAgentDecision } =
@@ -848,7 +867,7 @@ export abstract class BaseArm implements AgentArm {
         workspaceId: identity.workspaceId,
       },
       decide,
-      bounds,
+      bounds: loopBounds,
       // M48: how the prompt is ordered and tools are described.
       promptStyle: modelUse.promptStyle,
       toolDescriptions: modelUse.toolDescriptions,
@@ -1892,6 +1911,11 @@ export { defineNode };
  * request, poll or background budget ran out while a step was in flight.
  * A cancellation, a pause or a lost lease is none of these.
  */
+/** Time a slice keeps after its loop for checkpointing and settling. */
+const SLICE_EXIT_MARGIN_MS = 15_000;
+/** A loop always gets this long, even late in a slice: one step at least. */
+const MIN_SLICE_LOOP_MS = 15_000;
+
 const SLICE_DEADLINES = new Set([
   "continuation_budget_reached",
   "background_budget",

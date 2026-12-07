@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 import { providerById } from "./providers";
 
 // The OpenRouter credit every paid answer draws from (owner's decision
@@ -35,9 +36,24 @@ let inflight: Promise<ProviderCredit | null> | null = null;
 const trusted = (now: number) =>
   lastGood && now - lastGood.checkedAt < TRUST_MS ? lastGood : null;
 
-/** The deployment's OpenRouter key, when its requests go to openrouter.ai. */
+/**
+ * The key that may read the balance: OpenRouter answers GET /credits only
+ * for a management key (OPENROUTER_MANAGEMENT_KEY). Without one the
+ * inference key is tried; OpenRouter refuses it and the balance reads as
+ * unknown, which changes nothing.
+ */
 function openRouterKey() {
+  const management =
+    process.env.OPENROUTER_MANAGEMENT_KEY?.trim() ||
+    env.OPENROUTER_MANAGEMENT_KEY;
   const spec = providerById("openrouter");
+  if (management && spec) {
+    try {
+      if (new URL(spec.chatUrl).hostname === "openrouter.ai") return management;
+    } catch {
+      return null;
+    }
+  }
   if (!spec?.keys[0]) return null;
   try {
     return new URL(spec.chatUrl).hostname === "openrouter.ai"

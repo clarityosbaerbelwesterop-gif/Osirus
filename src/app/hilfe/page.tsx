@@ -211,7 +211,7 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
         id: "bots",
         q: "Was können Bots?",
         text: "Ein Bot hat eine feste Rolle und einen eigenen Arbeitsbereich: Er rechnet, schreibt und startet Programme und legt Dateien an, die bis zur nächsten Unterhaltung bleiben.",
-        a: "Ein Bot hat eine feste Rolle, einen eigenen Raum mit Gedächtnis und einen eigenen Arbeitsbereich: eine abgeschottete Linux-Umgebung mit Python und Node. Er rechnet, schreibt und startet Programme und legt Dateien an, die bis zur nächsten Unterhaltung bleiben. Die Umgebung schläft, bis ein Befehl sie weckt, und ist kein dauerhaft laufender Desktop; laufende Prozesse enden, wenn sie einschläft. Sie erreicht im Internet nur die Paketquellen PyPI und npm. Im Gruppenchat arbeiten mehrere Bots zusammen.",
+        a: "Ein Bot hat eine feste Rolle, einen eigenen Raum mit Gedächtnis und einen eigenen Arbeitsbereich: eine abgeschottete Linux-Umgebung mit Python und Node. Er rechnet, schreibt und startet Programme und legt Dateien an, die bis zur nächsten Unterhaltung bleiben. Die Umgebung schläft, bis ein Befehl sie weckt, und ist kein dauerhaft laufender Desktop; laufende Prozesse enden, wenn sie einschläft. In den bezahlten Plänen ist es ein Cloud-Computer mit vollem Internetzugang: Websites, APIs, Git und beliebige Paketquellen. Im Free-Plan erreicht die Umgebung nur die Paketquellen PyPI und npm. Im Gruppenchat arbeiten mehrere Bots zusammen.",
       },
       {
         id: "code",

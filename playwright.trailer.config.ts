@@ -10,7 +10,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 10 * 60_000,
+  // A real Code run with its approvals takes minutes.
+  timeout: 20 * 60_000,
   reporter: [["list"]],
   use: {
     baseURL: process.env.PROD_BASE_URL ?? "https://osirus-ai.com",

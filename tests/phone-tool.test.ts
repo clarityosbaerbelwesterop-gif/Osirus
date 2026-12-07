@@ -50,12 +50,12 @@ describe("phone tool (Twilio)", () => {
         sid: "CA123",
         status: "queued",
         from: "+12025550000",
-        to: "+15550100",
+        to: "+4930123456",
       }),
     );
 
     const result = await placePhoneCall(
-      { to: "+15550100", message: "Hallo, hier spricht Osirus." },
+      { to: "+4930123456", message: "Hallo, hier spricht Osirus." },
       fetchImpl as unknown as typeof fetch,
     );
 
@@ -63,7 +63,7 @@ describe("phone tool (Twilio)", () => {
       callSid: "CA123",
       status: "queued",
       from: "+12025550000",
-      to: "+15550100",
+      to: "+4930123456",
       mode: "message",
     });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [
@@ -73,7 +73,7 @@ describe("phone tool (Twilio)", () => {
     expect(url).toContain("/Calls.json");
     expect(init.method).toBe("POST");
     const body = String(init.body);
-    expect(body).toContain("To=%2B15550100");
+    expect(body).toContain("To=%2B4930123456");
     // URLSearchParams encodes the TwiML, so the tags appear percent-encoded.
     expect(body).toContain("%3CSay%3E");
     expect(body).toContain("Hallo");
@@ -89,12 +89,12 @@ describe("phone tool (Twilio)", () => {
         sid: "CAvoice",
         status: "queued",
         from: "+12025550000",
-        to: "+15550100",
+        to: "+4930123456",
       }),
     );
 
     const result = await placePhoneCall(
-      { to: "+15550100" },
+      { to: "+4930123456" },
       fetchImpl as unknown as typeof fetch,
     );
     expect(result.mode).toBe("voice");
@@ -109,7 +109,10 @@ describe("phone tool (Twilio)", () => {
   it("requires a message when there is no voice webhook", async () => {
     const fetchImpl = vi.fn(async () => mockResponse({ sid: "CA1" }));
     await expect(
-      placePhoneCall({ to: "+15550100" }, fetchImpl as unknown as typeof fetch),
+      placePhoneCall(
+        { to: "+4930123456" },
+        fetchImpl as unknown as typeof fetch,
+      ),
     ).rejects.toThrow(/message is required/);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -120,7 +123,7 @@ describe("phone tool (Twilio)", () => {
     );
     await expect(
       placePhoneCall(
-        { to: "+15550100", message: "x" },
+        { to: "+4930123456", message: "x" },
         fetchImpl as unknown as typeof fetch,
       ),
     ).rejects.toThrow(/twilio_call_failed: 400/);
@@ -134,10 +137,81 @@ describe("phone tool (Twilio)", () => {
     expect(tool.trust).toBe("builtin");
     expect(tool.arms).toContain("general");
     // The schema accepts a number and an optional message.
-    expect(phoneCallSchema.safeParse({ to: "+15550100" }).success).toBe(true);
+    expect(phoneCallSchema.safeParse({ to: "+4930123456" }).success).toBe(true);
     expect(
-      phoneCallSchema.safeParse({ to: "+15550100", message: "hi" }).success,
+      phoneCallSchema.safeParse({ to: "+4930123456", message: "hi" }).success,
     ).toBe(true);
     expect(phoneCallSchema.safeParse({ to: "" }).success).toBe(false);
+  });
+});
+
+// Review 2026-12-06 (PR #200/#201): calls run on the platform's Twilio
+// account and were limited only by length -- any account could have its bot
+// dial premium-rate or far-away numbers at the operator's cost.
+describe("which numbers a bot may call", () => {
+  it("calls only allowed countries and never premium or special numbers", async () => {
+    // Arrange
+    const { phoneNumberRefusal } = await import("../src/lib/agents/phone-tool");
+
+    // Act + Assert
+    expect(phoneNumberRefusal("+4930123456")).toBeNull();
+    expect(phoneNumberRefusal("+491701234567")).toBeNull();
+    expect(phoneNumberRefusal("+4312345678")).toBeNull();
+    expect(phoneNumberRefusal("+49900123456")).toMatch(/Mehrwertnummern/);
+    expect(phoneNumberRefusal("+491371234567")).toMatch(/Mehrwertnummern/);
+    expect(phoneNumberRefusal("+41900123456")).toMatch(/Mehrwertnummern/);
+    expect(phoneNumberRefusal("+15550100")).toMatch(/freigeschalteten Ländern/);
+    expect(phoneNumberRefusal("+882123456789")).toMatch(/freigeschalteten/);
+    expect(phoneNumberRefusal("030123456")).toMatch(/internationalen Format/);
+  });
+
+  it("follows the operator's country list", async () => {
+    const { phoneNumberRefusal } = await import("../src/lib/agents/phone-tool");
+    process.env.TWILIO_ALLOWED_PREFIXES = "+1, +49";
+    try {
+      expect(phoneNumberRefusal("+12025550123")).toBeNull();
+      expect(phoneNumberRefusal("+4312345678")).toMatch(/freigeschalteten/);
+    } finally {
+      delete process.env.TWILIO_ALLOWED_PREFIXES;
+    }
+  });
+
+  it("never dials a refused number, and asks the guard first", async () => {
+    // Arrange
+    const { phoneToolDefinition } =
+      await import("../src/lib/agents/phone-tool");
+    const calls: string[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url) => {
+        calls.push(String(url));
+        return Response.json({ sid: "CA1", status: "queued" });
+      });
+    const order: string[] = [];
+    const refusing = phoneToolDefinition({
+      guard: async () => {
+        order.push("guard");
+        throw new Error("Telefonanrufe gibt es in den bezahlten Plänen.");
+      },
+    });
+    const context = {
+      runId: "r",
+      stageId: "s",
+      armId: "general" as const,
+      organizationId: "o",
+      workspaceId: "w",
+    };
+
+    // Act + Assert: a refusing guard stops the call; a premium number too.
+    await expect(
+      refusing.run({ to: "+4930123456", message: "Hallo" }, context),
+    ).rejects.toThrow(/bezahlten Plänen/);
+    const allowing = phoneToolDefinition({ guard: async () => undefined });
+    await expect(
+      allowing.run({ to: "+49900123456", message: "Hallo" }, context),
+    ).rejects.toThrow(/Mehrwertnummern/);
+    expect(order).toEqual(["guard"]);
+    expect(calls).toEqual([]);
+    fetchSpy.mockRestore();
   });
 });

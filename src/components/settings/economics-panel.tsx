@@ -68,7 +68,11 @@ export function EconomicsPanel({
                   )}
                 </>
               ) : (
-                "Nicht abrufbar"
+                <>
+                  Nicht abrufbar. OpenRouter nennt den Kontostand nur mit einem
+                  Management Key: als Secret OPENROUTER_MANAGEMENT_KEY
+                  hinterlegen.
+                </>
               )}
             </td>
           </tr>
@@ -85,6 +89,29 @@ export function EconomicsPanel({
               {data.savings.cachedAnswers.toLocaleString("de-DE")} Antworten
               ohne Modellaufruf (≈ {usd(data.savings.answersUsd)} gespart),
               Prompt-Cache ≈ {usd(data.savings.promptUsd)} gespart
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Weitergabe an Anbieter (30 Tage)</th>
+            <td>
+              {data.funding ? (
+                <>
+                  {eur(data.funding.shareCents / 100)} Modellanteil aus
+                  Zahlungen: {eur(data.funding.transferredCents / 100)}{" "}
+                  automatisch übertragen,{" "}
+                  {eur(
+                    (data.funding.owedCents + data.funding.failedCents) / 100,
+                  )}{" "}
+                  offen.{" "}
+                  {data.funding.mode === "stripe_issuing" ? (
+                    <Badge tone="success">Automatisch</Badge>
+                  ) : (
+                    <Badge>Von Hand</Badge>
+                  )}
+                </>
+              ) : (
+                "Noch keine Zahlungen erfasst"
+              )}
             </td>
           </tr>
           <tr>

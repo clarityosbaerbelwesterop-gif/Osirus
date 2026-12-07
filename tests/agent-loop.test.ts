@@ -455,6 +455,109 @@ describe("agent loop", () => {
     expect(result.state.modelCalls).toBe(0);
   });
 
+  // Live 2026-12-05 (Kimi K3.1 Pro, 20-80 s a call): a slice that ran out of
+  // time while the model was answering was counted as an unusable reply and
+  // told the person "Antwort des Modells war unbrauchbar"; two in a row
+  // stopped the run.
+  it("does not count a reply cut off by the slice deadline as unusable", async () => {
+    // Arrange: the slice's deadline aborts the signal while the model answers.
+    const slice = new AbortController();
+    const decide: Decider = async () => {
+      slice.abort(new Error("continuation_budget_reached"));
+      throw new Error("continuation_budget_reached");
+    };
+    const steps: string[] = [];
+
+    // Act
+    const result = await runAgentLoop({
+      objective: "What is the capital of France?",
+      directives: [],
+      context: [],
+      tools: registry(),
+      toolContext: context,
+      decide,
+      signal: slice.signal,
+      hooks: {
+        onStep: async (step) => {
+          steps.push(step.summary);
+        },
+      },
+    });
+
+    // Assert: resumable, nothing counted against the model, no false message.
+    expect(result.status).toBe("failed");
+    expect(result.reason).toBe("aborted");
+    expect(result.state.unusableReplies ?? 0).toBe(0);
+    expect(result.state.modelCalls).toBe(0);
+    expect(steps.some((summary) => summary.includes("unbrauchbar"))).toBe(
+      false,
+    );
+  });
+
+  it("yields before a model call that would outlast the slice", async () => {
+    // Arrange: every model call takes 50 s on a fake clock; the slice 120 s.
+    let clock = 0;
+    let calls = 0;
+    const decide: Decider = async () => {
+      calls += 1;
+      clock += 50_000;
+      return {
+        action: "USE_TOOL",
+        summary: `Look up ${calls}`,
+        toolId: "kb.lookup",
+        toolInput: { key: `fact-${calls}` },
+      };
+    };
+
+    // Act
+    const result = await runAgentLoop({
+      objective: "Collect facts",
+      directives: [],
+      context: [],
+      tools: registry(),
+      toolContext: context,
+      decide,
+      now: () => clock,
+      bounds: { maxWallMs: 120_000, yieldOnWallClock: true, maxSteps: 20 },
+    });
+
+    // Assert: two calls fit (50 s, then 100 s with 60 s expected); a third
+    // would end at 160 s, past the slice, so the loop yields before it.
+    expect(calls).toBe(2);
+    expect(result.status).toBe("yielded");
+    expect(result.reason).toBe("slice_wall_clock");
+  });
+
+  it("tells the model which input field was wrong", async () => {
+    // Arrange: the first call leaves out the required "key".
+    const { decide, prompts } = scripted([
+      {
+        action: "USE_TOOL",
+        summary: "Look up without a key",
+        toolId: "kb.lookup",
+        toolInput: {},
+      },
+      {
+        action: "FINISH",
+        summary: "Give up",
+        answer: "No answer.",
+      },
+    ]);
+
+    // Act
+    await runAgentLoop({
+      objective: "What is the capital of France?",
+      directives: [],
+      context: [],
+      tools: registry(),
+      toolContext: context,
+      decide,
+    });
+
+    // Assert: the next prompt names the field and what was wrong with it.
+    expect(prompts[1]?.user).toMatch(/invalid_input \(key: [^)]+\)/);
+  });
+
   it("carries hypotheses and cited evidence across a resume", async () => {
     const first = scripted([
       {

@@ -632,10 +632,17 @@ async function answerChat({
           import("@/lib/sandbox"),
           import("@/lib/agents/bot-computer-files"),
         ]);
+        // Paid plans and owners: the whole internet; free: package registries.
+        const { computerNetworkFor } =
+          await import("@/lib/agents/computer-network");
+        const network = await computerNetworkFor(identity).catch(
+          () => "registries" as const,
+        );
         const run = await runComputer({
           driver: await resolveSandbox(),
           workspaceId: identity.workspaceId,
           botId: bot.id,
+          network,
           plan: modelPlanner({
             identity,
             sessionId,
@@ -643,6 +650,7 @@ async function answerChat({
             botName: bot.name,
             message: body.message,
             signal: work.signal,
+            network,
           }),
           onOpen: () => send({ type: "computer", phase: "open" }),
           files: databaseComputerFiles(identity, bot.id),

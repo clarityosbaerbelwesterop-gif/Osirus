@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 
 const paramsSchema = z.object({ runId: z.string().uuid() });
 const bodySchema = z.object({
-  permission: z.enum(["ask", "accept-edits"]),
+  permission: z.enum(["ask", "accept-edits", "autonomous"]),
 });
 
 /**

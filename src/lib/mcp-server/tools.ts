@@ -6,6 +6,7 @@ import { modelAccessFor } from "@/lib/gateway/access";
 import { botAnswer } from "@/lib/gateway/answer";
 import { listApprovals } from "@/lib/product/approvals";
 import { publicSiteUrl } from "@/app/site-url";
+import { codeTools } from "./code-tools";
 import type { McpTool, ToolResult } from "./protocol";
 import type { TokenOwner } from "./tokens";
 
@@ -262,5 +263,6 @@ export function osirusTools(owner: TokenOwner): McpTool[] {
         };
       },
     },
+    ...codeTools(owner),
   ];
 }

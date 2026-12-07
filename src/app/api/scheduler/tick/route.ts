@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { env } from "@/lib/env";
-import { claimNextStage } from "@/lib/runtime/dispatch";
+import { claimNextStage, nextProductRetryInMs } from "@/lib/runtime/dispatch";
 import {
   enforceRateLimit,
   RateLimitError,
@@ -42,6 +42,13 @@ const TICK_BUDGET_MS = 240_000;
 
 /** Bounded per invocation so one tick cannot monopolise a function slot. */
 const MAX_STAGES_PER_TICK = 12;
+
+/**
+ * A person's parked stage due within this is waited for (in this tick and,
+ * past its budget, the next): a provider's refusal parks a stage for about a
+ * minute, a rate limit for a few.
+ */
+const PRODUCT_RETRY_HORIZON_MS = 10 * 60 * 1000;
 const MAX_RUNS_PER_TICK = 6;
 
 function matches(supplied: string, expected: string) {
@@ -190,6 +197,7 @@ async function tick(request: Request) {
   let claimed = 0;
   let completed = 0;
   let failed = 0;
+  let waitedForRetry = false;
   /** Stages of people's runs (not strategy trials) moved in this tick. */
   let productMoved = 0;
 
@@ -203,7 +211,28 @@ async function tick(request: Request) {
     !controller.signal.aborted
   ) {
     const probe = await claimNextStage({ workerId, leaseSeconds: 60 });
-    if (!probe) break;
+    if (!probe) {
+      // A person's run waiting out a provider's refusal (about a minute):
+      // wait here and claim it then. Ending the tick would end the chain,
+      // and nothing else drives a run whose page was closed.
+      // A wait longer than this tick has left goes on in the next one (the
+      // chain below), so every tick in such a chain spends its time waiting,
+      // never spinning.
+      const retryIn = await nextProductRetryInMs().catch(() => null);
+      const left = deadlineAt - Date.now() - 20_000;
+      if (
+        retryIn !== null &&
+        retryIn <= PRODUCT_RETRY_HORIZON_MS &&
+        left > 1_000 &&
+        !controller.signal.aborted
+      ) {
+        const wait = Math.min(retryIn + 250, left);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        waitedForRetry = true;
+        if (wait > retryIn) continue;
+      }
+      break;
+    }
 
     const identity = {
       userId: probe.requestedBy,
@@ -221,6 +250,7 @@ async function tick(request: Request) {
       identity,
       leaseSeconds: 60,
       signal: controller.signal,
+      deadlineAt,
     });
     claimed += 1;
     if (settled.outcome.kind === "COMPLETE") completed += 1;
@@ -271,7 +301,9 @@ async function tick(request: Request) {
   const { chained, charge } = chainDecision({
     chain,
     maxChain: MAX_CHAIN,
-    productMoved,
+    // Waiting for a person's parked stage keeps the chain too: the stage is
+    // claimable soon, and nobody else may be driving the run.
+    productMoved: productMoved + (waitedForRetry ? 1 : 0),
     foundry:
       Boolean(foundry?.continueChain) &&
       (claimed > 0 || (foundry?.step?.progressed ?? 0) > 0),

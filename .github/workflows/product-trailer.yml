@@ -2,8 +2,9 @@ name: Product trailer
 
 # Records the landing page's product trailer: one real session on the live
 # site with a fresh test account (trailer-<run id>@example.com), deleted at
-# the end. Encodes it for the web (VP9 WebM, H.264 MP4, JPEG poster, German
-# captions). Run on main: the files are an artifact to review. Run on any
+# the end. Waiting is sped up (scripts/trailer-timelapse.mjs; a badge marks
+# it in the picture). Encodes it for the web (VP9 WebM, H.264 MP4, JPEG
+# poster, German captions). Run on main: the files are an artifact to review. Run on any
 # other branch: they are committed to that branch under public/trailer,
 # reviewed in its pull request like any other change.
 on:
@@ -19,7 +20,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,11 +35,18 @@ jobs:
         env:
           PROD_BASE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL != '' && vars.NEXT_PUBLIC_SITE_URL || 'https://osirus-ai.com' }}
         run: npx playwright test --config playwright.trailer.config.ts
+      - name: Show where a failed scene stopped
+        if: failure()
+        # The page as Playwright saw it at the failure (an accessibility
+        # snapshot of the test account's page; no password is shown).
+        run: find test-results-trailer -name error-context.md -exec cat {} \; || true
       - name: Encode for the web
         run: |
           set -eu
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg > /dev/null
+          # Waiting sped up, captions moved (the badge shows where).
+          node scripts/trailer-timelapse.mjs trailer-out
           mkdir -p public/trailer
           ffmpeg -loglevel error -y -i trailer-out/osirus-trailer.webm \
             -c:v libvpx-vp9 -b:v 0 -crf 38 -row-mt 1 -deadline good -an \
@@ -54,9 +62,11 @@ jobs:
         if: always()
         with:
           name: product-trailer
+          # The encoded files, and for review: the recording, its captions,
+          # the time-lapse plan and, when a scene failed, its last frame.
           path: |
             public/trailer/
-            trailer-out/*.vtt
+            trailer-out/
           retention-days: 14
       - name: Commit to the branch that asked for it
         if: github.ref != 'refs/heads/main'

@@ -106,6 +106,8 @@ const ceilTo = (value: number, step: number) =>
   Math.ceil(value / step - 1e-9) * step;
 
 export type Economics = {
+  /** The models' share of the last 30 days' payments, and where it went. */
+  funding: import("./provider-funding").FundingSummary | null;
   plans: Array<{
     plan: PaidPlan;
     label: string;
@@ -162,13 +164,16 @@ export function topUpAdvice(spentWeekUsd: number, modelBudgetUsd: number) {
 }
 
 export async function economicsOverview(): Promise<Economics> {
-  const [counts, credit, spentWeekUsd, spentMonthUsd, savings] =
+  const [counts, credit, spentWeekUsd, spentMonthUsd, savings, funding] =
     await Promise.all([
       activeSubscriptions(),
       openRouterCredit().catch(() => null),
       providerSpendUsd(7),
       providerSpendUsd(30),
       cacheSavings(30),
+      import("./provider-funding")
+        .then(({ fundingSummary }) => fundingSummary(30))
+        .catch(() => null),
     ]);
   const flow = moneyFlow(counts);
   return {
@@ -187,6 +192,7 @@ export async function economicsOverview(): Promise<Economics> {
       : null,
     savings,
     topUp: topUpAdvice(spentWeekUsd, flow.modelBudgetUsd),
+    funding,
   };
 }
 

@@ -237,6 +237,13 @@ for (const key of GATEWAY_KEYS)
 // Sign-ins that use every model without the free plan's limits (the
 // operator's own keys). A repository variable, not a secret.
 const ownerEmails = optionalSecret(process.env.OSIRUS_OWNER_EMAILS);
+// "stripe_issuing": each payment's model share moves into the Stripe Issuing
+// balance automatically (src/lib/billing/provider-funding.ts). A repository
+// variable; anything else leaves it manual.
+const providerFunding =
+  process.env.OSIRUS_PROVIDER_FUNDING === "stripe_issuing"
+    ? "stripe_issuing"
+    : "manual";
 // The public origin (custom domain) for canonical URLs, sitemap, Stripe and
 // e-mail links; the Search Console token; the sender for confirmations.
 // Repository variables, except the Resend key.
@@ -594,7 +601,14 @@ const variables = [
     : []),
   // Optional model gateways and web search APIs; each is synced only when
   // its secret exists.
-  ...[...GATEWAY_KEYS, "TAVILY_API_KEY", "EXA_API_KEY", "FIRECRAWL_API_KEY"]
+  ...[
+    ...GATEWAY_KEYS,
+    "TAVILY_API_KEY",
+    "EXA_API_KEY",
+    "FIRECRAWL_API_KEY",
+    // The OpenRouter balance (owner overview, low-credit warning).
+    "OPENROUTER_MANAGEMENT_KEY",
+  ]
     .map((key) => [key, optionalSecret(process.env[key])])
     .filter(([, value]) => Boolean(value))
     .map(([key, value]) => ({ key, value, type: "sensitive" })),
@@ -607,6 +621,7 @@ const variables = [
         },
       ]
     : []),
+  { key: "OSIRUS_PROVIDER_FUNDING", value: providerFunding, type: "plain" },
   ...siteVariables.map(([key, value, type]) => ({ key, value, type })),
   ...(stripeSecretKey
     ? [

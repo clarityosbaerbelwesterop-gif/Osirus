@@ -24,6 +24,13 @@ const schema = z.object({
   // OpenRouter & Bytez API endpoints and keys (synced from GitHub Action Secrets).
   OPENROUTER_BASE_URL: z.string().url().optional(),
   OPENROUTER_API_KEY: z.string().min(1).optional(),
+  /**
+   * OpenRouter management key: reads the account's credit balance
+   * (GET /api/v1/credits needs one). Never used for model calls.
+   */
+  OPENROUTER_MANAGEMENT_KEY: z.string().min(1).optional(),
+  /** "stripe_issuing": pass each payment's model share on automatically. */
+  OSIRUS_PROVIDER_FUNDING: z.enum(["stripe_issuing", "manual"]).optional(),
   BYTEZ_BASE_URL: z.string().url().optional(),
   BYTEZ_API_KEY: z.string().min(1).optional(),
   // Comma-separated Bytez model ids offered in the pickers (Bytez hosts too

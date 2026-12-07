@@ -65,6 +65,11 @@ export interface SandboxHandle {
   /** Stop the VM. A persistent workspace keeps its filesystem for resume. */
   stop(): Promise<void>;
   /**
+   * Switch the machine's outbound network: the whole internet, or only the
+   * named hosts. Absent where the driver cannot change it on a live machine.
+   */
+  setNetwork?(network: { internet: true } | { allow: string[] }): Promise<void>;
+  /**
    * Start a long-running process (a preview server) without waiting for it.
    * Absent where the driver cannot keep a process running between calls.
    */
@@ -97,6 +102,8 @@ export interface SandboxDriver {
     timeoutMs?: number;
     /** Hosts the sandbox may reach. Everything else is denied. */
     allowedDomains?: string[];
+    /** The whole internet (a bot's cloud computer on a paid plan). */
+    internet?: boolean;
     signal?: AbortSignal;
   }): Promise<SandboxHandle>;
   /** Reattach to a named workspace, or null when it no longer exists. */

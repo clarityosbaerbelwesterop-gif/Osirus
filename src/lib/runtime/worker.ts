@@ -68,7 +68,10 @@ const HEARTBEAT_DIVISOR = 3;
 /** Refuse to start another stage with less than this left before the deadline. */
 const STAGE_HEADROOM_MS = 20_000;
 /** The longest a worker waits in place for a parked stage's retry. */
-const MAX_RETRY_WAIT_MS = 30_000;
+// A provider's transient refusal parks a stage for about a minute: waiting
+// in the same slice is cheaper than ending it and leaving the run with no
+// driver (live 2026-12-05, Kimi K3.1 Pro: 60 s after provider_unavailable).
+const MAX_RETRY_WAIT_MS = 90_000;
 
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -228,6 +231,8 @@ export async function executeClaimedStage(input: {
   identity: RuntimeIdentity;
   leaseSeconds: number;
   signal: AbortSignal;
+  /** When the driving slice ends (arms/types.ts ArmStageContext). */
+  deadlineAt?: number;
   emit?: DriveInput["emit"];
   correlationId?: string;
 }): Promise<{
@@ -307,6 +312,7 @@ export async function executeClaimedStage(input: {
     work,
     runtime,
     signal: guard.controller.signal,
+    deadlineAt: input.deadlineAt,
     state,
   };
 
@@ -555,6 +561,7 @@ export async function driveSlices(input: DriveInput): Promise<SliceResult> {
       identity: effective,
       leaseSeconds,
       signal: input.signal,
+      deadlineAt: input.deadlineAt,
       emit: input.emit,
       correlationId: input.correlationId,
     });

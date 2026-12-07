@@ -1,7 +1,14 @@
 // What a coding run is about to do, and whether the person already said
 // file edits may pass. No invented command, no second sentence.
 
-export type CodingPermission = "ask" | "accept-edits";
+/**
+ * How much a coding run asks first. "autonomous" (owner's request
+ * 2026-12-06: Code works through a task on its own): nothing inside the
+ * run's own sandbox asks, and the finished work is delivered as a pull
+ * request on a new branch -- never onto the default branch, never forced
+ * (delivery.ts). A workspace "deny" still holds.
+ */
+export type CodingPermission = "ask" | "accept-edits" | "autonomous";
 
 export type IntentDiffLine = {
   kind: "add" | "remove";
@@ -32,8 +39,11 @@ const WATCHED = new Set([
 
 const EDIT_PASS = new Set(["workspace.write", "workspace.replace"]);
 
+/** Delivery: branch, commit, push, pull request (delivery.ts). */
+const DELIVERY = "git.deliver";
+
 export function parseCodingPermission(value: unknown): CodingPermission {
-  return value === "accept-edits" ? "accept-edits" : "ask";
+  return value === "accept-edits" || value === "autonomous" ? value : "ask";
 }
 
 /** Null unless this run is the coding surface. Other surfaces are not asked. */
@@ -63,6 +73,11 @@ export function passesOnAcceptEdits(toolId: string | null | undefined) {
   return Boolean(toolId && EDIT_PASS.has(toolId));
 }
 
+/** What an autonomous run does without asking: its sandbox and its delivery. */
+export function passesOnAutonomous(toolId: string | null | undefined) {
+  return Boolean(toolId && (WATCHED.has(toolId) || toolId === DELIVERY));
+}
+
 /**
  * Ask before a file edit, a delete or a command on a coding run; reads pass.
  * Accept-edits lets a file write or replace through. It does not loosen a deny.
@@ -71,6 +86,8 @@ export function codingIntentDecision(input: {
   permission: CodingPermission | null;
   toolId: string;
 }): "ask" | "allow" | null {
+  if (input.permission === "autonomous" && passesOnAutonomous(input.toolId))
+    return "allow";
   if (!input.permission || !WATCHED.has(input.toolId)) return null;
   if (input.permission === "accept-edits" && EDIT_PASS.has(input.toolId))
     return "allow";
@@ -185,7 +202,14 @@ export function intendedAction(
 /** A leading slash is a command only when this surface already has that action. */
 export function codingSlash(
   text: string,
-): "pause" | "resume" | "accept-edits" | "ask" | "unknown" | null {
+):
+  | "pause"
+  | "resume"
+  | "accept-edits"
+  | "autonomous"
+  | "ask"
+  | "unknown"
+  | null {
   const name = slashName(text);
   if (!name) return null;
   if (
@@ -195,6 +219,7 @@ export function codingSlash(
     name === "ask"
   )
     return name;
+  if (name === "autonomous" || name === "autonom") return "autonomous";
   return "unknown";
 }
 

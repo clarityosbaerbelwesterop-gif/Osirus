@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   codingSlash,
   passesOnAcceptEdits,
+  passesOnAutonomous,
   type CodingPermission,
 } from "@/lib/coding/intent";
 import {
@@ -13,7 +14,6 @@ import {
   DEMO_REPOSITORY,
   DEMO_TASK,
 } from "@/lib/coding/demo-project";
-import { navigationLeavesCodingTask } from "@/lib/coding/task-bound";
 import {
   codingToolsNeeded,
   routeCodingEffort,
@@ -156,6 +156,11 @@ export function CodingSurface(props: {
   );
   // What keeps Code from starting (repository, branch): blocks the start.
   const [failure, setFailure] = useState<string | null>(null);
+  // What the GitHub repository list said (not connected, nothing shared, not
+  // loadable). It blocks only a GitHub repository, never the demo project:
+  // live 2026-12-02, the list answered "not connected" after the demo was
+  // chosen and left "Starten" disabled for good.
+  const [reposFailure, setReposFailure] = useState<string | null>(null);
   // The failure that says GitHub is not connected yet: while it shows, the
   // line links to Verbindungen.
   const [githubMissing, setGithubMissing] = useState<string | null>(null);
@@ -213,13 +218,15 @@ export function CodingSurface(props: {
           const message =
             body.message ?? "Repositories konnten nicht geladen werden.";
           setGithubMissing(body.error === "not_connected" ? message : null);
-          setFailure(message);
+          setReposFailure(message);
           return;
         }
         setRepos(body.repositories);
-        if (body.repositories.length === 0) {
-          setFailure("Für diese Verbindung ist kein Repository freigegeben.");
-        }
+        setReposFailure(
+          body.repositories.length === 0
+            ? "Für diese Verbindung ist kein Repository freigegeben."
+            : null,
+        );
         const handed = handoffRepo
           ? body.repositories.find(
               (repo) =>
@@ -231,7 +238,7 @@ export function CodingSurface(props: {
       .catch(() => {
         if (controller.signal.aborted) return;
         setRepos([]);
-        setFailure("Repositories konnten nicht geladen werden.");
+        setReposFailure("Repositories konnten nicht geladen werden.");
       });
     return () => controller.abort();
   }, [handoffRepo]);
@@ -299,34 +306,9 @@ export function CodingSurface(props: {
     return () => window.clearInterval(timer);
   }, [refresh, runId, running]);
 
-  useEffect(() => {
-    if (!running || !runId) return;
-    const id = runId;
-    const onClick = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-        return;
-      const anchor = (event.target as Element | null)?.closest?.("a[href]");
-      if (!anchor) return;
-      const href = anchor.getAttribute("href");
-      if (!href || href.startsWith("#")) return;
-      let target: URL;
-      try {
-        target = new URL(href, window.location.href);
-      } catch {
-        return;
-      }
-      if (!navigationLeavesCodingTask(target, new URL(window.location.href)))
-        return;
-      void fetch(`/api/runtime/${id}/cancel`, { method: "POST" }).catch(
-        () => undefined,
-      );
-      setRunning(false);
-      setActiveEffort(null);
-    };
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, [runId, running]);
+  // Leaving the page no longer stops the run (owner's request 2026-12-06:
+  // Code works on its own). It keeps running on the server and is in the
+  // history; only "Stopp" ends it.
 
   const taskText = task.trim() || "Arbeite im gewählten Repository.";
   const suggestion = routeCodingEffort({
@@ -357,8 +339,13 @@ export function CodingSurface(props: {
     const repo = demo
       ? null
       : repos?.find((item) => `${item.owner}/${item.name}` === repoKey);
-    if ((!demo && !repo) || !branch || failure || !branches?.includes(branch)) {
-      if (!failure)
+    if (
+      (!demo && !repo) ||
+      !branch ||
+      blocking ||
+      !branches?.includes(branch)
+    ) {
+      if (!blocking)
         setStartFailure("Wähle zuerst ein Repository und einen Branch.");
       setRunning(false);
       setActiveEffort(null);
@@ -457,11 +444,15 @@ export function CodingSurface(props: {
 
   const view = snapshot ? deriveRunView(snapshot) : null;
   const status = view ? chatRunPresentation(view.status) : null;
+  // The demo project needs no GitHub: what the repository list said does not
+  // stop it.
+  const blocking =
+    failure ?? (repoKey === DEMO_REPOSITORY ? null : reposFailure);
   const canStart = Boolean(
     repoKey &&
     branch &&
     branches?.includes(branch) &&
-    !failure &&
+    !blocking &&
     !running &&
     !starting &&
     !paused,
@@ -475,12 +466,13 @@ export function CodingSurface(props: {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ permission: next }),
     }).catch(() => null);
-    if (next !== "accept-edits") return;
-    const edit = view?.pendingApprovals.find((item) =>
-      passesOnAcceptEdits(item.toolId),
-    );
-    if (!edit) return;
-    await fetch(`/api/runtime/${runId}/approvals/${edit.id}`, {
+    if (next === "ask") return;
+    // What the new permission lets through is waiting right now: let it go.
+    const passes =
+      next === "autonomous" ? passesOnAutonomous : passesOnAcceptEdits;
+    const waiting = view?.pendingApprovals.find((item) => passes(item.toolId));
+    if (!waiting) return;
+    await fetch(`/api/runtime/${runId}/approvals/${waiting.id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ decision: "approved" }),
@@ -590,6 +582,8 @@ export function CodingSurface(props: {
                 else if (slash === "resume") void control("resume");
                 else if (slash === "accept-edits")
                   void setPermission("accept-edits");
+                else if (slash === "autonomous")
+                  void setPermission("autonomous");
                 else if (slash === "ask") void setPermission("ask");
                 else setFailure("Diesen Befehl gibt es nicht.");
                 if (slash !== "unknown") setFailure(null);
@@ -599,10 +593,10 @@ export function CodingSurface(props: {
               void start();
             }}
           >
-            {failure || startFailure ? (
+            {blocking || startFailure ? (
               <p className="composer-error" role="alert">
-                {failure ?? startFailure}
-                {failure && failure === githubMissing ? (
+                {blocking ?? startFailure}
+                {blocking && blocking === githubMissing ? (
                   <>
                     {" "}
                     <Link href={"/app/connections" as Route}>
@@ -634,7 +628,7 @@ export function CodingSurface(props: {
                       if (!task.trim()) setTask(DEMO_TASK);
                       return;
                     }
-                    setFailure(repos?.length ? null : failure);
+                    setFailure(null);
                     setBranches(null);
                     setBranch("");
                     setRepoKey(next);
@@ -769,6 +763,19 @@ export function CodingSurface(props: {
                 }
               >
                 Änderungen ohne Rückfrage
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={permission === "autonomous"}
+                title="Arbeitet ohne Rückfragen in seiner Sandbox, auch wenn du die Seite verlässt, und liefert am Ende einen Pull Request auf einem neuen Branch, nie direkt auf main."
+                onClick={() =>
+                  void setPermission(
+                    permission === "autonomous" ? "ask" : "autonomous",
+                  )
+                }
+              >
+                Autonom
               </button>
               {running ? (
                 <button

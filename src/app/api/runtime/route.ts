@@ -2,69 +2,16 @@ import { z } from "zod";
 import { after } from "next/server";
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
 import { bootstrapProductIdentity } from "@/lib/auth/bootstrap";
-import { quotaEnforced } from "@/lib/billing/enforce";
-import { serializeQuota } from "@/lib/billing/quota";
-import { executeRuntimeRun, prepareRuntimeRun } from "@/lib/runtime/executor";
+import { executeRuntimeRun } from "@/lib/runtime/executor";
 import { publicRuntimeErrorMessage } from "@/lib/runtime/errors";
-import {
-  codingToolsNeeded,
-  routeCodingEffort,
-  taskForEffort,
-} from "@/lib/product/effort-router";
-import { parseEffort } from "@/lib/product/surfaces";
-import { isAllowedProductModel } from "@/lib/models/allowlist";
-import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
-import {
-  listGatewayModels,
-  modelPenalty,
-  verifiedBackup,
-  verifiedLead,
-  resolveModelSelection,
-} from "@/lib/gateway/models";
-import { measuredPenalty, rankByMeasure } from "@/lib/gateway/measured";
-import { measuredModelStats } from "@/lib/gateway/measured-store";
-import { isGatewayRef } from "@/lib/gateway/providers";
-import { candidatesFor } from "@/lib/gateway/routing";
-import { env, serverKeys } from "@/lib/env";
-import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
-import { routeCapabilities } from "@/lib/runtime/router";
 import { encodeSse } from "@/lib/runtime/sse";
+import { runtimeStartSchema, startProductRun } from "@/lib/runtime/start";
 import type { RuntimePacket } from "@/lib/runtime/types";
 import { hasSameOrigin, readJsonBody } from "@/lib/security/request";
-import {
-  enforceRateLimit,
-  RateLimitError,
-  RateLimitUnavailableError,
-} from "@/lib/security/rate-limit";
-import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-const inputSchema = z.object({
-  objective: z.string().trim().min(1).max(100_000),
-  requestId: z.string().uuid(),
-  sessionId: z.string().uuid().nullable().optional(),
-  regenerate: z.boolean().optional().default(false),
-  attachmentIds: z.array(z.string().uuid()).max(8).optional(),
-  mode: z.enum(["auto", "research", "coding", "reasoning", "agent"]).optional(),
-  surface: z.enum(["ai", "agent", "bot", "coding"]).optional(),
-  modelId: z.string().trim().min(1).max(200).optional(),
-  coding: z
-    .object({
-      repository: z.string().trim().max(300),
-      branch: z.string().trim().min(1).max(100),
-      effort: z
-        .enum(["leicht", "mittel", "hoch", "super", "ultra"])
-        .nullable()
-        .optional(),
-      effortChosen: z.boolean().optional(),
-      permission: z.enum(["ask", "accept-edits"]).optional(),
-      model: z.string().trim().min(1).max(200).optional(),
-    })
-    .optional(),
-});
 
 export async function POST(request: Request) {
   const suppliedCorrelationId = request.headers.get("x-request-id");
@@ -97,292 +44,31 @@ export async function POST(request: Request) {
     );
   }
 
-  const parsed = inputSchema.safeParse(body.value);
+  const parsed = runtimeStartSchema.safeParse(body.value);
   if (!parsed.success) {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }
-  // The Rouge Agent left the product (owner's decision 2026-11-30): its
-  // surface takes no new task and no new turn, on any plan. Past tasks stay
-  // readable. Automations start their runs on the server and are not
-  // affected.
-  if (parsed.data.surface === "agent") {
-    return Response.json(
-      {
-        error: "surface_retired",
-        message: publicRuntimeErrorMessage({ code: "surface_retired" }),
-      },
-      { status: 410 },
-    );
-  }
-
   const identity = await bootstrapProductIdentity({
     id: session.user.id,
     email: session.user.email,
     name: session.user.name,
   });
-  try {
-    await enforceRateLimit({
-      subject: `user:${identity.userId}`,
-      route: "runtime.create",
-      limit: 12,
-    });
-  } catch (error) {
-    if (error instanceof RateLimitError) {
-      return Response.json({ error: "rate_limited" }, { status: 429 });
-    }
-    if (error instanceof RateLimitUnavailableError) {
-      return Response.json({ error: "service_unavailable" }, { status: 503 });
-    }
-    throw error;
-  }
-  // Billing: refuse up front when the user has no plan or a spent window,
-  // telling them when it refills. The model calls are guarded again inside.
-  // Owner emails (OSIRUS_OWNER_EMAILS) run on the operator's keys unmetered.
   const verified = (session.user as { emailVerified?: unknown }).emailVerified;
-  const access = await modelAccessFor({
-    userId: identity.userId,
-    email: session.user.email ?? null,
-    emailVerified: typeof verified === "boolean" ? verified : undefined,
+  const started = await startProductRun({
+    identity,
+    user: {
+      email: session.user.email ?? null,
+      emailVerified: typeof verified === "boolean" ? verified : undefined,
+    },
+    data: parsed.data,
   });
-  if (quotaEnforced() && access.quota) {
-    const quota = access.quota;
-    if (!quota.allowed) {
-      const noPlan = quota.reason === "no_subscription";
-      return Response.json(
-        {
-          error: noPlan ? "subscription_required" : "quota_exhausted",
-          message: publicRuntimeErrorMessage({
-            code: noPlan ? "subscription_required" : "quota_exhausted",
-          }),
-          quota: serializeQuota(quota),
-        },
-        {
-          status: noPlan ? 402 : 429,
-          headers: noPlan
-            ? undefined
-            : { "Retry-After": String(Math.ceil(quota.retryAfterMs / 1000)) },
-        },
-      );
-    }
-  }
-  let pinnedModel: string | undefined;
-  let modelFallback: "unavailable" | "not_in_plan" | null = null;
-  const requestedModel = parsed.data.coding?.model ?? parsed.data.modelId ?? "";
-  if (
-    requestedModel &&
-    (requestedModel.startsWith("m_") || isGatewayRef(requestedModel))
-  ) {
-    // A model picked in Code (public id) or named by server code (reference).
-    // One that is gone (hidden after a failure, stale browser list) or not
-    // in the plan (stale list after a downgrade) does not stop the start:
-    // the run takes the automatic choice within the plan, and the response
-    // says so (X-Osirus-Model-Fallback), so the page can refresh its list.
-    // Production 2026-11: a refused pick left Code unable to start at all.
-    const model = await resolveModelSelection(requestedModel);
-    if (model && modelAllowed(model, access)) pinnedModel = model.ref;
-    else modelFallback = model ? "not_in_plan" : "unavailable";
-  } else if (requestedModel) {
-    const requested = requestedModel;
-    if (!isAllowedProductModel(requested)) {
-      return Response.json(
-        {
-          error: "model_not_allowed",
-          message: "Dieses Modell wird nicht angeboten.",
-        },
-        { status: 400 },
-      );
-    }
-    const modelId = requested;
-    const [nvidia, keyModels] = await Promise.all([
-      listNvidiaTopModels(),
-      listKeyModels({
-        baseUrl: env.UNOROUTER_BASE_URL,
-        keys: serverKeys(),
-      }),
-    ]);
-    const allowed = [
-      ...(nvidia.availability === "ready" ? nvidia.models : []),
-      ...(keyModels.availability === "ready" ? keyModels.models : []),
-    ];
-    if (!allowed.some((model) => model.id === modelId)) {
-      return Response.json(
-        {
-          error: "model_unavailable",
-          message:
-            "Dieses Modell ist gerade nicht verfügbar. Bitte ein anderes wählen.",
-        },
-        { status: 503 },
-      );
-    }
-    pinnedModel = modelId;
-  }
-  // A request that names no surface is a plain run, not an agent task (the
-  // runtime's own default, kept for automations).
-  const surface = parsed.data.surface ?? "ai";
-  // Code always pins a listed model. A pick the list no longer has (hidden
-  // after a 404, a stale id) must do the same on Agents: leaving the pin
-  // empty sends the run to the legacy router, which failed the free-plan
-  // journey in 11s with stage_failed (2026-12-04, "Claude Haiku 5.5",
-  // fallback unavailable). A run that named no model keeps that router.
-  if (!pinnedModel && (surface === "coding" || modelFallback)) {
-    // One model for the whole run: Code defaults to the strongest coding
-    // model of the plan.
-    const listing = await listGatewayModels().catch(() => null);
-    if (listing) {
-      const allowed = listing.models.filter(
-        (model) =>
-          modelAllowed(model, access) && model.provider !== "unorouter",
-      );
-      const tier = "top";
-      const pool = allowed.length
-        ? allowed
-        : listing.models.filter((model) => modelAllowed(model, access));
-      // What production measured for agent decisions (latency, failures):
-      // a model that is slow or failing steps back, even among verified ones.
-      const measured = await measuredModelStats();
-      const best = candidatesFor(pool, tier, {
-        coding: surface === "coding",
-        limit: 1,
-        penalty: (ref) =>
-          modelPenalty(ref) + measuredPenalty(measured.get(ref)),
-        // Measured models first: a ranked guess may be one the service no
-        // longer serves, and a run pins its model for every step.
-        lead: rankByMeasure(
-          [...verifiedLead(pool, tier), ...verifiedBackup(pool)],
-          measured,
-        ),
-      })[0];
-      if (best) {
-        pinnedModel = best.ref;
-        // Operator log: which model the run got and what was measured for it.
-        const stat = measured.get(best.ref);
-        console.info(
-          JSON.stringify({
-            event: "runtime.model_pick",
-            surface,
-            tier,
-            model: best.ref,
-            measuredCalls: stat?.calls ?? 0,
-            measuredP50Ms: stat ? Math.round(stat.p50Ms) : null,
-          }),
-        );
-      }
-    }
-  }
-  let coding = parsed.data.coding;
-  if (surface === "coding" && coding) {
-    const chosen = coding.effortChosen ? parseEffort(coding.effort) : null;
-    if (coding.effortChosen && !chosen) {
-      return Response.json(
-        {
-          error: "invalid_request",
-          message: "Wähle Leicht, Mittel, Hoch, Super oder Ultra.",
-        },
-        { status: 400 },
-      );
-    }
-    const task = taskForEffort(parsed.data.objective);
-    const routed = routeCodingEffort({
-      chosen,
-      task,
-      toolsNeeded: codingToolsNeeded(task),
+  if (!started.ok)
+    return Response.json(started.body, {
+      status: started.status,
+      ...(started.headers ? { headers: started.headers } : {}),
     });
-    coding = {
-      ...coding,
-      effort: routed.effort,
-      effortChosen: routed.source === "chosen",
-    };
-  }
-  if (surface === "coding" && !parsed.data.coding) {
-    return Response.json(
-      {
-        error: "coding_selection_required",
-        message: "Wähle vor dem Start ein Repository und einen Branch.",
-      },
-      { status: 400 },
-    );
-  }
-  // The demo project needs no GitHub: there is no grant to check.
-  if (
-    surface === "coding" &&
-    parsed.data.coding &&
-    parsed.data.coding.repository !== DEMO_REPOSITORY
-  ) {
-    const { verifyCodingSelection } = await import("@/lib/coding/grant-check");
-    const verified = await verifyCodingSelection(identity, {
-      repository: parsed.data.coding.repository,
-      branch: parsed.data.coding.branch,
-    });
-    if (!verified.ok) {
-      return Response.json(
-        { error: "coding_not_started", message: verified.message },
-        { status: 409 },
-      );
-    }
-  }
-  const capabilities = routeCapabilities(parsed.data.objective);
-  let prepared;
-  try {
-    prepared = await prepareRuntimeRun({
-      identity,
-      objective: parsed.data.objective,
-      requestId: parsed.data.requestId,
-      capabilities,
-      sessionId: parsed.data.sessionId,
-      regenerate: parsed.data.regenerate,
-      mode: surface === "coding" ? "coding" : parsed.data.mode,
-      surface,
-      pinnedModel,
-      coding:
-        surface === "coding" && coding && coding.effort
-          ? {
-              repository: coding.repository,
-              branch: coding.branch,
-              effort: coding.effort,
-              model: coding.model,
-              effortChosen: coding.effortChosen === true,
-              permission:
-                coding.permission === "accept-edits" ? "accept-edits" : "ask",
-            }
-          : undefined,
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "session_surface_mismatch"
-    ) {
-      return Response.json(
-        {
-          error: "surface_mismatch",
-          message: "Diese Unterhaltung gehört zu einem anderen Bereich.",
-        },
-        { status: 409 },
-      );
-    }
-    return Response.json(
-      { error: publicRuntimeErrorMessage(error) },
-      { status: 400 },
-    );
-  }
-
-  // Files sent with this message: bound to its session, read by the run
-  // through retrieval. Ids outside the caller's workspace simply do not
-  // resolve (RLS), so they are dropped rather than trusted.
-  let attachments: Array<{ id: string; kind: string }> = [];
-  if (parsed.data.attachmentIds?.length && prepared.created) {
-    const { bindAttachments, listAttachments } =
-      await import("@/lib/attachments/store");
-    await bindAttachments(
-      identity,
-      parsed.data.attachmentIds,
-      prepared.sessionId,
-    ).catch(() => undefined);
-    attachments = (
-      await listAttachments(identity, {
-        ids: parsed.data.attachmentIds,
-      }).catch(() => [])
-    ).map((attachment) => ({ id: attachment.id, kind: attachment.kind }));
-  }
+  const prepared = started;
+  const { capabilities, attachments, pinnedModel, modelFallback } = started;
 
   const encoder = new TextEncoder();
   // Settles when this request stops driving the run (finished, slice budget
