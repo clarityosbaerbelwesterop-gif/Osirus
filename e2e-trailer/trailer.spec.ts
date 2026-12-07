@@ -129,12 +129,14 @@ async function fastForward(factor: number) {
   if (speeding) return;
   speeding = { start: seconds(), end: Infinity, factor };
   await page
-    .evaluate((value) => {
+    .evaluate(() => {
       const node = document.getElementById("trailer-speed");
       if (!node) return;
-      node.textContent = `Zeitraffer ×${value}`;
+      // No factor: the time-lapse script may speed a long wait up further
+      // (scripts/trailer-timelapse.mjs MAX_STRETCH_S).
+      node.textContent = "Zeitraffer";
       node.classList.add("on");
-    }, factor)
+    })
     .catch(() => undefined);
 }
 
@@ -470,7 +472,10 @@ test("Osirus at work, recorded on the live site", async () => {
   const confirm = page.getByRole("button", {
     name: "Freigeben und fortfahren",
   });
-  const deadline = Date.now() + 7 * 60_000;
+  // The free models' pace varies a lot (live 2026-12-07: over a minute a
+  // step); the waiting is squeezed in the time-lapse, so only the workflow's
+  // own timeout bounds it.
+  const deadline = Date.now() + 18 * 60_000;
   let approvals = 0;
   let diffShown = false;
   let poster = false;
