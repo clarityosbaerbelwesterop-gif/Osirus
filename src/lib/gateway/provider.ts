@@ -98,6 +98,14 @@ function logAttempt(ref: string, code: string, index: number, total: number) {
   );
 }
 
+/**
+ * One answer from a model the platform picked, at most. Live 2026-12-07: a
+ * model streamed for 3 min 45 s without finishing one agent decision. A
+ * healthy model decides in seconds; the slowest one people choose (Kimi
+ * K3.1 Pro) took 36 s on average, 57 s at most.
+ */
+export const AUTO_ATTEMPT_BUDGET_MS = 120_000;
+
 export class GatewayProvider implements ModelProvider {
   private readonly controllers = new Map<string, AbortController>();
 
@@ -117,6 +125,12 @@ export class GatewayProvider implements ModelProvider {
        * model the person chose keeps going first.
        */
       routeByHealth?: boolean;
+      /**
+       * How long one model may take for one answer before the next model is
+       * asked. Default: AUTO_ATTEMPT_BUDGET_MS with routeByHealth, else none
+       * (a model the person chose is waited for).
+       */
+      attemptBudgetMs?: number;
       fetchImpl?: typeof fetch;
     },
   ) {
@@ -319,6 +333,9 @@ export class GatewayProvider implements ModelProvider {
             temperature: input.sampling?.temperature,
             topP: input.sampling?.topP,
             fetchImpl: this.options.fetchImpl,
+            maxAttemptMs:
+              this.options.attemptBudgetMs ??
+              (this.options.routeByHealth ? AUTO_ATTEMPT_BUDGET_MS : undefined),
           });
           if (!result.text.trim()) {
             throw new ProviderError(

@@ -63,6 +63,11 @@ export type StreamOptions = {
   /** Waits for the first byte and between chunks. */
   firstByteTimeoutMs?: number;
   idleTimeoutMs?: number;
+  /**
+   * The whole answer, however steadily it streams: a model that keeps
+   * sending chunks re-arms the idle watchdog and is otherwise never ended.
+   */
+  maxAttemptMs?: number;
   /** Keep the cached prompt prefix an hour (Anthropic; see prompt-cache.ts). */
   promptCacheTtl?: "1h";
 };
@@ -232,11 +237,13 @@ function requestBody(
   });
 }
 
-function timeoutError(phase: "first" | "idle") {
+function timeoutError(phase: "first" | "idle" | "total") {
   return new ProviderError(
     phase === "first"
       ? "The model did not start answering in time"
-      : "The model stopped sending its answer",
+      : phase === "idle"
+        ? "The model stopped sending its answer"
+        : "The model did not finish its answer in time",
     "timeout",
     408,
     true,
@@ -366,7 +373,15 @@ export async function* streamGateway(
   const abort = () => controller.abort(options.signal?.reason);
   if (options.signal?.aborted) abort();
   options.signal?.addEventListener("abort", abort, { once: true });
-  const watch: { timedOut: "first" | "idle" | null } = { timedOut: null };
+  const watch: { timedOut: "first" | "idle" | "total" | null } = {
+    timedOut: null,
+  };
+  const total = options.maxAttemptMs
+    ? setTimeout(() => {
+        watch.timedOut = "total";
+        controller.abort(timeoutError("total"));
+      }, options.maxAttemptMs)
+    : undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (phase: "first" | "idle") => {
     clearTimeout(timer);
@@ -437,6 +452,7 @@ export async function* streamGateway(
     for (const event of splitter.flush()) yield event;
   } finally {
     clearTimeout(timer);
+    clearTimeout(total);
     options.signal?.removeEventListener("abort", abort);
     if (reader) {
       try {
