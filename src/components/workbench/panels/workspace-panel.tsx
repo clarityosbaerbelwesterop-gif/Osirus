@@ -125,7 +125,9 @@ export function WorkspacePanel({
         message:
           body.error === "file_too_large"
             ? "Diese Datei ist zu groß für die Anzeige."
-            : "Diese Datei konnte nicht geöffnet werden. Vielleicht ist die Sandbox gestoppt.",
+            : body.error === "workspace_destroyed"
+              ? "Der Lauf ist beendet und sein Arbeitsbereich gelöscht. Was sich geändert hat, steht unter „Änderungen“."
+              : "Diese Datei konnte nicht geöffnet werden. Vielleicht ist die Sandbox gestoppt.",
       });
   };
 

@@ -838,6 +838,12 @@ export async function finalizeRun(input: {
   exhausted?: string | null;
 }): Promise<RunCompletion> {
   const completion = await finalizeRunCore(input);
+  // A run that is over has no use for its workspace, and a stopped one
+  // keeps an ~850 MB snapshot for a week (coding/release.ts).
+  if (isSettledRun(completion.status))
+    await import("../coding/release")
+      .then((release) => release.releaseRunWorkspace(input.runId))
+      .catch(() => undefined);
   if (
     completion.reason === "already_settled" ||
     (completion.status !== "completed" && completion.status !== "failed")

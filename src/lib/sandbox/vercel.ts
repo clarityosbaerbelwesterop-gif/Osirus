@@ -244,4 +244,32 @@ export class VercelSandboxDriver implements SandboxDriver {
   reattach(name: string) {
     return reattachVercelSandbox(name, this.credentials);
   }
+
+  /**
+   * A persistent sandbox keeps an ~850 MB snapshot for a week after it
+   * stops; deleting it with its orphaned snapshots frees that storage at
+   * once (coding/release.ts). `resume: false` so the VM is not started just
+   * to be deleted.
+   */
+  async remove(name: string) {
+    let sandbox: Sandbox;
+    try {
+      sandbox = await Sandbox.get({
+        name,
+        resume: false,
+        ...(this.credentials ?? {}),
+      } as never);
+    } catch (error) {
+      return notFound(error);
+    }
+    await sandbox.delete({ deleteOrphanSnapshots: true });
+    return true;
+  }
+}
+
+/** The provider answered that no sandbox has this name. */
+function notFound(error: unknown) {
+  const status = (error as { response?: { status?: number } } | null)?.response
+    ?.status;
+  return status === 404;
 }

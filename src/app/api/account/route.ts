@@ -56,6 +56,12 @@ export async function DELETE(request: Request) {
   const botIds = await listAgents(guard.identity)
     .then((bots) => bots.map((bot) => bot.id))
     .catch(() => [] as string[]);
+  // So are the Code workspaces' sandboxes and snapshots (coding/release.ts):
+  // the rows that name them go with the account.
+  const { userWorkspaces } = await import("@/lib/coding/release");
+  const workspaces = await userWorkspaces(guard.identity.userId).catch(
+    () => [],
+  );
   try {
     await deleteAccount(
       guard.identity,
@@ -138,6 +144,20 @@ export async function DELETE(request: Request) {
     } catch {
       // Outside a request scope (scripts, tests): run it right away.
       void removeComputers();
+    }
+  }
+  if (workspaces.length) {
+    const { resolveSandbox } = await import("@/lib/sandbox");
+    const driver = await resolveSandbox();
+    const removeCodeWorkspaces = async () => {
+      const { removeWorkspaces } = await import("@/lib/coding/release");
+      await removeWorkspaces(workspaces, driver).catch(() => undefined);
+    };
+    try {
+      after(removeCodeWorkspaces);
+    } catch {
+      // Outside a request scope (scripts, tests): run it right away.
+      void removeCodeWorkspaces();
     }
   }
   return json({ deleted: true }, 200);
