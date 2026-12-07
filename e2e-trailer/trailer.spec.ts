@@ -129,12 +129,14 @@ async function fastForward(factor: number) {
   if (speeding) return;
   speeding = { start: seconds(), end: Infinity, factor };
   await page
-    .evaluate((value) => {
+    .evaluate(() => {
       const node = document.getElementById("trailer-speed");
       if (!node) return;
-      node.textContent = `Zeitraffer ×${value}`;
+      // No factor: the time-lapse script may speed a long wait up further
+      // (scripts/trailer-timelapse.mjs MAX_STRETCH_S).
+      node.textContent = "Zeitraffer";
       node.classList.add("on");
-    }, factor)
+    })
     .catch(() => undefined);
 }
 
@@ -459,6 +461,7 @@ test("Osirus at work, recorded on the live site", async () => {
   codeRun = startedRun.headers()["x-osirus-run-id"] ?? null;
   const codeSession = startedRun.headers()["x-osirus-session-id"] ?? "";
   await caption("Code liest, testet und plant", "jeder Schritt live");
+  const codeFrom = seconds();
   await fastForward(8);
 
   const done = page.locator('[aria-label="Lauf: Fertig"]');
@@ -469,7 +472,10 @@ test("Osirus at work, recorded on the live site", async () => {
   const confirm = page.getByRole("button", {
     name: "Freigeben und fortfahren",
   });
-  const deadline = Date.now() + 7 * 60_000;
+  // The free models' pace varies a lot (live 2026-12-07: over a minute a
+  // step); the waiting is squeezed in the time-lapse, so only the workflow's
+  // own timeout bounds it.
+  const deadline = Date.now() + 18 * 60_000;
   let approvals = 0;
   let diffShown = false;
   let poster = false;
@@ -512,17 +518,26 @@ test("Osirus at work, recorded on the live site", async () => {
       } else {
         await pause(700);
       }
-      // Gone in the meantime (decided, or the list re-rendered): look again.
+      // Gone in the meantime (decided, or the list re-rendered): look again,
+      // sped up like any other waiting. Without it the rest of the run
+      // played in real time (2:20 of a 3:48 trailer, 2026-12-07).
       if (
         !(await press(allow).then(
           () => true,
           () => false,
         ))
-      )
+      ) {
+        await fastForward(8);
         continue;
+      }
       if (await confirm.isVisible({ timeout: 1_000 }).catch(() => false))
         await confirm.click({ timeout: 10_000 }).catch(() => undefined);
       approvals += 1;
+      // The diff's caption belongs to the diff, not to the work after it.
+      await caption(
+        "Code arbeitet weiter",
+        "testet und prüft – jeder Schritt live",
+      );
       await fastForward(8);
       continue;
     }
@@ -531,6 +546,17 @@ test("Osirus at work, recorded on the live site", async () => {
   await expect(done).toHaveCount(1, { timeout: 1_000 });
   await realTime();
   console.log(`Code run finished after ${approvals} approvals.`);
+  // Only the approvals play in real time; every wait is sped up. A trailer
+  // whose Code part drags is not one to publish.
+  const codeTo = seconds();
+  const sped = speeds
+    .filter((stretch) => stretch.start >= codeFrom)
+    .reduce((sum, stretch) => sum + (stretch.end - stretch.start), 0);
+  const realCode = codeTo - codeFrom - sped;
+  console.log(
+    `Code part: ${(codeTo - codeFrom).toFixed(1)} s recorded, ${realCode.toFixed(1)} s of it in real time.`,
+  );
+  expect(realCode, "the Code part's waiting must be sped up").toBeLessThan(45);
   await caption("Fertig: Tests grün", "der Fehler ist behoben");
   if (!poster)
     await page.screenshot({

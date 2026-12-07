@@ -1,33 +1,69 @@
 WEBVTT
 
 1
-00:00:05.569 --> 00:00:08.313
+00:00:03.932 --> 00:00:05.985
 Osirus – Chat, Bots und Code in einem Arbeitsbereich
 
 2
-00:00:08.313 --> 00:00:11.652
+00:00:05.985 --> 00:00:09.422
 Konto in einer Minute – mit Altersbestätigung ab 18
 
 3
-00:00:11.652 --> 00:00:13.492
-Eine kurze Einführung zeigt, was wo ist
+00:00:09.422 --> 00:00:18.140
+Agents: einfach fragen – Osirus wählt das Modell selbst
 
 4
-00:00:13.492 --> 00:00:23.593
-Agents: einfach fragen – Osirus wählt das passende Modell selbst
+00:00:18.140 --> 00:00:20.592
+Bots: dein Team aus Spezialisten – jeder mit eigener Rolle
 
 5
-00:00:23.593 --> 00:00:26.315
-Bots: Spezialisten mit eigener Rolle – und eigenem Arbeitsbereich
+00:00:20.592 --> 00:00:24.630
+Ada rechnet in ihrem eigenen Arbeitsbereich – mit Python, statt zu raten
 
 6
-00:00:26.315 --> 00:00:31.240
-Code: Aufgaben in deinem GitHub-Repository – jede Änderung erst nach deiner Freigabe
+00:00:24.630 --> 00:00:28.125
+Befehl ausgeführt, Ausgabe geprüft – in Adas Arbeitsbereich
 
 7
-00:00:31.240 --> 00:00:35.134
-Transparente Preise – kostenlos starten, monatlich kündbar
+00:00:28.125 --> 00:00:31.443
+Die Antwort stammt aus der echten Ausgabe
 
 8
-00:00:35.134 --> 00:00:38.315
-Gespeichert in Frankfurt – jeder Datenfluss offen beschrieben
+00:00:31.443 --> 00:00:32.959
+Code: echte Aufgaben in deinem Repository – hier im Demo-Projekt, ganz ohne GitHub
+
+9
+00:00:32.959 --> 00:00:35.335
+Aufgabe: Die Tests schlagen fehl – finde den Fehler, behebe ihn, teste erneut
+
+10
+00:00:35.335 --> 00:00:37.934
+Code liest, testet und plant – jeder Schritt live
+
+11
+00:00:37.934 --> 00:00:40.417
+Jeder Befehl, jede Änderung – erst nach deiner Freigabe
+
+12
+00:00:40.417 --> 00:00:59.837
+Code arbeitet weiter – testet und prüft – jeder Schritt live
+
+13
+00:00:59.837 --> 00:01:03.457
+Erst der Diff, dann deine Freigabe – du siehst genau, was sich ändert
+
+14
+00:01:03.457 --> 00:01:16.446
+Code arbeitet weiter – testet und prüft – jeder Schritt live
+
+15
+00:01:16.446 --> 00:01:31.345
+Code arbeitet weiter – testet und prüft – jeder Schritt live
+
+16
+00:01:31.345 --> 00:01:35.466
+Fertig: Tests grün – der Fehler ist behoben
+
+17
+00:01:35.466 --> 00:01:40.131
+Transparente Preise – kostenlos starten, monatlich kündbar

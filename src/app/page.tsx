@@ -18,12 +18,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-// The product trailer was recorded before the 4 Dec 2026 copy fixes: it
-// shows model names and its captions call the bots' workspace a "Cloud-
-// Computer" (burned into the picture). It stays off until it is re-recorded
-// (manual workflow product-trailer.yml), then flip
-// this to true.
-const SHOW_TRAILER = false;
+// The product trailer: one real session on the live site, re-recorded on
+// 7 Dec 2026 after the copy fixes (manual workflow product-trailer.yml).
+// Set to false to take it off the page without deleting its files.
+const SHOW_TRAILER = true;
 
 export default async function HomePage() {
   const { data: session } = await auth
@@ -270,8 +268,8 @@ export default async function HomePage() {
               />
             </video>
             <p id="trailer-note" className="ln-facts">
-              Ohne Ton, mit Untertiteln · Das Test-Konto wurde nach der Aufnahme
-              gelöscht
+              Ohne Ton, mit Untertiteln · Wartezeiten im Zeitraffer · Das
+              Test-Konto wurde nach der Aufnahme gelöscht
             </p>
           </section>
         ) : null}

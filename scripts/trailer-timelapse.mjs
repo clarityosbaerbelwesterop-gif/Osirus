@@ -1,7 +1,9 @@
 // Speeds up the waiting in the recorded trailer (trailer-out/speed.json,
-// written by e2e-trailer/trailer.spec.ts): each listed stretch plays `factor`
-// times faster, everything else in real time. The recording shows a
-// "Zeitraffer ×N" badge during exactly those stretches. The captions
+// written by e2e-trailer/trailer.spec.ts): each listed stretch plays at least
+// `factor` times faster, and fast enough to last at most MAX_STRETCH_S in
+// the video -- a model taking a minute a step must not make the trailer
+// long. Everything else plays in real time. The recording shows a
+// "Zeitraffer" badge during exactly those stretches. The captions
 // (osirus-trailer.de.vtt) are moved to the new times. Replaces both files in
 // place; without speed.json it changes nothing.
 //
@@ -11,8 +13,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+/** The longest a sped-up stretch lasts in the video, in seconds. */
+export const MAX_STRETCH_S = 8;
+
 /** The stretches of the recording, each with its speed (pure). */
-export function segmentsFor(total, speeds) {
+export function segmentsFor(total, speeds, { maxStretch = Infinity } = {}) {
   const segments = [];
   let at = 0;
   for (const speed of [...speeds].sort((a, b) => a.start - b.start)) {
@@ -20,7 +25,11 @@ export function segmentsFor(total, speeds) {
     const end = Math.min(speed.end, total);
     if (!(speed.factor > 1) || end - start < 0.2) continue;
     if (start > at) segments.push({ start: at, end: start, factor: 1 });
-    segments.push({ start, end, factor: speed.factor });
+    segments.push({
+      start,
+      end,
+      factor: Math.max(speed.factor, (end - start) / maxStretch),
+    });
     at = end;
   }
   if (total > at) segments.push({ start: at, end: total, factor: 1 });
@@ -60,7 +69,7 @@ export function remapVtt(vtt, segments) {
 export function filterFor(segments) {
   const parts = segments.map(
     (segment, index) =>
-      `[0:v]trim=start=${segment.start.toFixed(3)}:end=${segment.end.toFixed(3)},setpts=(PTS-STARTPTS)/${segment.factor}[v${index}]`,
+      `[0:v]trim=start=${segment.start.toFixed(3)}:end=${segment.end.toFixed(3)},setpts=(PTS-STARTPTS)/${Number(segment.factor.toFixed(3))}[v${index}]`,
   );
   const inputs = segments.map((_segment, index) => `[v${index}]`).join("");
   return `${parts.join(";")};${inputs}concat=n=${segments.length}:v=1:a=0,fps=25[out]`;
@@ -76,7 +85,9 @@ function main() {
     return;
   }
   const { total, speeds } = JSON.parse(readFileSync(plan, "utf8"));
-  const segments = segmentsFor(total, speeds ?? []);
+  const segments = segmentsFor(total, speeds ?? [], {
+    maxStretch: MAX_STRETCH_S,
+  });
   if (!segments.some((segment) => segment.factor > 1)) {
     console.log("Nothing to speed up.");
     return;

@@ -11,6 +11,7 @@ const { filterFor, mapTime, remapVtt, segmentsFor } = timelapse as {
   segmentsFor: (
     total: number,
     speeds: Array<{ start: number; end: number; factor: number }>,
+    options?: { maxStretch?: number },
   ) => Segment[];
   mapTime: (seconds: number, segments: Segment[]) => number;
   remapVtt: (vtt: string, segments: Segment[]) => string;
@@ -50,6 +51,29 @@ describe("the trailer's time-lapse", () => {
       { start: 12, end: 14, factor: 4 },
       { start: 14, end: 20, factor: 1 },
     ]);
+  });
+
+  it("squeezes a long wait to the longest a stretch may last, whatever the model's pace", () => {
+    // Live 2026-12-07: the free model took 60-84 s a step; ten minutes of a
+    // Code run's waiting at x8 is 75 s of trailer. Each stretch now lasts at
+    // most `maxStretch` seconds; a short one keeps its own factor.
+    const squeezed = segmentsFor(
+      700,
+      [
+        { start: 20, end: 36, factor: 8 },
+        { start: 50, end: 650, factor: 8 },
+      ],
+      { maxStretch: 8 },
+    );
+
+    expect(squeezed).toEqual([
+      { start: 0, end: 20, factor: 1 },
+      { start: 20, end: 36, factor: 8 },
+      { start: 36, end: 50, factor: 1 },
+      { start: 50, end: 650, factor: 75 },
+      { start: 650, end: 700, factor: 1 },
+    ]);
+    expect(mapTime(700, squeezed)).toBe(20 + 2 + 14 + 8 + 50);
   });
 
   it("builds one ffmpeg filter that joins the stretches at 25 fps", () => {

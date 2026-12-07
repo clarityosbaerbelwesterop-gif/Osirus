@@ -40,23 +40,36 @@ import sitemap from "../src/app/sitemap";
 
 describe("landing page", () => {
   // Owner's request 2026-11-30: a short product video at the bottom of the
-  // landing page. Hidden since 2026-12-05: the recording predates the copy
-  // fixes (model names on screen, "Cloud-Computer" burned into a caption).
-  // Flip SHOW_TRAILER in src/app/page.tsx after a re-recording and replace
-  // this test with the old one (video, captions, files present).
-  it("does not show the outdated product trailer, but keeps its files", async () => {
+  // landing page. Hidden 2026-12-05 (#204: recorded before the copy fixes),
+  // re-recorded on the live site 2026-12-07 and shown again.
+  it("shows the product trailer near the end, captioned, with its files present", async () => {
     const html = renderToStaticMarkup(
       (await HomePage()) as ReturnType<typeof createElement>,
     );
-    expect(html).not.toContain('id="video"');
-    expect(html).not.toContain('href="#video"');
-    expect(html).not.toMatch(/<video/);
-    expect(html).toContain('id="start-title"');
-    const { existsSync } = await import("node:fs");
-    for (const file of ["osirus-trailer.mp4", "osirus-trailer.de.vtt"])
-      expect(existsSync(`${process.cwd()}/public/trailer/${file}`), file).toBe(
-        true,
-      );
+    expect(html).toContain('id="video"');
+    expect(html).toContain('href="#video"');
+    expect(html).toContain("So arbeitet Osirus");
+    expect(html).toMatch(/<video[^>]*preload="none"/);
+    expect(html).toContain('src="/trailer/osirus-trailer.webm"');
+    expect(html).toContain('src="/trailer/osirus-trailer.mp4"');
+    expect(html).toContain('kind="captions"');
+    // Sped-up waiting is said, not only shown in the picture.
+    expect(html).toContain("Wartezeiten im Zeitraffer");
+    expect(html.indexOf('id="video"')).toBeLessThan(
+      html.indexOf('id="start-title"'),
+    );
+    const { existsSync, statSync } = await import("node:fs");
+    for (const file of [
+      "osirus-trailer.webm",
+      "osirus-trailer.mp4",
+      "osirus-trailer.de.vtt",
+      "osirus-trailer-poster.jpg",
+    ]) {
+      const full = `${process.cwd()}/public/trailer/${file}`;
+      expect(existsSync(full), file).toBe(true);
+      // Small enough for a landing page.
+      expect(statSync(full).size, file).toBeLessThan(12 * 1024 * 1024);
+    }
   });
 
   it("renders the hero, both CTAs, the run illustration, and legal links", async () => {
