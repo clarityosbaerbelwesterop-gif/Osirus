@@ -164,6 +164,49 @@ describe("coding workspace: failing test, repair, green, diff", () => {
     expect(ran.exitCode).not.toBe(0);
   });
 
+  it("runs a whole command line given as cmd as its program and arguments", async () => {
+    // Live 2026-12-07: a free model asked for {cmd: "npm run test"}; the tool
+    // refused it as an unknown program, and at a minute a step the run lost
+    // more than one. The same rules apply to the line's program and words.
+    // Arrange
+    const { session } = await open();
+    const run = workspaceTools(
+      async () => session.workspace,
+      () => session.commands,
+    ).find((tool) => tool.id === "workspace.run")!;
+    const context = {
+      runId: "r",
+      stageId: "s",
+      armId: "coding" as const,
+      organizationId: "o",
+      workspaceId: "w",
+    };
+
+    // Act
+    const ran = (await run.run({ cmd: "npm run test" }, context)) as {
+      command: string;
+      exitCode: number | null;
+    };
+
+    // Assert
+    expect(ran.command).toBe("npm run test");
+    expect(ran.exitCode).not.toBeNull();
+    await expect(run.run({ cmd: "npm publish" }, context)).rejects.toThrow(
+      /package_action_not_allowed:publish/,
+    );
+    await expect(run.run({ cmd: "sh -c id" }, context)).rejects.toThrow(
+      /program_not_allowed:sh/,
+    );
+    // A refusal says what would work instead.
+    await expect(run.run({ cmd: "bash" }, context)).rejects.toThrow(
+      /commandId \(.*test.*\).*npm/,
+    );
+    // Quoting needs a shell's rules: a quoted line stays one program name.
+    await expect(run.run({ cmd: 'node -e "1"' }, context)).rejects.toThrow(
+      /program_not_allowed/,
+    );
+  });
+
   it("never interprets an argument as shell syntax", async () => {
     const { session } = await open();
     const result = await session.workspace.exec("node", [

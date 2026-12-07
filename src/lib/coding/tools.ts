@@ -85,6 +85,18 @@ const FORBIDDEN_PACKAGE_ACTIONS = new Set([
   "config",
 ]);
 
+/**
+ * A whole command line given as cmd ("npm run test"), as weaker models write
+ * it: its program and words, checked by the same rules. A quoted line stays
+ * as it is -- taking it apart needs a shell's rules -- and is refused as an
+ * unknown program. Nothing here reaches a shell either way.
+ */
+export function commandLine(cmd: string, args: string[]) {
+  const words = cmd.trim().split(/\s+/);
+  if (words.length < 2 || /["'`\\]/.test(cmd)) return { cmd, args };
+  return { cmd: words[0]!, args: [...words.slice(1), ...args] };
+}
+
 export function commandPermitted(cmd: string, args: string[]) {
   if (!ALLOWED_PROGRAMS.has(cmd)) return `program_not_allowed:${cmd}`;
   if (args.some((arg) => arg.includes("\u0000"))) return "nul_in_argument";
@@ -328,18 +340,31 @@ export function workspaceTools(
           };
           let cmd: string;
           let args: string[];
+          // A refusal says what would work. Live 2026-12-07 a model read a
+          // bare "program_not_allowed" as "this environment cannot run
+          // tests" and finished without a fix.
+          const instead = () =>
+            `. Run a project command by commandId (${
+              commands()
+                .map((command) => command.id)
+                .join(", ") || "none found"
+            }) or one of these programs as cmd, with its arguments in args: ${[
+              ...ALLOWED_PROGRAMS,
+            ].join(", ")}.`;
           if (request.commandId) {
             const found = commands().find(
               (command) => command.id === request.commandId,
             );
-            if (!found) throw new Error(`unknown_command:${request.commandId}`);
+            if (!found)
+              throw new Error(
+                `unknown_command:${request.commandId}${instead()}`,
+              );
             cmd = found.cmd;
             args = found.args;
           } else {
-            cmd = request.cmd!;
-            args = request.args ?? [];
+            ({ cmd, args } = commandLine(request.cmd!, request.args ?? []));
             const refusal = commandPermitted(cmd, args);
-            if (refusal) throw new Error(refusal);
+            if (refusal) throw new Error(`${refusal}${instead()}`);
           }
           const ws = await workspace();
           const cwd = request.cwd
