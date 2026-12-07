@@ -792,6 +792,19 @@ export class CodingArm extends BaseArm {
     const checkRuns = readState<
       Array<{ phase: string; command: string; exitCode: number | null }>
     >(context, "checkRuns", []);
+    // The build is required where the repository has one. A project whose
+    // own commands -- found when its workspace opened, before any edit --
+    // include no build or typecheck has nothing to build, and its tests are
+    // the evidence (BuildingArm decides the same). Production 2026-12-07:
+    // the demo project's fix, tests green, came out "unverified" for a build
+    // that does not exist. Without a workspace nothing is known, and the
+    // build stays required.
+    const buildRequired =
+      !workspaceState ||
+      !("commands" in workspaceState) ||
+      workspaceState.commands.some(
+        (command) => command.phase === "build" || command.phase === "typecheck",
+      );
 
     return [
       structureCheck({
@@ -952,7 +965,7 @@ export class CodingArm extends BaseArm {
       commandCheck({
         id: "build",
         type: "BUILD",
-        required: true,
+        required: buildRequired,
         result: buildResult ?? null,
       }),
       secretLeakCheck(),
