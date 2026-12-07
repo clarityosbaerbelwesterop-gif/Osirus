@@ -79,6 +79,7 @@ jobs:
       UNOROUTER_API_KEY_3: ${{ secrets.UNOROUTER_API_KEY_3 }}
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
       BYTEZ_API_KEY: ${{ secrets.BYTEZ_API_KEY }}
       LIGHTNING_AI_API_KEY: ${{ secrets.LIGHTNING_AI_API_KEY }}
       # Model gateways: only the models the probe measured answering are offered.
@@ -92,6 +93,7 @@ jobs:
       FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
       # Sign-ins that use every model without plan limits; a variable, not a secret.
       OSIRUS_OWNER_EMAILS: ${{ vars.OSIRUS_OWNER_EMAILS }}
+      OSIRUS_PROVIDER_FUNDING: ${{ vars.OSIRUS_PROVIDER_FUNDING }}
       # Custom domain, Search Console and cancellation e-mails (variables,
       # except the Resend key). Unset: the defaults stay.
       NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}

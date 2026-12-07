@@ -160,11 +160,12 @@ describe("the owner's economics on the real schema", () => {
       estimated_cost_usd: string | number | null;
       error_code: string | null;
     }>(
+      // The failed call itself: the seed rows share a timestamp, so "the
+      // newest" was any of them (a flaky pick, seen 2026-12-07).
       `select status, estimated_cost_usd, error_code
          from osirus.model_calls
         where request_metadata->>'gateway' = 'true'
-        order by created_at desc
-        limit 1`,
+          and error_code = 'insufficient_credit'`,
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]!.status).toBe("failed");

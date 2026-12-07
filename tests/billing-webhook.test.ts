@@ -376,8 +376,13 @@ describe("stripe webhook route", () => {
       ).json(),
     ).toMatchObject({ handled: false, reason: "unknown_user" });
     expect(
-      await (await deliver(event("invoice.paid", { id: "in_1" }))).json(),
+      await (await deliver(event("charge.refunded", { id: "ch_1" }))).json(),
     ).toMatchObject({ handled: false, reason: "ignored_event_type" });
+    // invoice.paid is handled (the models' share, provider-funding.ts); an
+    // invoice that paid nothing records nothing.
+    expect(
+      await (await deliver(event("invoice.paid", { id: "in_1" }))).json(),
+    ).toMatchObject({ handled: false, reason: "nothing_paid" });
   });
 
   it("releases the event claim when processing fails so Stripe can retry", async () => {
