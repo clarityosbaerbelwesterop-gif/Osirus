@@ -20,7 +20,21 @@ const attempt = process.env.GITHUB_RUN_ATTEMPT ?? "1";
 const email = `code-${runId}-${attempt}@example.com`;
 const password = randomBytes(24).toString("base64url");
 const AWAY_MS = 10 * 60_000;
+// Optional: the model the task runs on, by its listed name (CODE_MODEL,
+// e.g. "Kimi K3.1 Pro"). Empty lets Osirus choose. The owner's report of
+// 2026-12-05 was a Kimi K3.1 Pro task: a chosen model is waited for on every
+// decision (20-80 s each), so the run gets longer to finish.
+const wanted = process.env.CODE_MODEL?.trim() ?? "";
+const FINISH_MS = (wanted ? 30 : 12) * 60_000;
 let signedUp = false;
+
+/** "Kimi K3.1 Pro" and "moonshotai/kimi-k3.1-pro" read alike. */
+function plain(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[\s\-_/.:]+/g, " ")
+    .trim();
+}
 
 // Deleting an account needs a sign-in from the last 15 minutes; this test
 // runs longer, so it signs in again first.
@@ -50,7 +64,7 @@ test.afterAll(async ({ browser }) => {
 test("an autonomous Code task keeps working after its page is left, and finishes", async ({
   page,
 }) => {
-  test.setTimeout(30 * 60_000);
+  test.setTimeout((wanted ? 45 : 30) * 60_000);
   // The introduction opens by itself on the app pages until it is skipped,
   // sometimes a moment after a page loaded: live 2026-12-07 it opened over
   // the Code page and took every click for 30 minutes. Whenever it is in the
@@ -82,6 +96,23 @@ test("an autonomous Code task keeps working after its page is left, and finishes
       timeout: 2_000,
     });
   }).toPass({ timeout: 60_000 });
+  if (wanted) {
+    await page.locator(".coding-model").getByRole("button").click();
+    const picker = page.getByRole("dialog", { name: "Modell wählen" });
+    await picker.getByRole("textbox").fill(wanted.split(/\s+/)[0]);
+    const options = picker.getByRole("option");
+    await expect(options.first()).toBeVisible({ timeout: 30_000 });
+    const names = await options.allInnerTexts();
+    const index = names.findIndex((name) =>
+      plain(name).includes(plain(wanted)),
+    );
+    expect(
+      index,
+      `"${wanted}" is offered (${names.slice(0, 8).join(" | ")})`,
+    ).toBeGreaterThanOrEqual(0);
+    await options.nth(index).click();
+    console.log(`Model chosen: ${names[index].replace(/\s+/g, " ")}`);
+  }
   const autonomous = page.getByRole("button", { name: "Autonom" });
   await autonomous.click();
   await expect(autonomous).toHaveAttribute("aria-pressed", "true");
@@ -116,7 +147,7 @@ test("an autonomous Code task keeps working after its page is left, and finishes
   await page.goto(`/app/coding?session=${session}`);
   const done = page.locator('[aria-label="Lauf: Fertig"]');
   const ended = page.locator('[aria-label="Lauf: Nicht abgeschlossen"]');
-  await expect(done.or(ended)).toBeVisible({ timeout: 12 * 60_000 });
+  await expect(done.or(ended)).toBeVisible({ timeout: FINISH_MS });
   console.log(
     `Run ${run} ended at ${new Date().toISOString()}: ${(await done.count()) ? "Fertig" : "Nicht abgeschlossen"}`,
   );
