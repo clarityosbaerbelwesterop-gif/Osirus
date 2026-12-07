@@ -237,11 +237,17 @@ export async function planRuntimeRun(input: {
   mode?: RoutingMode;
   /** User-selected UNOROUTER id. No fallback to another model. */
   pinnedModel?: string;
+  /** The platform picked pinnedModel: calls route around failing models. */
+  modelAuto?: boolean;
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const baseProvider: ModelProvider = input.pinnedModel
     ? isGatewayRef(input.pinnedModel)
-      ? new GatewayProvider({ ref: input.pinnedModel, autoFallback: true })
+      ? new GatewayProvider({
+          ref: input.pinnedModel,
+          autoFallback: true,
+          ...(input.modelAuto ? { routeByHealth: true } : {}),
+        })
       : new UnoRouterProvider({
           model: input.pinnedModel,
           fallback: false,
@@ -376,7 +382,11 @@ export async function planRuntimeRun(input: {
       node.input = { ...node.input, ...input.stageInput };
   if (input.pinnedModel)
     for (const node of composed.graph.nodes)
-      node.input = { ...node.input, pinnedModel: input.pinnedModel };
+      node.input = {
+        ...node.input,
+        pinnedModel: input.pinnedModel,
+        ...(input.modelAuto ? { modelAuto: true } : {}),
+      };
   if (input.attachments?.length)
     for (const node of composed.graph.nodes)
       node.input = {
@@ -498,6 +508,7 @@ export async function executeRuntimeRun(input: {
   attachments?: Array<{ id: string; kind: string }>;
   mode?: RoutingMode;
   pinnedModel?: string;
+  modelAuto?: boolean;
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const controller = new AbortController();
@@ -550,6 +561,7 @@ export async function executeRuntimeRun(input: {
       attachments: input.attachments,
       mode: input.mode,
       pinnedModel: input.pinnedModel,
+      modelAuto: input.modelAuto,
       signal: controller.signal,
     });
 

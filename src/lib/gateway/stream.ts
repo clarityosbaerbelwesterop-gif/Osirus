@@ -310,8 +310,21 @@ async function openStream(
       if (failure.code === "insufficient_credit") {
         noteNoCredit(formatModelRef({ provider: provider.id, model }));
       }
-      // The last key refused too: the provider is out for an hour.
       if (failure.code === "credential_rejected" && last) {
+        // Every key refused. A 403 is about the model asked for: provider
+        // diagnostics 2026-12-07, the same three UnoRouter keys answered
+        // two free models and refused seven with 403. Only that model
+        // leaves the lists, and the call goes on to the provider's others.
+        if (failure.status === 403) {
+          hideModel(formatModelRef({ provider: provider.id, model }));
+          throw new ProviderError(
+            failure.message,
+            "model_not_configured",
+            403,
+            true,
+          );
+        }
+        // A 401 is about the key: the provider is out for an hour.
         noteCredentialRejected(provider.id);
       }
       if (!keyFailoverAllowed(failure) || last) throw failure;

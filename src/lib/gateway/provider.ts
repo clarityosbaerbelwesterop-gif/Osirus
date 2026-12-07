@@ -110,6 +110,13 @@ export class GatewayProvider implements ModelProvider {
       fallbackRefs?: string[];
       /** Without fallbackRefs: fall back to listed models of the same class. */
       autoFallback?: boolean;
+      /**
+       * The platform picked the model (the person chose none): every call
+       * asks the models that have not failed lately first, so a model that
+       * times out is not waited for again on each step of a long run. A
+       * model the person chose keeps going first.
+       */
+      routeByHealth?: boolean;
       fetchImpl?: typeof fetch;
     },
   ) {
@@ -200,7 +207,17 @@ export class GatewayProvider implements ModelProvider {
       })().catch(() => []);
     }
     const extra = this.options.fallbackRefs ?? (await this.fallbacks) ?? [];
-    return [primary, ...extra.filter((ref) => ref !== primary)];
+    const chain = [primary, ...extra.filter((ref) => ref !== primary)];
+    if (!this.options.routeByHealth) return chain;
+    // Live 2026-12-07: an automatic pick timed out on four calls in eight
+    // minutes and each call waited a minute for it before asking a model
+    // that answered. Recent failures on this instance order the chain;
+    // equals keep the pick's order.
+    const now = Date.now();
+    return chain
+      .map((ref, index) => ({ ref, index, penalty: modelPenalty(ref, now) }))
+      .sort((a, b) => a.penalty - b.penalty || a.index - b.index)
+      .map((entry) => entry.ref);
   }
 
   servedModel() {

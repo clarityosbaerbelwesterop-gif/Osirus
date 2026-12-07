@@ -251,7 +251,14 @@ export async function executeClaimedStage(input: {
       : null;
   const baseProvider: ModelProvider = pinnedModel
     ? isGatewayRef(pinnedModel)
-      ? new GatewayProvider({ ref: pinnedModel, autoFallback: true })
+      ? new GatewayProvider({
+          ref: pinnedModel,
+          autoFallback: true,
+          // The platform picked it: route around a model failing right now.
+          ...(work.stageInput.modelAuto === true
+            ? { routeByHealth: true }
+            : {}),
+        })
       : new UnoRouterProvider({
           model: pinnedModel,
           fallback: false,
