@@ -49,9 +49,15 @@ export type RuntimeEmit = (packet: RuntimePacket) => void | Promise<void>;
  * The route is configured for 300s. Stopping well short of that is the point:
  * the run is durable, so a request that returns with work outstanding costs
  * nothing, while a request killed mid-write costs a stage its lease and a
- * worker its result.
+ * worker its result. Mutable for tests only.
  */
-const SLICE_BUDGET_MS = 240_000;
+export const REQUEST_SLICE = { budgetMs: 240_000 };
+
+/**
+ * Why a request's calls were ended at its deadline: its time is up, not the
+ * work's. The arm reads it as a slice deadline (base.ts SLICE_DEADLINES).
+ */
+export const REQUEST_BUDGET = "request_budget";
 
 /** Ceilings written at run creation, enforced by osirus.consume_budget. */
 export { DEFAULT_RUN_BUDGET } from "./run-budget";
@@ -497,7 +503,17 @@ export async function executeRuntimeRun(input: {
   const controller = new AbortController();
   const unregister = registerRunController(input.runId, controller);
   const watcher = cancellationWatcher(repository, input.runId, controller);
-  const deadlineAt = Date.now() + SLICE_BUDGET_MS;
+  const deadlineAt = Date.now() + REQUEST_SLICE.budgetMs;
+  // The loop yields between steps before the deadline; a model or tool call
+  // still in flight at it is ended here. Live 2026-12-07 one outlasted the
+  // slice, the platform ended the function at 300 s with nothing
+  // checkpointed, and the stage started over from its first step five
+  // minutes later, when its lease ran out.
+  const budget = setTimeout(
+    () => controller.abort(new Error(REQUEST_BUDGET)),
+    REQUEST_SLICE.budgetMs,
+  );
+  const budgetSpent = () => abortReason(controller.signal) === REQUEST_BUDGET;
 
   const activity = async (
     type: string,
@@ -549,7 +565,11 @@ export async function executeRuntimeRun(input: {
       correlationId: input.correlationId,
     });
 
-    if (controller.signal.aborted && !isPauseAbort(controller.signal)) {
+    if (
+      controller.signal.aborted &&
+      !isPauseAbort(controller.signal) &&
+      !budgetSpent()
+    ) {
       throw controller.signal.reason;
     }
 
@@ -593,14 +613,21 @@ export async function executeRuntimeRun(input: {
     const paused =
       isPauseAbort(controller.signal) ||
       abortReason(controller.signal) === "pause_requested";
+    // The request's time ran out: the run is neither cancelled nor failed,
+    // the next slice continues it.
+    const spent = budgetSpent();
     const cancelled =
       !paused &&
-      (controller.signal.aborted ||
+      ((controller.signal.aborted && !spent) ||
         current?.cancel_requested ||
         current?.status === "cancelling");
 
     const latest = await repository.getRun(input.runId).catch(() => null);
-    if (paused && latest && !isTerminalRunStatus(latest.status)) {
+    if (
+      (paused || (spent && !cancelled)) &&
+      latest &&
+      !isTerminalRunStatus(latest.status)
+    ) {
       const snapshot = await repository.getSnapshot(input.runId);
       await input.emit({ kind: "snapshot", snapshot });
       await input.emit({
@@ -640,6 +667,7 @@ export async function executeRuntimeRun(input: {
       }
     }
   } finally {
+    clearTimeout(budget);
     controller.abort(new Error("runtime_finished"));
     unregister();
     abortLocalRun(input.runId, "runtime_finished");

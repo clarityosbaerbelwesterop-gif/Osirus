@@ -51,6 +51,16 @@ test("an autonomous Code task keeps working after its page is left, and finishes
   page,
 }) => {
   test.setTimeout(30 * 60_000);
+  // The introduction opens by itself on the app pages until it is skipped,
+  // sometimes a moment after a page loaded: live 2026-12-07 it opened over
+  // the Code page and took every click for 30 minutes. Whenever it is in the
+  // way, it is skipped.
+  await page.addLocatorHandler(
+    page.getByRole("button", { name: "Überspringen" }),
+    async (skip) => {
+      await skip.click();
+    },
+  );
 
   await page.goto("/auth/sign-up");
   await page.locator('input[name="name"]').fill("Code Prüfung");
@@ -62,9 +72,6 @@ test("an autonomous Code task keeps working after its page is left, and finishes
   await page.getByRole("button", { name: "Konto erstellen" }).click();
   await page.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
   signedUp = true;
-  const tour = page.getByRole("dialog");
-  if (await tour.isVisible({ timeout: 10_000 }).catch(() => false))
-    await tour.getByRole("button", { name: "Überspringen" }).click();
 
   await page.goto("/app/coding");
   await expect(async () => {
