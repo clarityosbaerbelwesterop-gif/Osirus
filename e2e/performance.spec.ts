@@ -65,3 +65,27 @@ for (const surface of SURFACES) {
     expect(scriptKb).toBeLessThan(BUDGET.scriptKb);
   });
 }
+
+// The budget above samples one load; whether its first frame came before the
+// panel's HTML depends on how busy the machine is. This pins the property
+// itself: a frame painted while the panel's markup is still on the way (the
+// browser paints streamed HTML before all of it has arrived) already lays the
+// conversation out at its final width, so the panel landing moves nothing.
+test("chat-coding keeps its layout while the panel's markup is still on the way", async ({
+  page,
+}) => {
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await mockApis(page);
+  await openSurface(page, "chat-coding");
+  const column = page.locator(".chat-page > .chat-column");
+  const settled = await column.boundingBox();
+  expect(settled).not.toBeNull();
+  await page.evaluate(() => {
+    document.querySelector(".chat-page > .resizer")?.remove();
+    document.querySelector(".chat-page > .workbench")?.remove();
+  });
+  await expect(page.locator(".chat-page > .workbench")).toHaveCount(0);
+  const early = await column.boundingBox();
+  expect(early!.x).toBeCloseTo(settled!.x, 1);
+  expect(early!.width).toBeCloseTo(settled!.width, 1);
+});
