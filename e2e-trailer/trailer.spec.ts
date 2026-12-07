@@ -195,12 +195,16 @@ function scene(name: string) {
   console.log(`[${seconds().toFixed(1)} s] ${name}`);
 }
 
-/** Moves the visible pointer onto an element, then clicks it. */
+/**
+ * Moves the visible pointer onto an element, then clicks it. Bounded: the
+ * live page re-renders while a run works, and an element that went away
+ * left the recording waiting until the job's timeout (2026-12-07).
+ */
 async function press(target: ReturnType<Page["locator"]>) {
-  await target.scrollIntoViewIfNeeded();
-  await target.hover();
+  await target.scrollIntoViewIfNeeded({ timeout: 10_000 });
+  await target.hover({ timeout: 10_000 });
   await pause(280);
-  await target.click();
+  await target.click({ timeout: 10_000 });
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -225,14 +229,30 @@ test.beforeAll(async ({ browser }) => {
   started = Date.now();
 });
 
-test.afterAll(async () => {
+test.afterAll(async ({ browser }) => {
   if (!finished)
     await page
       .screenshot({ path: path.join(out, "failure.png") })
       .catch(() => undefined);
   if (speeding) await realTime();
   if (signedUp) {
-    const deleted = await page.request
+    // Deleting an account needs a sign-in from the last 15 minutes and the
+    // recording runs longer (403 on 2026-12-07, the account was left): sign
+    // in again first, in a browser that is not being recorded.
+    const fresh = await browser.newContext({ baseURL: base });
+    const again = await fresh.newPage();
+    try {
+      await again.goto("/auth/sign-in");
+      await again.locator('input[name="email"]').fill(email);
+      await again.locator('input[name="password"]').fill(password);
+      await again
+        .getByRole("button", { name: "Anmelden", exact: true })
+        .click();
+      await again.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
+    } catch {
+      // The delete below reports what happened.
+    }
+    const deleted = await again.request
       .fetch("/api/account", {
         method: "DELETE",
         headers: { origin: base, "content-type": "application/json" },
@@ -242,6 +262,7 @@ test.afterAll(async () => {
     console.log(
       `Test account delete: HTTP ${deleted?.status() ?? "unreachable"}`,
     );
+    await fresh.close();
   }
   const total = seconds();
   const video = page.video();
@@ -442,9 +463,16 @@ test("Osirus at work, recorded on the live site", async () => {
       } else {
         await pause(700);
       }
-      await press(allow);
+      // Gone in the meantime (decided, or the list re-rendered): look again.
+      if (
+        !(await press(allow).then(
+          () => true,
+          () => false,
+        ))
+      )
+        continue;
       if (await confirm.isVisible({ timeout: 1_000 }).catch(() => false))
-        await confirm.click();
+        await confirm.click({ timeout: 10_000 }).catch(() => undefined);
       approvals += 1;
       await fastForward(8);
       continue;

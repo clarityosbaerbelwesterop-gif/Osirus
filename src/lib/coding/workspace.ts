@@ -416,31 +416,54 @@ export async function initRepository(
   workspace: CodingWorkspace,
   files: Array<{ path: string; content: string }>,
 ) {
-  await workspace.exec("mkdir", ["-p", REPO_DIR], { cwd: ".", record: false });
+  // The folder is made by git, as a clone makes it: git never waits for a
+  // dependency install, `mkdir` does (exec's awaitInstall), and that wait
+  // runs inside `repo` -- before it existed. Vercel refuses to start a
+  // process in a missing folder, so every demo-project run failed with
+  // "chdir repo: no such file or directory" (live 2026-12-07), and nothing
+  // noticed, because no step's exit code was checked.
+  const check = (
+    step: string,
+    result: { exitCode: number | null; stderr: string },
+  ) => {
+    if (result.exitCode !== 0)
+      throw new Error(`init_failed:${step}:${result.stderr.slice(-200)}`);
+  };
+  check(
+    "init",
+    await workspace.exec("git", ["init", "-q", "-b", "main", REPO_DIR], {
+      cwd: ".",
+    }),
+  );
   await workspace.handle.writeFiles(
     files.map((file) => ({
       path: `${REPO_DIR}/${file.path}`,
       content: file.content,
     })),
   );
-  await workspace.exec("git", ["init", "-q", "-b", "main"]);
-  await workspace.exec("git", [
-    "-c",
-    "user.email=agent@osirus.local",
-    "-c",
-    "user.name=Osirus",
+  check(
     "add",
-    "-A",
-  ]);
-  await workspace.exec("git", [
-    "-c",
-    "user.email=agent@osirus.local",
-    "-c",
-    "user.name=Osirus",
+    await workspace.exec("git", [
+      "-c",
+      "user.email=agent@osirus.local",
+      "-c",
+      "user.name=Osirus",
+      "add",
+      "-A",
+    ]),
+  );
+  check(
     "commit",
-    "-q",
-    "--allow-empty",
-    "-m",
-    "initial state",
-  ]);
+    await workspace.exec("git", [
+      "-c",
+      "user.email=agent@osirus.local",
+      "-c",
+      "user.name=Osirus",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "initial state",
+    ]),
+  );
 }

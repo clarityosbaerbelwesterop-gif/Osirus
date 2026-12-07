@@ -116,7 +116,16 @@ export class WorkspaceSession {
     const secrets = input.readToken ? [input.readToken] : [];
     if (existing && existing.status !== "destroyed" && input.driver.reattach) {
       const handle = await input.driver.reattach(existing.handle);
-      if (handle) {
+      // A workspace whose set-up failed or never finished holds no
+      // repository. Reattaching it as ready handed the next attempt an
+      // empty machine; it is deleted and built again under the same name.
+      const unfinished =
+        existing.status === "failed" || existing.status === "creating";
+      if (handle && unfinished)
+        await (handle.destroy ? handle.destroy() : handle.stop()).catch(
+          () => undefined,
+        );
+      else if (handle) {
         const session = new WorkspaceSession(
           new CodingWorkspace(handle, secrets),
           { ...existing, status: "ready" },

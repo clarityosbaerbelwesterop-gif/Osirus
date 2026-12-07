@@ -23,5 +23,7 @@ export default defineConfig({
     screenshot: "off",
     trace: "off",
     video: "off",
+    // No click or wait may hang the recording until the job's timeout.
+    actionTimeout: 15_000,
   },
 });

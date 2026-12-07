@@ -102,6 +102,9 @@ const CLAIMS_TESTS_PASS =
 const CLAIMS_BUILD_PASS =
   /\bbuild (now )?(pass(es|ed)?|succeed(s|ed)?|is green|works)\b|\bbuilds? (cleanly|successfully)\b/i;
 
+/** Tries to open a chosen repository's workspace before the run stops. */
+const WORKSPACE_OPEN_ATTEMPTS = 3;
+
 /**
  * The coding arm works in a real repository.
  *
@@ -412,6 +415,25 @@ export class CodingArm extends BaseArm {
         "The coding workspace could not be opened",
         { reason: reason.slice(0, 300) },
       );
+      // A task in a chosen repository (or the demo project) cannot be done
+      // without it: answering anyway gave "Fertig" with an answer that asked
+      // for a ZIP file (live 2026-12-07). Try again shortly, then stop with
+      // the reason instead.
+      if (repository || demo) {
+        if (context.work.attemptNumber < WORKSPACE_OPEN_ATTEMPTS)
+          return {
+            kind: "BLOCKED",
+            reason: "workspace_unavailable",
+            retryAfterSeconds: 20,
+          };
+        return {
+          kind: "FAILED",
+          failureClass: "workspace_unavailable",
+          error:
+            "Die Arbeitsumgebung für das Repository ließ sich nicht starten. Bitte die Aufgabe gleich noch einmal starten.",
+          retryable: false,
+        };
+      }
       return {
         kind: "COMPLETE",
         output: { workspace: "FAILED", reason: reason.slice(0, 300) },

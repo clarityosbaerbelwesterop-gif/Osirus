@@ -15,6 +15,10 @@ on:
         description: Also open a live Stripe Checkout (creates a Stripe customer)
         type: boolean
         default: true
+      only:
+        description: Run only the tests whose title matches this (empty runs all)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -26,7 +30,9 @@ concurrency:
 jobs:
   journey:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The Code autonomy check (manual runs) stays away from its page for ten
+    # minutes on purpose.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,7 +57,16 @@ jobs:
           # Read-only use: after the account is deleted, the journey checks at
           # Stripe that no customer with its e-mail is left (Art. 17).
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-        run: npx playwright test --config playwright.prod.config.ts
+          # Passed through the environment, never pasted into the script.
+          ONLY: ${{ inputs.only }}
+        run: npx playwright test --config playwright.prod.config.ts ${ONLY:+--grep "$ONLY"}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: prod-journey-evidence
+          path: test-results-prod/evidence/**
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
