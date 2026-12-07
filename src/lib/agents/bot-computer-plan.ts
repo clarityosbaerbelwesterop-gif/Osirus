@@ -46,7 +46,7 @@ export const COMPUTER_ALLOWED_DOMAINS = [
 ];
 
 const WANTS_COMPUTER =
-  /\b(rechne\w*|berechne\w*|ausrechnen|ausführ\w*|führ\w*\s.{0,40}\saus|run|execute|compute|calculate|python|node(js)?|javascript|typescript|skript|script|bash|shell|terminal|konsole|computer|rechner|install\w*|pip|npm|paket\w*|package\w*|datei\w*|files?|ordner|verzeichnis\w*|directory|csv|json|xml|yaml|zip|konvertier\w*|convert|umwandeln|primzahl\w*|prime|fibonacci|sortier\w*|regex|hash|sha\d*|md5|base64|uuid|zufallszahl\w*|random|simulier\w*|simulate|statistik\w*|statistics|mittelwert|median|diagramm|plot|programmier\w*|code)\b/i;
+  /\b(rechne\w*|berechne\w*|ausrechnen|ausführ\w*|führ\w*\s.{0,40}\saus|run|execute|compute|calculate|python|node(js)?|javascript|typescript|skript|script|bash|shell|terminal|konsole|computer|rechner|install\w*|pip|npm|paket\w*|package\w*|datei\w*|files?|ordner|verzeichnis\w*|directory|csv|json|xml|yaml|zip|konvertier\w*|convert|umwandeln|primzahl\w*|prime|fibonacci|sortier\w*|regex|hash|sha\d*|md5|base64|uuid|zufallszahl\w*|random|simulier\w*|simulate|statistik\w*|statistics|mittelwert|median|diagramm|plot|programmier\w*|code|internet|website\w*|webseite\w*|url|https?|download\w*|herunterlad\w*|lad\w* .{0,30}herunter|api|curl|wget|git clone|klon\w*|scrap\w*|crawl\w*|recherchier\w* im netz)\b/i;
 
 /**
  * Whether a message plausibly needs the computer. False skips the planning
@@ -135,6 +135,8 @@ export function computerPlanMessages(input: {
   botName: string;
   message: string;
   steps: ComputerStep[];
+  /** The whole internet (paid plans, owners) or the package registries. */
+  network?: "internet" | "registries";
 }) {
   return [
     {
@@ -142,7 +144,9 @@ export function computerPlanMessages(input: {
       content: [
         `You operate the personal Linux cloud computer of the bot "${input.botName}".`,
         "It has bash, python3, node and npm, pip, the usual Unix tools and a working directory (~/work) whose files stay between conversations.",
-        "Outbound network: only the package registries (pip, npm). No other websites.",
+        input.network === "internet"
+          ? "Outbound network: the whole internet. You can fetch websites and APIs (curl, python requests), clone git repositories, download files and install packages from any source. Cite the URLs you used."
+          : "Outbound network: only the package registries (pip, npm). No other websites.",
         "Decide the single next shell command (a short bash script is fine) that brings the person's request closer to a correct answer, or null when the steps so far are enough or the request needs no computer at all (small talk, opinions, plain knowledge, writing).",
         "When the person asks you to use the computer, to run or write code, to compute something exactly, or to work with files, and no step has done it yet, you must give a command: do not answer from memory.",
         "Prefer one command that does the whole job; print the result. Never print secrets, never loop forever, keep output short.",

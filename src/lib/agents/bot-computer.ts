@@ -5,6 +5,7 @@ import { PROVIDER_WIDE_CODES } from "../gateway/routing";
 import { completeGateway } from "../gateway/stream";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
+import type { ComputerNetwork } from "./computer-network";
 import { sandboxErrorSummary } from "../sandbox/error-summary";
 import { redact } from "../security/redact";
 import {
@@ -59,12 +60,14 @@ export function modelPlanner(input: {
   botName: string;
   message: string;
   signal?: AbortSignal;
+  network?: ComputerNetwork;
 }): ComputerPlanner {
   return async (steps, context) => {
     const messages = computerPlanMessages({
       botName: input.botName,
       message: input.message,
       steps,
+      network: input.network,
     });
     const skipped = new Set<string>();
     let unparsable = 0;
@@ -161,6 +164,12 @@ export async function openComputer(
   name: string,
   signal?: AbortSignal,
   files?: ComputerFiles,
+  /**
+   * The network the bot works with (computer-network.ts). Absent: a new
+   * machine gets the package registries, an existing one keeps its network
+   * (the file and process views never change it).
+   */
+  network?: ComputerNetwork,
 ): Promise<SandboxHandle> {
   const found = driver.reattach
     ? await driver.reattach(name).catch(() => null)
@@ -181,8 +190,18 @@ export async function openComputer(
       name,
       timeoutMs: MACHINE_TIMEOUT_MS,
       allowedDomains: COMPUTER_ALLOWED_DOMAINS,
+      internet: network === "internet",
       signal,
     }));
+  // A machine made before the plan changed: its network follows the plan.
+  if (existing && network && existing.setNetwork)
+    await existing
+      .setNetwork(
+        network === "internet"
+          ? { internet: true }
+          : { allow: COMPUTER_ALLOWED_DOMAINS },
+      )
+      .catch(() => undefined);
   if (files) await restoreFolder(machine, files, signal);
   return machine;
 }
@@ -396,6 +415,8 @@ export async function runComputer(input: {
   files?: ComputerFiles;
   /** Less than COMPUTER_BUDGET_MS when the caller has less time left. */
   budgetMs?: number;
+  /** The whole internet (paid plans, owners) or the package registries. */
+  network?: ComputerNetwork;
 }): Promise<ComputerRun> {
   const steps: ComputerStep[] = [];
   const files: ComputerArtifact[] = [];
@@ -431,6 +452,7 @@ export async function runComputer(input: {
           computerName(input.workspaceId, input.botId),
           input.signal,
           input.files,
+          input.network ?? "registries",
         );
       }
       // Planning (and starting the machine) may have used up the time: no

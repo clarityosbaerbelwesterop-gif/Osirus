@@ -103,21 +103,29 @@ describe("the help centre", () => {
   });
 });
 
-// Owner rule 2026-12-04/05: the bots' workspace is a sleeping Linux sandbox
-// with PyPI/npm only, so public copy must not sell it as a "Cloud-Computer"
-// (an always-on machine) and must not advertise it as live.
+// Owner rule 2026-12-04/05: the bots' workspace is a sleeping Linux sandbox,
+// so public copy must not oversell it. Owner's decision 2026-12-06: on paid
+// plans it is a real cloud computer with the whole internet; the free plan
+// keeps PyPI/npm. Copy may say "Cloud-Computer" only together with those
+// limits, and the trailer (recorded on a free test account) not at all.
 describe("public copy about the bots' workspace stays honest", () => {
-  it("does not call it a Cloud-Computer on prices, help or the trailer captions", async () => {
+  it("names the cloud computer only with its limits, and never in the trailer", async () => {
     const pricing = renderToStaticMarkup(
       createElement((await import("../src/app/preise/page")).default),
     );
     const help = renderToStaticMarkup(
       createElement((await import("../src/app/hilfe/page")).default),
     );
-    expect(pricing).not.toMatch(/Cloud-Computer/i);
-    expect(help).not.toMatch(/Cloud-Computer/i);
+    expect(pricing).toMatch(
+      /in den bezahlten Plänen ein Cloud-Computer mit Internetzugang/,
+    );
     expect(help).toMatch(/schläft, bis ein Befehl sie weckt/);
-    expect(help).toMatch(/nur die Paketquellen PyPI und npm/);
+    expect(help).toMatch(
+      /In den bezahlten Plänen ist es ein Cloud-Computer mit vollem Internetzugang/,
+    );
+    expect(help).toMatch(
+      /Im Free-Plan erreicht die Umgebung nur die Paketquellen PyPI und npm/,
+    );
     expect(read("public/trailer/osirus-trailer.de.vtt")).not.toMatch(
       /Cloud-Computer/i,
     );

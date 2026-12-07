@@ -265,14 +265,19 @@ export default function PrivacyPage() {
         Nutzung gelöscht; nur seinen Arbeitsordner bewahren wir gepackt
         (höchstens 20 MB) in unserer Datenbank in Frankfurt auf, bis sieben Tage
         nach der letzten Nutzung, und löschen ihn mit dem Bot oder deinem Konto.
-        Der Cloud-Computer erreicht im Internet nur die Paketverzeichnisse PyPI
-        und npm. Über „Computer“ im Bot-Chat siehst du seine Dateien, ein
-        Terminal und die laufenden Prozesse; dafür läuft auf dem Computer die
-        quelloffene Software Open Terminal, die nur innerhalb des Computers
-        erreichbar ist. Ein Auftrag einer Automation kann deine Bots befragen
-        und Aufgaben an Code übergeben; die Antworten der Bots werden Teil des
-        Auftrags. Frühere Aufträge des eingestellten Rouge Agent bleiben in
-        deinem Verlauf lesbar, bis du sie oder dein Konto löschst.
+        Im Free-Plan erreicht der Cloud-Computer im Internet nur die
+        Paketverzeichnisse PyPI und npm. In den bezahlten Plänen erreicht er das
+        ganze Internet: Ruft der Bot für deine Anfrage eine Website oder einen
+        Dienst auf, gehen die dafür nötigen Daten (etwa eine Suchanfrage oder
+        Inhalte, die du ihm dafür gibst) an deren Betreiber, nach deren
+        Bedingungen. Welche Adressen er aufgerufen hat, siehst du in den
+        Befehlen unter „Computer“. Über „Computer“ im Bot-Chat siehst du seine
+        Dateien, ein Terminal und die laufenden Prozesse; dafür läuft auf dem
+        Computer die quelloffene Software Open Terminal, die nur innerhalb des
+        Computers erreichbar ist. Ein Auftrag einer Automation kann deine Bots
+        befragen und Aufgaben an Code übergeben; die Antworten der Bots werden
+        Teil des Auftrags. Frühere Aufträge des eingestellten Rouge Agent
+        bleiben in deinem Verlauf lesbar, bis du sie oder dein Konto löschst.
         Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Protokolle der
         Freigaben zusätzlich Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit und
         Sicherheit).
@@ -663,7 +668,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>26. Stand und Änderungen</h2>
-      <p>Stand: 2. Dezember 2026.</p>
+      <p>Stand: 7. Dezember 2026.</p>
       <p>
         Ändert sich die Verarbeitung, passen wir diese Erklärung an. Bei
         wesentlichen Änderungen bitten wir dich in der Anwendung, die neue

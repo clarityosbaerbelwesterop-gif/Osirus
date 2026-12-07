@@ -128,15 +128,8 @@ export async function phoneCallGuard(identity: { userId: string }) {
   const owner = await isOwnerUser(identity.userId);
   const subject = `user:${identity.userId}`;
   if (!owner) {
-    const [{ currentSubscription }, { BILLING_CONFIG }] = await Promise.all([
-      import("../billing/store"),
-      import("../billing/config"),
-    ]);
-    const subscription = await currentSubscription(identity.userId);
-    if (
-      !subscription ||
-      !BILLING_CONFIG.entitledStatuses.includes(subscription.status)
-    )
+    const { hasPaidAccess } = await import("../billing/paid-access");
+    if (!(await hasPaidAccess(identity.userId)))
       throw new Error(
         "Telefonanrufe gibt es in den bezahlten Plänen. Im Free-Plan ruft der Bot nicht an.",
       );

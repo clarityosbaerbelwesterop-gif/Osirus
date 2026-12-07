@@ -454,3 +454,103 @@ describe("a bot computer's machine", () => {
     );
   });
 });
+
+// Owner's request 2026-12-06: a real cloud computer with internet for the
+// bots (paid plans and owners); the free plan keeps the package registries.
+describe("a bot computer's network", () => {
+  const fakeMachine = (setNetwork?: (network: unknown) => Promise<void>) => ({
+    sandboxId: "existing",
+    readFile: async () => "",
+    writeFiles: async () => undefined,
+    runCommand: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+    ...(setNetwork ? { setNetwork } : {}),
+  });
+
+  it("opens a new machine with the whole internet on a paid plan", async () => {
+    // Arrange
+    const { openComputer } = await import("../src/lib/agents/bot-computer");
+    const created: Array<{ internet?: boolean; allowedDomains?: string[] }> =
+      [];
+    const driver = {
+      id: "test",
+      availability: () => ({ configured: true, driver: "test", reason: "" }),
+      reattach: async () => null,
+      create: async (input: {
+        internet?: boolean;
+        allowedDomains?: string[];
+      }) => {
+        created.push({
+          internet: input.internet,
+          allowedDomains: input.allowedDomains,
+        });
+        return fakeMachine();
+      },
+    } as unknown as SandboxDriver;
+
+    // Act
+    await openComputer(driver, "osirus-pc-a", undefined, undefined, "internet");
+    await openComputer(
+      driver,
+      "osirus-pc-b",
+      undefined,
+      undefined,
+      "registries",
+    );
+
+    // Assert
+    expect(created[0]?.internet).toBe(true);
+    expect(created[1]?.internet).toBe(false);
+    expect(created[1]?.allowedDomains).toEqual([
+      "pypi.org",
+      "files.pythonhosted.org",
+      "registry.npmjs.org",
+    ]);
+  });
+
+  it("switches an existing machine to the plan's network, and the file views leave it", async () => {
+    // Arrange
+    const { openComputer } = await import("../src/lib/agents/bot-computer");
+    const switched: unknown[] = [];
+    const machine = fakeMachine(async (network) => {
+      switched.push(network);
+    });
+    const driver = {
+      id: "test",
+      availability: () => ({ configured: true, driver: "test", reason: "" }),
+      reattach: async () => machine,
+      create: async () => {
+        throw new Error("must reuse the machine");
+      },
+    } as unknown as SandboxDriver;
+
+    // Act: a chat on a paid plan, then the file view (no network given).
+    await openComputer(driver, "osirus-pc-c", undefined, undefined, "internet");
+    await openComputer(driver, "osirus-pc-c");
+
+    // Assert
+    expect(switched).toEqual([{ internet: true }]);
+  });
+
+  it("tells the planner what the network reaches", () => {
+    const text = (network: "internet" | "registries") =>
+      computerPlanMessages({
+        botName: "Ada",
+        message: "Lade die Startseite von example.com herunter",
+        steps: [],
+        network,
+      })
+        .map((message) => message.content)
+        .join("\n");
+    expect(text("internet")).toMatch(/the whole internet/);
+    expect(text("registries")).toMatch(/only the package registries/);
+  });
+
+  it("is asked for web work too", () => {
+    expect(computerWorthwhile("Lade die Webseite example.com herunter")).toBe(
+      true,
+    );
+    expect(computerWorthwhile("Klon das Repo und zähl die Zeilen")).toBe(true);
+    expect(computerWorthwhile("Hol die Daten von der API")).toBe(true);
+    expect(computerWorthwhile("Wie geht es dir?")).toBe(false);
+  });
+});
