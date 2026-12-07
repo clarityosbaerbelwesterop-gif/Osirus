@@ -8,6 +8,7 @@ import { pollNudge } from "@/lib/runtime/poll-nudge";
 import { driveSlices, finalizeRun } from "@/lib/runtime/worker";
 import type { RunSnapshot } from "@/lib/runtime/types";
 import { recordAccessRefused } from "@/lib/security/access";
+import { releaseRunWorkspace } from "@/lib/coding/release";
 
 /**
  * Still waiting for a person. An expired request keeps the status
@@ -96,6 +97,9 @@ export async function GET(
     // Nobody holds the run, so nobody would ever acknowledge the cancel.
     if (await repository.settleCancellationWithoutWorker(parsed.data.runId)) {
       snapshot = await repository.getSnapshot(parsed.data.runId);
+      // A run that is over has no use for its workspace (coding/release.ts).
+      const runId = parsed.data.runId;
+      after(() => releaseRunWorkspace(runId));
     }
   } else if (!crossSite && (nudge.drive || nudge.finalize)) {
     const identity = await bootstrapProductIdentity({

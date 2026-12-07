@@ -164,6 +164,15 @@ async function tick(request: Request) {
   const cancelled = await settleStaleCancellations(10).catch(() => []);
   // Runs waiting on an approval that expired a day ago, or paused for a week.
   const abandoned = await closeAbandonedWaits(10).catch(() => []);
+  // Workspaces of runs that are over, the ones closed just above included:
+  // each keeps an ~850 MB snapshot, and a full snapshot storage stopped every
+  // Code run (coding/release.ts). Also retries a delete that failed when its
+  // run settled.
+  const { releaseSettledWorkspaces } = await import("@/lib/coding/release");
+  const { resolveSandbox } = await import("@/lib/sandbox");
+  const workspacesReleased = await resolveSandbox()
+    .then((driver) => releaseSettledWorkspaces({ driver, limit: 5 }))
+    .catch(() => [] as string[]);
   // Storage limitation (Art. 5(1)(e) GDPR): counters, hashes and proofs
   // whose period is over are deleted.
   const { applyRetention } = await import("@/lib/privacy/retention");
@@ -349,6 +358,7 @@ async function tick(request: Request) {
       recovered: recovered.length,
       abandonedClosed: abandoned.length,
       cancellationsSettled: cancelled.length,
+      workspacesReleased: workspacesReleased.length,
       retention,
       resealed,
       providerCredit: credit

@@ -108,6 +108,12 @@ export interface SandboxDriver {
   }): Promise<SandboxHandle>;
   /** Reattach to a named workspace, or null when it no longer exists. */
   reattach?(name: string): Promise<SandboxHandle | null>;
+  /**
+   * Delete a sandbox by its name, with its snapshots, without starting it
+   * again. True once it is gone (also when it already was); false when that
+   * is not known, so the caller asks again later.
+   */
+  remove?(name: string): Promise<boolean>;
 }
 
 /**
