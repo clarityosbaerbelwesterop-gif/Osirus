@@ -419,6 +419,44 @@ describe("agent loop: identical calls after the workspace changed", () => {
     expect(state.sends).toBe(1);
   });
 
+  it("does not let two identical changes in turn make each other new", async () => {
+    const { state, registry } = workspace();
+    let writes = 0;
+    registry.register({
+      id: "workspace.write",
+      title: "Write",
+      summary: "Write a file.",
+      trust: "builtin",
+      effect: "write",
+      risk: "low",
+      arms: ["building"],
+      inputSchema: z.object({ path: z.string(), content: z.string() }),
+      run: async () => {
+        writes += 1;
+        return { written: true };
+      },
+    });
+    const sameWrite: AgentDecision = {
+      action: "USE_TOOL",
+      summary: "rechnung.js schreiben",
+      toolId: "workspace.write",
+      toolInput: { path: "src/rechnung.js", content: "unverändert" },
+    };
+
+    const { result } = await loop(registry, [
+      runTests,
+      sameWrite,
+      runTests,
+      sameWrite,
+      finish,
+    ]);
+
+    // The run after the write is new; the same write again changes nothing.
+    expect(state.runs).toBe(2);
+    expect(writes).toBe(1);
+    expect(result.state.steps.at(-2)?.detail).toBe("repeated_call");
+  });
+
   it("keeps judging against the change across a resumed slice", async () => {
     const { state, registry } = workspace();
     const first = await loop(registry, [

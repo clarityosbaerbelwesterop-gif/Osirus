@@ -150,10 +150,11 @@ export type LoopState = {
    */
   callLog?: Record<string, CallRecord>;
   /**
-   * Successful calls that changed something (any effect but a read),
-   * counted. An identical call judged against an older count is a new call:
-   * the tests are run again after the fix, the file is read again after the
-   * edit. Older checkpoints omit it; omitted reads as 0.
+   * Successful calls that changed something (any effect but a read, and not
+   * the repeat of a call that already succeeded), counted. An identical call
+   * judged against an older count is a new call: the tests are run again
+   * after the fix, the file is read again after the edit. Older checkpoints
+   * omit it; omitted reads as 0.
    */
   worldVersion?: number;
   /** The agent's own task list, as it last sent it. */
@@ -909,7 +910,12 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           const before = state.worldVersion ?? 0;
           const count =
             prior && (prior.version ?? 0) === before ? prior.count : 0;
-          if (ok && effect !== "read") state.worldVersion = before + 1;
+          // A change counts once. The same call that already succeeded (the
+          // tests run again, the same file written again) changes nothing
+          // new; counting it would let two such calls in turn make each
+          // other new forever.
+          if (ok && effect !== "read" && !prior?.ok)
+            state.worldVersion = before + 1;
           state.callLog = {
             ...(state.callLog ?? {}),
             [signature]: {
