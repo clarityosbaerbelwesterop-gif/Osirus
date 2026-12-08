@@ -6,6 +6,7 @@ import {
   MIN_FUNDED_USD,
   openRouterCredit,
   type ProviderCredit,
+  unoRouterCredit,
 } from "@/lib/gateway/provider-credit";
 import { sendMail } from "@/lib/mail/send";
 import { notify } from "@/lib/product/notifications";
@@ -27,20 +28,68 @@ import {
 export const LOW_CREDIT_DAYS = 7;
 
 /** OpenRouter spend in USD over the last `days` days (paid models only). */
-export async function providerSpendUsd(days: number): Promise<number> {
+/** The balances Osirus pays paid models from. */
+export type CreditProvider = "openrouter" | "unorouter";
+
+const readCredit = (provider: CreditProvider) =>
+  (provider === "unorouter" ? unoRouterCredit() : openRouterCredit()).catch(
+    () => null,
+  );
+
+export async function providerSpendUsd(
+  days: number,
+  provider: CreditProvider = "openrouter",
+): Promise<number> {
   const rows = await querySystem<{ spent: string | number | null }>(
     `select coalesce(sum(coalesce(
               (response_metadata->>'providerCostUsd')::numeric,
               estimated_cost_usd)), 0) as spent
        from osirus.model_calls
-      where provider = 'openrouter'
+      where provider = $2
         and model not like '%:free'
         and status = 'completed'
         and created_at > now() - make_interval(days => $1::int)
         and coalesce(response_metadata->>'cached', 'false') <> 'true'`,
-    [days],
+    [days, provider],
   );
   return Number(rows[0]?.spent ?? 0);
+}
+
+/**
+ * UnoRouter's subscriptions (pricing page, 2026-12-08): the price buys
+ * twice its amount in credit, delivered weekly; a week's credit does not
+ * carry over. Pay-as-you-go credit never expires.
+ */
+export const UNOROUTER_PLANS = [
+  { name: "Scale", monthlyUsd: 100, weeklyCreditUsd: 50 },
+  { name: "Pro", monthlyUsd: 50, weeklyCreditUsd: 25 },
+  { name: "Starter", monthlyUsd: 20, weeklyCreditUsd: 10 },
+] as const;
+
+export type UnoRouterPlanAdvice = {
+  /** The subscription a week of spend uses up in full; null: top up instead. */
+  plan: (typeof UNOROUTER_PLANS)[number]["name"] | null;
+  monthlyUsd: number;
+  /** Credit per month above what it costs, when it is used up every week. */
+  savedMonthlyUsd: number;
+};
+
+/**
+ * The largest subscription whose weekly credit last week's spend would
+ * have used up (a week's leftover is lost). Below the smallest: top up as
+ * needed, the balance keeps (pure).
+ */
+export function unoRouterPlanAdvice(spentWeekUsd: number): UnoRouterPlanAdvice {
+  const plan = UNOROUTER_PLANS.find(
+    (candidate) => spentWeekUsd >= candidate.weeklyCreditUsd,
+  );
+  return plan
+    ? {
+        plan: plan.name,
+        monthlyUsd: plan.monthlyUsd,
+        savedMonthlyUsd: plan.monthlyUsd,
+      }
+    : { plan: null, monthlyUsd: 0, savedMonthlyUsd: 0 };
 }
 
 type SavingsRow = {
@@ -127,6 +176,13 @@ export type Economics = {
   savings: CacheSavings;
   /** OpenRouter's automatic top-up: when to buy, and how much. */
   topUp: { belowUsd: number; amountUsd: number };
+  /** UnoRouter's balance (UNOROUTER_ACCESS_TOKEN), spend and subscription. */
+  uno: {
+    credit: ProviderCredit | null;
+    spentWeekUsd: number;
+    daysLeft: number | null;
+    advice: UnoRouterPlanAdvice;
+  };
 };
 
 /** The monthly money flow from subscriptions to model credit (pure). */
@@ -164,17 +220,27 @@ export function topUpAdvice(spentWeekUsd: number, modelBudgetUsd: number) {
 }
 
 export async function economicsOverview(): Promise<Economics> {
-  const [counts, credit, spentWeekUsd, spentMonthUsd, savings, funding] =
-    await Promise.all([
-      activeSubscriptions(),
-      openRouterCredit().catch(() => null),
-      providerSpendUsd(7),
-      providerSpendUsd(30),
-      cacheSavings(30),
-      import("./provider-funding")
-        .then(({ fundingSummary }) => fundingSummary(30))
-        .catch(() => null),
-    ]);
+  const [
+    counts,
+    credit,
+    spentWeekUsd,
+    spentMonthUsd,
+    savings,
+    funding,
+    unoCredit,
+    unoSpentWeekUsd,
+  ] = await Promise.all([
+    activeSubscriptions(),
+    readCredit("openrouter"),
+    providerSpendUsd(7),
+    providerSpendUsd(30),
+    cacheSavings(30),
+    import("./provider-funding")
+      .then(({ fundingSummary }) => fundingSummary(30))
+      .catch(() => null),
+    readCredit("unorouter"),
+    providerSpendUsd(7, "unorouter"),
+  ]);
   const flow = moneyFlow(counts);
   return {
     plans: PAID_PLANS.map((plan) => ({
@@ -193,6 +259,14 @@ export async function economicsOverview(): Promise<Economics> {
     savings,
     topUp: topUpAdvice(spentWeekUsd, flow.modelBudgetUsd),
     funding,
+    uno: {
+      credit: unoCredit,
+      spentWeekUsd: unoSpentWeekUsd,
+      daysLeft: unoCredit
+        ? daysOfCreditLeft(unoCredit.remainingUsd, unoSpentWeekUsd)
+        : null,
+      advice: unoRouterPlanAdvice(unoSpentWeekUsd),
+    },
   };
 }
 
@@ -234,10 +308,29 @@ export function creditWarning(input: {
   spentWeekUsd: number;
   daysLeft: number | null;
   topUp: { belowUsd: number; amountUsd: number };
+  provider?: CreditProvider;
 }) {
   const empty = input.remainingUsd <= MIN_FUNDED_USD;
   const days =
     input.daysLeft === null ? null : Math.max(0, Math.floor(input.daysLeft));
+  if (input.provider === "unorouter") {
+    const advice = unoRouterPlanAdvice(input.spentWeekUsd);
+    return {
+      title: empty
+        ? "UnoRouter-Guthaben aufgebraucht: seine Modelle sind aus"
+        : `UnoRouter-Guthaben reicht noch ${days === 1 ? "etwa 1 Tag" : `etwa ${days} Tage`}`,
+      body:
+        `Stand: ${usd(input.remainingUsd)}, Verbrauch der letzten 7 Tage: ${usd(input.spentWeekUsd)}. ` +
+        (empty
+          ? "Bis zur Aufladung antworten die übrigen Anbieter. "
+          : "Ist es aufgebraucht, antworten nur noch die übrigen Anbieter. ") +
+        "Lade bei UnoRouter unter Billing auf (Karte oder Krypto, verfällt nicht)" +
+        (advice.plan
+          ? ` oder nimm das Abo ${advice.plan} (${usd(advice.monthlyUsd)} im Monat, doppeltes Guthaben, wöchentlich gutgeschrieben)`
+          : "") +
+        ". Nach einer Aufladung schaltet Osirus seine Modelle innerhalb von zehn Minuten selbst wieder frei.",
+    };
+  }
   const title = empty
     ? "OpenRouter-Guthaben aufgebraucht: Top-Modelle sind aus"
     : `OpenRouter-Guthaben reicht noch ${days === 1 ? "etwa 1 Tag" : `etwa ${days} Tage`}`;
@@ -258,8 +351,9 @@ export function creditWarning(input: {
  */
 export async function checkProviderCredit(
   now = new Date(),
+  provider: CreditProvider = "openrouter",
 ): Promise<CreditCheck> {
-  const credit = await openRouterCredit().catch(() => null);
+  const credit = await readCredit(provider);
   if (!credit)
     return {
       checked: false,
@@ -269,7 +363,7 @@ export async function checkProviderCredit(
       mailed: false,
     };
   const [spentWeekUsd, counts] = await Promise.all([
-    providerSpendUsd(7),
+    providerSpendUsd(7, provider),
     activeSubscriptions().catch(() => null),
   ]);
   const daysLeft = daysOfCreditLeft(credit.remainingUsd, spentWeekUsd);
@@ -286,6 +380,7 @@ export async function checkProviderCredit(
     spentWeekUsd,
     daysLeft,
     topUp,
+    provider,
   });
   const day = now.toISOString().slice(0, 10);
   const recipients = await ownerRecipients().catch(() => []);
@@ -301,7 +396,11 @@ export async function checkProviderCredit(
         kind: "provider_credit_low",
         title: warning.title,
         body: warning.body,
-        dedupeKey: `provider-credit-low:${day}`,
+        // OpenRouter's key stays as it was before UnoRouter's existed.
+        dedupeKey:
+          provider === "openrouter"
+            ? `provider-credit-low:${day}`
+            : `provider-credit-low:${provider}:${day}`,
       },
     );
     if (created) notified += 1;

@@ -1,6 +1,7 @@
 import { isNvidiaTopModelId } from "../../config/recommendations";
 import { bytezKeys, env, nvidiaKeys, openRouterKeys, serverKeys } from "../env";
 import type { CapacityPriority } from "./capacity";
+import { unoRouterNeedsConsent } from "./catalog";
 import { FailureReportBuilder, type FailureReport } from "./failure-report";
 import { FREE_MODELS } from "./free";
 import {
@@ -95,12 +96,18 @@ export async function classifyFailure(response: Response) {
     /requires? (starter|pro|plus|premium|a paid plan|an upgrade)|or higher\. upgrade|deposit required|unlock (this|premium) models?/i.test(
       body,
     );
+  // UnoRouter: every channel of this model needs the account owner's
+  // consent to a transfer to a country without adequate protection
+  // (403 consent_required). A fact about the model, the same on every key.
+  const consentRequired =
+    status === 403 && /consent_required|needs your consent/i.test(body);
   // A refused paid request (no balance, exhausted quota) is its own
   // category so it can be reported as such; it is never retried on another
   // key.
   const noCredit =
     !rateLimited &&
     !planGated &&
+    !consentRequired &&
     (status === 402 ||
       /insufficient|balance|credit|quota exceeded|billing|payment required/i.test(
         body,
@@ -109,6 +116,7 @@ export async function classifyFailure(response: Response) {
   // model.
   const unknownModel =
     planGated ||
+    consentRequired ||
     (!rateLimited &&
       !noCredit &&
       (status === 404 ||
@@ -726,6 +734,21 @@ export class UnoRouterProvider implements ModelProvider {
    * - 5xx / 408 / network: the next key is tried (provider-side failure).
    */
   private async requestOnce(input: RequestInput & { model: string }) {
+    // The gateway's rule (models/catalog.ts) on this older path too: a
+    // UnoRouter model whose every channel needs a transfer consent is not
+    // asked with a customer's prompt.
+    if (
+      env.UNOROUTER_BASE_URL &&
+      this.endpoint(input.model) === env.UNOROUTER_BASE_URL &&
+      unoRouterNeedsConsent(input.model)
+    ) {
+      throw new ProviderError(
+        `${input.model} is served only through channels that need a consent to a transfer to a country without adequate data protection`,
+        "model_not_configured",
+        403,
+        true,
+      );
+    }
     const keys = this.eligibleKeys(input.model);
     const runtime = this.runtime();
     const order = runtime.keyOrder(keys.length, Date.now());

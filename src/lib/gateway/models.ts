@@ -1,10 +1,12 @@
 import { createHmac } from "node:crypto";
 import { env } from "@/lib/env";
-import { catalogModel } from "@/lib/models/catalog";
+import { catalogModel, unoRouterMayCarry } from "@/lib/models/catalog";
 import {
   knownOpenRouterFunding,
+  knownUnoRouterFunding,
   openRouterCredit,
   resetProviderCredit,
+  unoRouterCredit,
 } from "./provider-credit";
 import { tierOf, type ModelTier } from "./routing";
 import {
@@ -44,6 +46,8 @@ const FRESH_MS = 10 * 60 * 1000;
 const STALE_MS = 6 * 60 * 60 * 1000;
 const LIST_TIMEOUT_MS = 6000;
 const HIDE_MS = 60 * 60 * 1000;
+/** A model refused for a missing transfer consent: a day (hideModel). */
+export const CONSENT_HIDE_MS = 24 * 60 * 60 * 1000;
 
 const NON_CHAT =
   /(embed|rerank|whisper|\btts\b|text-to-speech|speech|\basr\b|audio|transcri|stable-diffusion|sdxl|\bsd3|flux|dall-?e|imagen|image-gen|\bclip\b|nvclip|moderation|guard|safety|parakeet|canary|riva|fastpitch|paligemma|kosmos|deplot|\bocr\b|bge-|\be5-|gte-|retriever|reward|cosmos|video|segment|detect|depth|upscal|inpaint|controlnet|nv-yolox|grounding-dino|ai-synthetic|tokenizer|voyage|lyria|music|[-/]parse\b|nemotron-parse|\bvila\b|\bneva\b|fuyu|diffusion|calibration|apnea|router\b|-router|auto-router|gpt-image|text-to-image|image-to-image)/i;
@@ -482,6 +486,10 @@ export async function listGatewayModels(options?: {
   const credit = providers.some((provider) => provider.id === "openrouter")
     ? openRouterCredit(fetchImpl, now).catch(() => null)
     : null;
+  // UnoRouter's the same way, with the account's access token.
+  const unoCredit = providers.some((provider) => provider.id === "unorouter")
+    ? unoRouterCredit(fetchImpl, now).catch(() => null)
+    : null;
   const [lists] = await Promise.all([
     Promise.all(
       providers.map((provider) =>
@@ -491,6 +499,7 @@ export async function listGatewayModels(options?: {
       ),
     ),
     knownOpenRouterFunding(now) === null ? credit : null,
+    knownUnoRouterFunding(now) === null ? unoCredit : null,
   ]);
   const models: GatewayModel[] = [];
   const status: ProviderStatus[] = [];
@@ -503,6 +512,11 @@ export async function listGatewayModels(options?: {
       if (provider.gated && !options?.unserved && !served.has(model.ref))
         return false;
       if (paidBlocked && !model.free) return false;
+      // UnoRouter: only models with a channel that needs no transfer
+      // consent (catalog.ts). A pin on another is still described
+      // (describeModelRef) for its fallbacks, and never asked (stream.ts).
+      if (provider.id === "unorouter" && !unoRouterMayCarry(model.id))
+        return false;
       const until = hidden.get(model.ref);
       return !until || until < now;
     });
@@ -599,8 +613,8 @@ export function servedModels() {
 
 /**
  * Providers without credit for paid models: refused here within the last
- * hour, else OpenRouter's live balance (provider-credit.ts), else measured by
- * the runtime sync (OSIRUS_UNFUNDED_PROVIDERS, "none" when all are funded).
+ * hour, else OpenRouter's or UnoRouter's live balance (provider-credit.ts),
+ * else measured by the runtime sync (OSIRUS_UNFUNDED_PROVIDERS, "none" when all are funded).
  * Their paid models are not offered; free ones stay.
  */
 function noCredit(provider: ProviderId, now: number) {
@@ -608,6 +622,10 @@ function noCredit(provider: ProviderId, now: number) {
   if (until && until > now) return true;
   if (provider === "openrouter") {
     const funded = knownOpenRouterFunding(now);
+    if (funded !== null) return !funded;
+  }
+  if (provider === "unorouter") {
+    const funded = knownUnoRouterFunding(now);
     if (funded !== null) return !funded;
   }
   const measured =
@@ -643,9 +661,14 @@ export function noteCredentialRejected(provider: string, now = Date.now()) {
   rejected.set(provider as ProviderId, now + HIDE_MS);
 }
 
-/** Hide a model the provider said does not exist (404), for an hour. */
-export function hideModel(ref: string, now = Date.now()) {
-  hidden.set(ref, now + HIDE_MS);
+/**
+ * Hide a model the provider said does not exist (404), for an hour; one it
+ * refused for a missing transfer consent, for a day (that waits on the
+ * account owner, not on the provider).
+ */
+export function hideModel(ref: string, now = Date.now(), forMs = HIDE_MS) {
+  // Never shortened: the gateway's hour after a day's consent refusal.
+  hidden.set(ref, Math.max(hidden.get(ref) ?? 0, now + forMs));
 }
 
 /** The default model: OSIRUS_DEFAULT_CHAT_MODEL when listed, else the best listed. */
