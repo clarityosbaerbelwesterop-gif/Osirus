@@ -89,6 +89,8 @@ export async function prepareRuntimeRun(input: {
     permission?: "ask" | "accept-edits" | "autonomous";
   };
   pinnedModel?: string;
+  /** Code's executor (auto-pick.ts codeHybrid): the steps' model. */
+  executorModel?: string;
   autonomy?: "task" | "ask";
 }): Promise<PreparedRun> {
   const repository = new RuntimeRepository(input.identity.userId);
@@ -144,6 +146,7 @@ export async function prepareRuntimeRun(input: {
     surface: input.surface,
     coding: input.surface === "coding" ? input.coding : undefined,
     pinnedModel: input.pinnedModel,
+    executorModel: input.executorModel,
     autonomy: input.surface === "agent" ? input.autonomy : undefined,
   });
 
@@ -247,6 +250,11 @@ async function planRun(input: {
   pinnedModel?: string;
   /** The platform picked pinnedModel: calls route around failing models. */
   modelAuto?: boolean;
+  /**
+   * Code's executor (auto-pick.ts codeHybrid): the stages' steps run on it.
+   * Planning asks for the task analysis (THINKING) only: pinnedModel's.
+   */
+  executorModel?: string;
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const baseProvider: ModelProvider = input.pinnedModel
@@ -394,6 +402,8 @@ async function planRun(input: {
         ...node.input,
         pinnedModel: input.pinnedModel,
         ...(input.modelAuto ? { modelAuto: true } : {}),
+        // Every stage, resumed ones included, keeps the run's executor.
+        ...(input.executorModel ? { executorModel: input.executorModel } : {}),
       };
   if (input.attachments?.length)
     for (const node of composed.graph.nodes)
@@ -517,6 +527,7 @@ export async function executeRuntimeRun(input: {
   mode?: RoutingMode;
   pinnedModel?: string;
   modelAuto?: boolean;
+  executorModel?: string;
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const controller = new AbortController();
@@ -570,6 +581,7 @@ export async function executeRuntimeRun(input: {
       mode: input.mode,
       pinnedModel: input.pinnedModel,
       modelAuto: input.modelAuto,
+      executorModel: input.executorModel,
       signal: controller.signal,
     });
 

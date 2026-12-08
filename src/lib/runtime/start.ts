@@ -8,7 +8,7 @@ import { parseCodingPermission } from "@/lib/coding/intent";
 import { env, serverKeys } from "@/lib/env";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
-import { automaticPick } from "@/lib/gateway/auto-pick";
+import { automaticPick, codeHybrid } from "@/lib/gateway/auto-pick";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
 import { listGatewayModels, resolveModelSelection } from "@/lib/gateway/models";
 import { isGatewayRef } from "@/lib/gateway/providers";
@@ -80,6 +80,11 @@ export type StartedRun = {
   pinnedModel?: string;
   /** The platform picked the model: the run routes around failing ones. */
   modelAuto: boolean;
+  /**
+   * Code's executor on a paid plan (auto-pick.ts codeHybrid): the steps run
+   * on it, analysis and review on pinnedModel.
+   */
+  executorModel?: string;
   modelFallback: "unavailable" | "not_in_plan" | null;
 };
 
@@ -161,6 +166,7 @@ export async function startProductRun(input: {
   }
   let pinnedModel: string | undefined;
   let modelAuto = false;
+  let executorModel: string | undefined;
   let modelFallback: "unavailable" | "not_in_plan" | null = null;
   const requestedModel = data.coding?.model ?? data.modelId ?? "";
   if (
@@ -230,10 +236,37 @@ export async function startProductRun(input: {
   // journey in 11s with stage_failed (2026-12-04, "Claude Haiku 5.5",
   // fallback unavailable). A run that named no model keeps that router.
   if (!pinnedModel && (surface === "coding" || modelFallback)) {
-    // One model for the whole run: Code defaults to the strongest coding
-    // model of the plan.
+    // Code defaults to the strongest coding model of the plan, one model
+    // for the whole run, or on a paid plan to the pair below.
     const listing = await listGatewayModels().catch(() => null);
-    if (listing) {
+    // What production measured for agent decisions (latency, failures):
+    // a model that is slow or failing steps back, even among verified ones.
+    const measured = listing ? await measuredModelStats() : null;
+    // Code on a paid plan: GPT-6 Astra plans and reviews, GPT-6.1 Sol
+    // carries out the steps (owner's decision 2026-12-08). Only while their
+    // service's balance is known to pay; else one model, as before. The
+    // plan decides: the free plan's models include neither.
+    const pair =
+      listing && measured && surface === "coding"
+        ? codeHybrid(
+            listing.models.filter((model) => modelAllowed(model, access)),
+            measured,
+          )
+        : null;
+    if (pair) {
+      pinnedModel = pair.planner.ref;
+      executorModel = pair.executor.ref;
+      modelAuto = true;
+      console.info(
+        JSON.stringify({
+          event: "runtime.model_pick",
+          surface,
+          tier: "hybrid",
+          model: pair.planner.ref,
+          executor: pair.executor.ref,
+        }),
+      );
+    } else if (listing && measured) {
       const allowed = listing.models.filter(
         (model) =>
           modelAllowed(model, access) && model.provider !== "unorouter",
@@ -242,9 +275,6 @@ export async function startProductRun(input: {
       const pool = allowed.length
         ? allowed
         : listing.models.filter((model) => modelAllowed(model, access));
-      // What production measured for agent decisions (latency, failures):
-      // a model that is slow or failing steps back, even among verified ones.
-      const measured = await measuredModelStats();
       const best = automaticPick(pool, measured, {
         coding: surface === "coding",
       });
@@ -330,6 +360,7 @@ export async function startProductRun(input: {
       mode: surface === "coding" ? "coding" : data.mode,
       surface,
       pinnedModel,
+      executorModel,
       coding:
         surface === "coding" && coding && coding.effort
           ? {
@@ -389,6 +420,7 @@ export async function startProductRun(input: {
     attachments,
     pinnedModel,
     modelAuto,
+    executorModel,
     modelFallback,
   };
 }

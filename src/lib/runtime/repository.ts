@@ -561,6 +561,7 @@ export class RuntimeRepository {
       permission?: "ask" | "accept-edits" | "autonomous";
     };
     pinnedModel?: string;
+    executorModel?: string;
     autonomy?: "task" | "ask";
   }): Promise<{ run: RunRow; created: boolean }> {
     const id = randomUUID();
@@ -602,6 +603,9 @@ export class RuntimeRepository {
             ? { coding: input.coding }
             : {}),
           ...(input.pinnedModel ? { pinnedModel: input.pinnedModel } : {}),
+          ...(input.executorModel
+            ? { executorModel: input.executorModel }
+            : {}),
           ...(input.autonomy ? { autonomy: input.autonomy } : {}),
         }),
         input.requestId,
