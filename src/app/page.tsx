@@ -23,6 +23,16 @@ export const metadata: Metadata = {
 // Set to false to take it off the page without deleting its files.
 const SHOW_TRAILER = true;
 
+/**
+ * A trailer file under the version of its content (next.config.ts,
+ * trailer-version.ts): a re-recorded trailer is a new URL, so no browser
+ * plays a copy of the old one it kept. Without a version, the plain URL.
+ */
+function trailerFile(name: string) {
+  const version = process.env.OSIRUS_TRAILER_VERSION;
+  return version ? `/trailer/${name}?v=${version}` : `/trailer/${name}`;
+}
+
 export default async function HomePage() {
   const { data: session } = await auth
     .getSession()
@@ -254,14 +264,20 @@ export default async function HomePage() {
               muted
               playsInline
               preload="none"
-              poster="/trailer/osirus-trailer-poster.jpg"
+              poster={trailerFile("osirus-trailer-poster.jpg")}
               aria-describedby="trailer-note"
             >
-              <source src="/trailer/osirus-trailer.webm" type="video/webm" />
-              <source src="/trailer/osirus-trailer.mp4" type="video/mp4" />
+              <source
+                src={trailerFile("osirus-trailer.webm")}
+                type="video/webm"
+              />
+              <source
+                src={trailerFile("osirus-trailer.mp4")}
+                type="video/mp4"
+              />
               <track
                 kind="captions"
-                src="/trailer/osirus-trailer.de.vtt"
+                src={trailerFile("osirus-trailer.de.vtt")}
                 srcLang="de"
                 label="Deutsch"
                 default

@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const redirect = vi.hoisted(() =>
   vi.fn((url: string) => {
@@ -37,12 +37,18 @@ import HomePage from "../src/app/page";
 import robots from "../src/app/robots";
 import { searchVerification } from "../src/app/site-url";
 import sitemap from "../src/app/sitemap";
+import { TRAILER_FILES } from "../src/app/trailer-version";
 
 describe("landing page", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   // Owner's request 2026-11-30: a short product video at the bottom of the
   // landing page. Hidden 2026-12-05 (#204: recorded before the copy fixes),
   // re-recorded on the live site 2026-12-07 and shown again.
   it("shows the product trailer near the end, captioned, with its files present", async () => {
+    vi.stubEnv("OSIRUS_TRAILER_VERSION", "0123456789ab");
     const html = renderToStaticMarkup(
       (await HomePage()) as ReturnType<typeof createElement>,
     );
@@ -50,8 +56,8 @@ describe("landing page", () => {
     expect(html).toContain('href="#video"');
     expect(html).toContain("So arbeitet Osirus");
     expect(html).toMatch(/<video[^>]*preload="none"/);
-    expect(html).toContain('src="/trailer/osirus-trailer.webm"');
-    expect(html).toContain('src="/trailer/osirus-trailer.mp4"');
+    expect(html).toContain('src="/trailer/osirus-trailer.webm?v=0123456789ab"');
+    expect(html).toContain('src="/trailer/osirus-trailer.mp4?v=0123456789ab"');
     expect(html).toContain('kind="captions"');
     // Sped-up waiting is said, not only shown in the picture.
     expect(html).toContain("Wartezeiten im Zeitraffer");
@@ -70,6 +76,40 @@ describe("landing page", () => {
       // Small enough for a landing page.
       expect(statSync(full).size, file).toBeLessThan(12 * 1024 * 1024);
     }
+  });
+
+  // Customer report 2026-12-08: after the re-recording of 7 Dec replaced the
+  // files under the same URLs, a returning visitor saw "video not available"
+  // until clearing the browser cache. Each version now has its own URLs.
+  it("loads every trailer file under the trailer's version, and versions every file it loads", async () => {
+    // Arrange
+    vi.stubEnv("OSIRUS_TRAILER_VERSION", "0123456789ab");
+
+    // Act
+    const html = renderToStaticMarkup(
+      (await HomePage()) as ReturnType<typeof createElement>,
+    );
+
+    // Assert
+    const urls = [...html.matchAll(/"(\/trailer\/[^"]*)"/g)].map((m) => m[1]);
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) expect(url).toMatch(/\?v=0123456789ab$/);
+    const loaded = new Set(urls.map((url) => url.slice(9, url.indexOf("?"))));
+    expect([...loaded].sort()).toEqual([...TRAILER_FILES].sort());
+  });
+
+  it("falls back to the plain trailer URLs when the build gave no version", async () => {
+    // Arrange
+    vi.stubEnv("OSIRUS_TRAILER_VERSION", "");
+
+    // Act
+    const html = renderToStaticMarkup(
+      (await HomePage()) as ReturnType<typeof createElement>,
+    );
+
+    // Assert
+    expect(html).toContain('src="/trailer/osirus-trailer.webm"');
+    expect(html).not.toContain("?v=");
   });
 
   it("renders the hero, both CTAs, the run illustration, and legal links", async () => {

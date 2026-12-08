@@ -1,12 +1,17 @@
 import type { NextConfig } from "next";
 import { canonicalHostRedirects } from "./src/lib/http/canonical-host";
 import { staticContentSecurityPolicy } from "./src/lib/security/csp";
+import { trailerVersion } from "./src/app/trailer-version";
 
 const isDevelopment = process.env.NODE_ENV !== "production";
+const trailer = trailerVersion();
 
 const config: NextConfig = {
   poweredByHeader: false,
   typedRoutes: true,
+  // The trailer's files load as ?v=<hash of their content>: a re-recording
+  // is a new URL, never mixed with a copy of the old one a browser kept.
+  env: { OSIRUS_TRAILER_VERSION: trailer },
   async redirects() {
     return [
       ...canonicalHostRedirects(),
@@ -40,6 +45,19 @@ const config: NextConfig = {
 
     return [
       { source: "/:path*", headers: common },
+      {
+        // The trailer under this build's version (src/app/trailer-version.ts):
+        // what that URL serves never changes, so browsers keep it for a year
+        // without asking again. Any other URL is checked on every request.
+        source: "/trailer/:file*",
+        has: [{ type: "query", key: "v", value: trailer }],
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
       {
         // Everything that is not a page (API routes, build assets, public
         // files). Pages get their policy, with a per-request script nonce,
