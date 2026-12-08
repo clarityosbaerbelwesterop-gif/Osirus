@@ -21,6 +21,10 @@ export type PickerModel = {
   contextLength: number | null;
   /** On the person's own key (bring your own key): their provider bills it. */
   own?: boolean;
+  /** One of Code's modes: several models, each role on its own. */
+  mode?: boolean;
+  /** What a mode's models do, shown under its name. */
+  description?: string;
 };
 
 type Group = { label: string; models: PickerModel[] };
@@ -43,11 +47,29 @@ export function groupModels(
   } = {},
 ): Group[] {
   const needle = query.trim().toLowerCase();
-  const matches = needle
-    ? models.filter((model) => model.name.toLowerCase().includes(needle))
-    : models;
-  if (needle)
-    return matches.length ? [{ label: "Treffer", models: [...matches] }] : [];
+  if (needle) {
+    const found = models.filter((model) =>
+      model.name.toLowerCase().includes(needle),
+    );
+    return found.length ? [{ label: "Treffer", models: found }] : [];
+  }
+  // Code's modes first, in their own group, whatever else is shown.
+  const modes = models.filter((model) => model.mode);
+  const groups = groupSingles(
+    models.filter((model) => !model.mode),
+    options,
+  );
+  return modes.length ? [{ label: "Modi", models: modes }, ...groups] : groups;
+}
+
+function groupSingles(
+  models: readonly PickerModel[],
+  options: {
+    featured?: readonly string[];
+    showAll?: boolean;
+    selected?: string | null;
+  },
+): Group[] {
   const featured = options.featured ?? [];
   if (!options.showAll && featured.length > 0) {
     const short = models.filter(
@@ -67,7 +89,7 @@ export function groupModels(
   }
   return TIER_LABELS.map(([tier, label]) => ({
     label,
-    models: matches.filter((model) => model.tier === tier),
+    models: models.filter((model) => model.tier === tier),
   })).filter((group) => group.models.length > 0);
 }
 
@@ -108,9 +130,10 @@ export function ModelPicker(props: {
       }),
     [props.models, props.featured, props.value, query, showAll],
   );
-  const total = props.models?.length ?? 0;
+  const total = props.models?.filter((model) => !model.mode).length ?? 0;
   const shown = groups.reduce((sum, group) => sum + group.models.length, 0);
-  const canExpand = !query.trim() && !showAll && shown < total;
+  const modeCount = props.models?.filter((model) => model.mode).length ?? 0;
+  const canExpand = !query.trim() && !showAll && shown - modeCount < total;
   const flat = useMemo(() => groups.flatMap((group) => group.models), [groups]);
 
   useEffect(() => {
@@ -167,7 +190,7 @@ export function ModelPicker(props: {
         aria-expanded={open}
         disabled={props.disabled || loading || empty}
         onClick={() => setOpen((value) => !value)}
-        title={selected?.name}
+        title={selected?.description ?? selected?.name}
       >
         {selected?.reasoning ? (
           <Brain size={14} aria-hidden="true" />
@@ -181,7 +204,9 @@ export function ModelPicker(props: {
               ? (props.error ?? "Kein Modell verfügbar")
               : props.allowAuto && !selected
                 ? "Auto"
-                : (selected?.name ?? "Modell wählen")}
+                : selected?.mode
+                  ? selected.name.split(" · ")[0]
+                  : (selected?.name ?? "Modell wählen")}
         </span>
         <ChevronDown size={14} aria-hidden="true" className="mp-chevron" />
       </button>
@@ -261,14 +286,22 @@ export function ModelPicker(props: {
                       >
                         <span className="mp-item-main">
                           <span className="mp-item-name">{model.name}</span>
-                          {contextLabel(model.contextLength) ? (
+                          {model.description ? (
+                            <span className="mp-item-meta">
+                              {model.description}
+                            </span>
+                          ) : contextLabel(model.contextLength) ? (
                             <span className="mp-item-meta">
                               {contextLabel(model.contextLength)} Kontext
                             </span>
                           ) : null}
                         </span>
                         <span className="mp-badges">
-                          {model.reasoning ? (
+                          {model.mode ? (
+                            <span className="mp-badge mp-badge-mode">
+                              Modus
+                            </span>
+                          ) : model.reasoning ? (
                             <span className="mp-badge mp-badge-think">
                               Denkt
                             </span>

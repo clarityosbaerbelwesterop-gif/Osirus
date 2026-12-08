@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     attachments,
     pinnedModel,
     modelAuto,
-    executorModel,
+    codeMode,
     modelFallback,
   } = started;
 
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
         mode: parsed.data.mode,
         pinnedModel,
         modelAuto,
-        executorModel,
+        codeMode,
       })
         .catch((error: unknown) => {
           emit({

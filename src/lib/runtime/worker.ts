@@ -12,7 +12,7 @@ import { providerRefusalOf, refusalDelaySeconds } from "../models/provider";
 import { freeRoleModels } from "../models/free";
 import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
-import { executorRoleRefs } from "../gateway/auto-pick";
+import { codeModeProviderOptions } from "../gateway/code-modes";
 import { GatewayProvider } from "../gateway/provider";
 import { withRunOwnKeys } from "../byok/store";
 import { isGatewayRef } from "../gateway/providers";
@@ -273,8 +273,8 @@ async function executeStage(
     ? isGatewayRef(pinnedModel)
       ? new GatewayProvider({
           ref: pinnedModel,
-          // Code's executor carries out the steps (auto-pick.ts codeHybrid).
-          ...executorRoleRefs(pinnedModel, work.stageInput.executorModel),
+          // Code's mode: each role on its own models (code-modes.ts).
+          ...codeModeProviderOptions(pinnedModel, work.stageInput.codeMode),
           autoFallback: true,
           // The platform picked it: route around a model failing right now.
           ...(work.stageInput.modelAuto === true

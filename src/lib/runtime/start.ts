@@ -8,7 +8,12 @@ import { parseCodingPermission } from "@/lib/coding/intent";
 import { env, serverKeys } from "@/lib/env";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
-import { automaticPick, codeHybrid } from "@/lib/gateway/auto-pick";
+import { automaticPick } from "@/lib/gateway/auto-pick";
+import {
+  codeModeOfPublicId,
+  resolveCodeMode,
+  type ResolvedCodeMode,
+} from "@/lib/gateway/code-modes";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
 import { listGatewayModels, resolveModelSelection } from "@/lib/gateway/models";
 import { isGatewayRef } from "@/lib/gateway/providers";
@@ -80,11 +85,8 @@ export type StartedRun = {
   pinnedModel?: string;
   /** The platform picked the model: the run routes around failing ones. */
   modelAuto: boolean;
-  /**
-   * Code's executor on a paid plan (auto-pick.ts codeHybrid): the steps run
-   * on it, analysis and review on pinnedModel.
-   */
-  executorModel?: string;
+  /** Code's mode (code-modes.ts): each role on its own models. */
+  codeMode?: ResolvedCodeMode;
   modelFallback: "unavailable" | "not_in_plan" | null;
 };
 
@@ -166,7 +168,7 @@ export async function startProductRun(input: {
   }
   let pinnedModel: string | undefined;
   let modelAuto = false;
-  let executorModel: string | undefined;
+  let codeMode: ResolvedCodeMode | undefined;
   let modelFallback: "unavailable" | "not_in_plan" | null = null;
   const requestedModel = data.coding?.model ?? data.modelId ?? "";
   if (
@@ -181,17 +183,40 @@ export async function startProductRun(input: {
     // Production 2026-11: a refused pick left Code unable to start at all.
     // The person's own-key models (bring your own key, paid plans) are
     // picked like the others and run on their key (byok/store.ts).
-    const own = access.freeOnly
-      ? []
-      : await ownProviderSpecs(identity).catch(() => []);
-    const ownModels = own.length
-      ? await ownKeyModels(identity, own).catch(() => [])
-      : [];
-    const model = await resolveModelSelection(requestedModel, {
-      own: ownModels,
-    });
-    if (model && modelAllowed(model, access)) pinnedModel = model.ref;
-    else modelFallback = model ? "not_in_plan" : "unavailable";
+    // A mode chosen in Code's picker (code-modes.ts) runs while its plan
+    // includes it and its models are available; else the same fallback.
+    const mode = codeModeOfPublicId(requestedModel);
+    if (mode) {
+      const listing =
+        data.surface === "coding"
+          ? await listGatewayModels().catch(() => null)
+          : null;
+      const resolved = listing
+        ? resolveCodeMode(
+            mode,
+            listing.models.filter((model) => modelAllowed(model, access)),
+            await measuredModelStats(),
+            access,
+          )
+        : null;
+      if (resolved) {
+        pinnedModel = resolved.pin;
+        codeMode = resolved;
+        modelAuto = true;
+      } else modelFallback = "unavailable";
+    } else {
+      const own = access.freeOnly
+        ? []
+        : await ownProviderSpecs(identity).catch(() => []);
+      const ownModels = own.length
+        ? await ownKeyModels(identity, own).catch(() => [])
+        : [];
+      const model = await resolveModelSelection(requestedModel, {
+        own: ownModels,
+      });
+      if (model && modelAllowed(model, access)) pinnedModel = model.ref;
+      else modelFallback = model ? "not_in_plan" : "unavailable";
+    }
   } else if (requestedModel) {
     const requested = requestedModel;
     if (!isAllowedProductModel(requested)) {
@@ -237,7 +262,7 @@ export async function startProductRun(input: {
   // fallback unavailable). A run that named no model keeps that router.
   if (!pinnedModel && (surface === "coding" || modelFallback)) {
     // Code defaults to the strongest coding model of the plan, one model
-    // for the whole run, or on a paid plan to the pair below.
+    // for the whole run, or on a paid plan to the hybrid mode below.
     const listing = await listGatewayModels().catch(() => null);
     // What production measured for agent decisions (latency, failures):
     // a model that is slow or failing steps back, even among verified ones.
@@ -245,27 +270,20 @@ export async function startProductRun(input: {
     // Code on a paid plan: GPT-6 Astra plans and reviews, GPT-6.1 Sol
     // carries out the steps (owner's decision 2026-12-08). Only while their
     // service's balance is known to pay; else one model, as before. The
-    // plan decides: the free plan's models include neither.
-    const pair =
+    // plan decides: the free plan includes neither.
+    const hybrid =
       listing && measured && surface === "coding"
-        ? codeHybrid(
+        ? resolveCodeMode(
+            "hybrid",
             listing.models.filter((model) => modelAllowed(model, access)),
             measured,
+            access,
           )
         : null;
-    if (pair) {
-      pinnedModel = pair.planner.ref;
-      executorModel = pair.executor.ref;
+    if (hybrid) {
+      pinnedModel = hybrid.pin;
+      codeMode = hybrid;
       modelAuto = true;
-      console.info(
-        JSON.stringify({
-          event: "runtime.model_pick",
-          surface,
-          tier: "hybrid",
-          model: pair.planner.ref,
-          executor: pair.executor.ref,
-        }),
-      );
     } else if (listing && measured) {
       const allowed = listing.models.filter(
         (model) =>
@@ -296,6 +314,17 @@ export async function startProductRun(input: {
       }
     }
   }
+  if (codeMode)
+    // Operator log: which models the mode's roles got.
+    console.info(
+      JSON.stringify({
+        event: "runtime.model_pick",
+        surface,
+        tier: codeMode.id,
+        model: codeMode.pin,
+        roles: codeMode.roles,
+      }),
+    );
   let coding = data.coding;
   if (surface === "coding" && coding) {
     const chosen = coding.effortChosen ? parseEffort(coding.effort) : null;
@@ -360,7 +389,7 @@ export async function startProductRun(input: {
       mode: surface === "coding" ? "coding" : data.mode,
       surface,
       pinnedModel,
-      executorModel,
+      codeMode,
       coding:
         surface === "coding" && coding && coding.effort
           ? {
@@ -420,7 +449,7 @@ export async function startProductRun(input: {
     attachments,
     pinnedModel,
     modelAuto,
-    executorModel,
+    codeMode,
     modelFallback,
   };
 }

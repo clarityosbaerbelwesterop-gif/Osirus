@@ -123,7 +123,13 @@ export class GatewayProvider implements ModelProvider {
     private readonly options: {
       /** Gateway reference used for every role without its own entry. */
       ref: string;
-      roleRefs?: Partial<Record<ModelRole, string>>;
+      /**
+       * A role's own model, or its models answering in turn (Code's modes,
+       * code-modes.ts): each call goes to the next, the others back it up.
+       */
+      roleRefs?: Partial<Record<ModelRole, string | readonly string[]>>;
+      /** Tried after a role's own models, before the run's model. */
+      roleFallbacks?: Partial<Record<ModelRole, readonly string[]>>;
       /** Tried in order when the model fails before producing output. */
       fallbackRefs?: string[];
       /** Without fallbackRefs: fall back to listed models of the same class. */
@@ -153,8 +159,19 @@ export class GatewayProvider implements ModelProvider {
     }
   }
 
+  /** Calls each role has made: its models answer in turn. */
+  private readonly turns = new Map<ModelRole, number>();
+
+  private panel(role: ModelRole): readonly string[] {
+    const refs = this.options.roleRefs?.[role];
+    if (typeof refs === "string") return [refs];
+    return refs?.length ? refs : [this.options.ref];
+  }
+
+  /** The model the role's next call goes to first. */
   modelId(role: ModelRole) {
-    return this.options.roleRefs?.[role] ?? this.options.ref;
+    const panel = this.panel(role);
+    return panel[(this.turns.get(role) ?? 0) % panel.length];
   }
 
   private readonly models = new Map<string, Promise<GatewayModel | null>>();
@@ -180,7 +197,9 @@ export class GatewayProvider implements ModelProvider {
    * answering first, then the pin's class, two per service at most.
    */
   private async refsFor(role: ModelRole) {
+    const panel = this.panel(role);
     const primary = this.modelId(role);
+    if (panel.length > 1) this.turns.set(role, (this.turns.get(role) ?? 0) + 1);
     if (!this.options.fallbackRefs && this.options.autoFallback) {
       this.fallbacks ??= (async () => {
         // A model on the person's own key (bring your own key) answers on
@@ -235,9 +254,18 @@ export class GatewayProvider implements ModelProvider {
       })().catch(() => []);
     }
     const extra = this.options.fallbackRefs ?? (await this.fallbacks) ?? [];
-    // A role on a model of its own (Code's executor) falls back to the run's
-    // model first, the closest substitute, then to the shared fallbacks.
-    const chain = [...new Set([primary, this.options.ref, ...extra])];
+    // A role on models of its own (Code's modes) falls back to the role's
+    // other models, then its fallbacks (the other executors), then the run's
+    // model, then the shared fallbacks.
+    const chain = [
+      ...new Set([
+        primary,
+        ...panel,
+        ...(this.options.roleFallbacks?.[role] ?? []),
+        this.options.ref,
+        ...extra,
+      ]),
+    ];
     if (!this.options.routeByHealth) return chain;
     // Live 2026-12-07: an automatic pick timed out on four calls in eight
     // minutes and each call waited a minute for it before asking a model

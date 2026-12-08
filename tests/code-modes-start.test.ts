@@ -1,0 +1,476 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  createTestDatabase,
+  type TestDatabase,
+  type TestIdentity,
+} from "./helpers/pglite";
+
+// Owner's decisions 2026-12-08, through the real start route and schema.
+// A paid plan's Code task without a chosen model runs in Hybrid: GPT-6
+// Astra for analysis and review, GPT-6.1 Sol for the steps. On Ultra 100 and
+// Ultra 200 the picker also offers Ultra: Claude Fable 5.2 and GPT-6.2 Astra
+// plan and review, the newest Claude Opus codes, Grok and GPT-6.1 Sol answer
+// the other steps. Every stage (resumed ones too) keeps the run's mode.
+// Until the services' balances are known to pay, and on the free plan, a
+// Code task starts exactly as before.
+
+const state = vi.hoisted(() => ({
+  user: null as { id: string; email: string; name: string } | null,
+  identity: null as TestIdentity | null,
+}));
+const holder = vi.hoisted(() => ({ db: null as TestDatabase | null }));
+
+vi.mock("../src/lib/db/client", () => ({
+  queryAs: (userId: string, text: string, params?: unknown[]) =>
+    holder.db!.queryAs(userId, text, params),
+  querySystem: (text: string, params?: unknown[]) =>
+    holder.db!.querySystem(text, params),
+  db: () => {
+    throw new Error("tests never reach Neon");
+  },
+}));
+vi.mock("@/lib/auth/server", () => ({
+  requireAuthConfiguration: () => undefined,
+  auth: {
+    getSession: async () => ({
+      data: state.user ? { user: state.user } : null,
+    }),
+  },
+}));
+vi.mock("@/lib/auth/bootstrap", () => ({
+  bootstrapProductIdentity: async () => state.identity,
+}));
+
+const { POST } = await import("../src/app/api/runtime/route");
+const { GET: codeModels } = await import("../src/app/api/models/code/route");
+const { codeModePublicId } = await import("../src/lib/gateway/code-modes");
+const { resetGatewayModelCache } = await import("../src/lib/gateway/models");
+const { UNOROUTER_QUOTA_PER_USD } =
+  await import("../src/lib/gateway/provider-credit");
+
+const ASTRA = "unorouter:gpt-6-astra";
+const SOL61 = "unorouter:gpt-6.1-sol";
+const ASTRA62 = "unorouter:gpt-6.2-astra";
+const GROK47 = "unorouter:grok-4.7";
+const FABLE = "openrouter:anthropic/claude-fable-5.2";
+const OPUS55 = "openrouter:anthropic/claude-opus-5.5";
+const ENV = [
+  "UNOROUTER_API_KEY",
+  "UNOROUTER_ACCESS_TOKEN",
+  "NVIDIA_API_KEY",
+  "OPENROUTER_API_KEY",
+  "OPENROUTER_MANAGEMENT_KEY",
+] as const;
+const saved = Object.fromEntries(ENV.map((name) => [name, process.env[name]]));
+
+let db: TestDatabase;
+let tenant: TestIdentity;
+let asked: Array<{ host: string; model: string }>;
+/** Models whose answers fail (HTTP 503). */
+let failing: Set<string>;
+
+beforeAll(async () => {
+  db = await createTestDatabase();
+  holder.db = db;
+}, 120_000);
+
+afterAll(async () => {
+  await db?.close();
+});
+
+beforeEach(async () => {
+  tenant = await db.seedTenant(
+    `hybrid-${Math.random().toString(36).slice(2, 8)}`,
+  );
+  state.identity = tenant;
+  state.user = {
+    id: tenant.userId,
+    email: "hybrid@example.test",
+    name: "Hybrid",
+  };
+  process.env.UNOROUTER_API_KEY = "uno-key";
+  process.env.UNOROUTER_ACCESS_TOKEN = "uno-access-token";
+  process.env.NVIDIA_API_KEY = "nv-key";
+  // OpenRouter (Claude for Ultra) only where a test turns it on.
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_MANAGEMENT_KEY;
+  resetGatewayModelCache();
+  asked = [];
+  failing = new Set();
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/models"))
+        return Response.json({
+          data:
+            url.hostname === "api.unorouter.com"
+              ? [
+                  { id: "gpt-6-astra" },
+                  { id: "gpt-6.1-sol" },
+                  { id: "gpt-6.2-astra" },
+                  { id: "grok-4.7" },
+                ]
+              : url.hostname === "openrouter.ai"
+                ? [
+                    { id: "anthropic/claude-fable-5.2" },
+                    { id: "anthropic/claude-opus-5" },
+                    { id: "anthropic/claude-opus-5.5" },
+                  ]
+                : [{ id: "nvidia/nemotron-3-ultra-550b-a55b" }],
+        });
+      if (url.pathname === "/api/user/self")
+        return Response.json({
+          success: true,
+          data: { quota: 20 * UNOROUTER_QUOTA_PER_USD, used_quota: 0 },
+        });
+      // OpenRouter answers its balance for a management key only.
+      if (url.pathname === "/api/v1/credits")
+        return new Headers(init?.headers).get("authorization") ===
+          "Bearer or-management-key"
+          ? Response.json({ data: { total_credits: 20, total_usage: 0 } })
+          : new Response('{"error":"forbidden"}', { status: 403 });
+      if (url.pathname.endsWith("/chat/completions")) {
+        const body = JSON.parse(String(init?.body)) as { model: string };
+        asked.push({ host: url.hostname, model: body.model });
+        if (failing.has(body.model))
+          return new Response('{"error":"overloaded"}', { status: 503 });
+        const usage = { prompt_tokens: 40, completion_tokens: 8 };
+        return new Response(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: "OK" } }] })}\n\n` +
+            `data: ${JSON.stringify({ choices: [], usage })}\n\n` +
+            "data: [DONE]\n\n",
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    },
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const name of ENV) {
+    if (saved[name] === undefined) delete process.env[name];
+    else process.env[name] = saved[name];
+  }
+  resetGatewayModelCache();
+});
+
+async function paidPlan(plan = "pro") {
+  await db.raw(
+    `insert into osirus.billing_subscriptions
+       (stripe_subscription_id, user_id, stripe_customer_id, plan, status)
+     values ($1, $2, $3, $4, 'active')`,
+    [`sub_${tenant.userId}`, tenant.userId, `cus_${tenant.userId}`, plan],
+  );
+}
+
+/** OpenRouter's key and the management key that reads its balance. */
+function openRouterOn() {
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_MANAGEMENT_KEY = "or-management-key";
+  resetGatewayModelCache();
+}
+
+type Mode = {
+  id: string;
+  pin: string;
+  roles: Record<string, string[]>;
+  fallbacks: Record<string, string[]>;
+};
+
+async function startCodeTask(model?: string) {
+  const response = await POST(
+    new Request("https://osirus.test/api/runtime", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://osirus.test",
+      },
+      body: JSON.stringify({
+        objective: "Die Tests schlagen fehl. Behebe den Fehler.",
+        requestId: crypto.randomUUID(),
+        surface: "coding",
+        coding: {
+          repository: "osirus:demo",
+          branch: "main",
+          ...(model ? { model } : {}),
+        },
+      }),
+    }),
+  );
+  await response.text();
+  expect(response.status).toBe(200);
+  const runId = response.headers.get("X-Osirus-Run-Id");
+  const fallback = response.headers.get("X-Osirus-Model-Fallback");
+  const [run] = await db.raw<{ pinned: string | null; mode: Mode | null }>(
+    `select input->>'pinnedModel' as pinned, input->'codeMode' as mode
+       from osirus.runs where id = $1::uuid`,
+    [runId],
+  );
+  const stages = await db.raw<{ pinned: string | null; mode: Mode | null }>(
+    `select input->>'pinnedModel' as pinned, input->'codeMode' as mode
+       from osirus.run_stages where run_id = $1::uuid`,
+    [runId],
+  );
+  const calls = await db.raw<{ role: string; model: string }>(
+    `select logical_role as role, model
+       from osirus.model_calls where run_id = $1::uuid`,
+    [runId],
+  );
+  return { run, stages, calls, fallback };
+}
+
+/** The modes Code's picker offers, by name, and whether they lead it. */
+async function pickerModes() {
+  const response = await codeModels();
+  const body = (await response.json()) as {
+    models: Array<{ id: string; name: string; mode?: boolean }>;
+    featuredIds: string[];
+  };
+  const modes = body.models.filter((model) => model.mode);
+  return {
+    names: modes.map((model) => model.name),
+    lead: body.featuredIds.slice(0, modes.length),
+    ids: modes.map((model) => model.id),
+  };
+}
+
+const STEP_ROLES = ["CODING", "STRONG", "FAST", "RESEARCH", "MATH"];
+const PLAN_ROLES = ["THINKING", "VERIFY"];
+
+describe("a paid plan's Code task without a chosen model", () => {
+  it("runs in Hybrid: analysis and review on GPT-6 Astra, every stage's steps on GPT-6.1 Sol", async () => {
+    // Arrange
+    await paidPlan();
+
+    // Act
+    const { run, stages, calls, fallback } = await startCodeTask();
+
+    // Assert
+    expect(fallback).toBeNull();
+    expect(run?.pinned).toBe(ASTRA);
+    expect(run?.mode).toEqual({
+      id: "hybrid",
+      pin: ASTRA,
+      roles: {
+        THINKING: [ASTRA],
+        VERIFY: [ASTRA],
+        CODING: [SOL61],
+        STRONG: [SOL61],
+        FAST: [SOL61],
+        RESEARCH: [SOL61],
+        MATH: [SOL61],
+      },
+      fallbacks: {},
+    });
+    expect(stages.length).toBeGreaterThan(0);
+    expect(stages.every((stage) => stage.pinned === ASTRA)).toBe(true);
+    expect(stages.every((stage) => stage.mode?.id === "hybrid")).toBe(true);
+    expect(stages.map((stage) => stage.mode)).toEqual(
+      stages.map(() => run?.mode),
+    );
+    // The task analysis went to the planner first.
+    expect(asked[0]).toEqual({
+      host: "api.unorouter.com",
+      model: "gpt-6-astra",
+    });
+    // Analysis and review on the planner; the stage's steps (here the
+    // general arm's STRONG decisions) on the executor.
+    const steps = calls.filter((call) => STEP_ROLES.includes(call.role));
+    const planning = calls.filter((call) => PLAN_ROLES.includes(call.role));
+    expect(planning.length).toBeGreaterThan(0);
+    expect(planning.every((call) => call.model === ASTRA)).toBe(true);
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.every((call) => call.model === SOL61)).toBe(true);
+    expect(asked).toContainEqual({
+      host: "api.unorouter.com",
+      model: "gpt-6.1-sol",
+    });
+  });
+
+  it("starts as before while no balance reading says UnoRouter can pay", async () => {
+    // Arrange: no access token, so no balance reading (production today)
+    await paidPlan();
+    delete process.env.UNOROUTER_ACCESS_TOKEN;
+
+    // Act
+    const { run, stages } = await startCodeTask();
+    const picker = await pickerModes();
+
+    // Assert: one model, outside UnoRouter, no mode anywhere
+    expect(run?.mode).toBeNull();
+    expect(run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
+    expect(stages.every((stage) => stage.mode === null)).toBe(true);
+    expect(picker.names).toEqual([]);
+  });
+
+  it("offers Hybrid first in the picker, and not Ultra", async () => {
+    // Arrange
+    await paidPlan();
+    openRouterOn();
+
+    // Act
+    const picker = await pickerModes();
+
+    // Assert
+    expect(picker.names).toEqual(["Hybrid · Astra + Sol"]);
+    expect(picker.lead).toEqual(picker.ids);
+  });
+
+  it("runs in Hybrid when Ultra is asked for on Pro, and says the choice was not available", async () => {
+    // Arrange
+    await paidPlan();
+    openRouterOn();
+
+    // Act
+    const { run, fallback } = await startCodeTask(codeModePublicId("ultra"));
+
+    // Assert
+    expect(fallback).toBe("unavailable");
+    expect(run?.mode?.id).toBe("hybrid");
+    expect(run?.pinned).toBe(ASTRA);
+    expect(asked[0]).toEqual({
+      host: "api.unorouter.com",
+      model: "gpt-6-astra",
+    });
+  });
+});
+
+describe("an Ultra plan's Code task in Ultra", () => {
+  it("is offered next to Hybrid in the picker", async () => {
+    // Arrange
+    await paidPlan("ultra_100");
+    openRouterOn();
+
+    // Act
+    const picker = await pickerModes();
+
+    // Assert
+    expect(picker.names).toEqual([
+      "Hybrid · Astra + Sol",
+      "Ultra · Fable, Astra, Opus, Grok, Sol",
+    ]);
+    expect(picker.lead).toEqual(picker.ids);
+  });
+
+  it("plans with Fable and Astra, codes on the newest Opus, and keeps the mode on every stage", async () => {
+    // Arrange
+    await paidPlan("ultra_200");
+    openRouterOn();
+
+    // Act
+    const { run, stages, calls, fallback } = await startCodeTask(
+      codeModePublicId("ultra"),
+    );
+
+    // Assert
+    expect(fallback).toBeNull();
+    expect(run?.pinned).toBe(FABLE);
+    expect(run?.mode).toEqual({
+      id: "ultra",
+      pin: FABLE,
+      roles: {
+        THINKING: [FABLE, ASTRA62],
+        VERIFY: [ASTRA62, FABLE],
+        CODING: [OPUS55],
+        STRONG: [SOL61],
+        FAST: [GROK47],
+        RESEARCH: [GROK47],
+        MATH: [SOL61],
+      },
+      fallbacks: {
+        CODING: [SOL61, GROK47],
+        STRONG: [OPUS55, GROK47],
+        FAST: [SOL61, OPUS55],
+        RESEARCH: [SOL61, OPUS55],
+        MATH: [OPUS55, GROK47],
+      },
+    });
+    expect(stages.length).toBeGreaterThan(0);
+    expect(stages.map((stage) => stage.mode)).toEqual(
+      stages.map(() => run?.mode),
+    );
+    // Fable drafts first, on OpenRouter (Claude never goes through UnoRouter).
+    expect(asked[0]).toEqual({
+      host: "openrouter.ai",
+      model: "anthropic/claude-fable-5.2",
+    });
+    expect(
+      asked.filter((call) => call.model.includes("claude")),
+    ).not.toContainEqual(
+      expect.objectContaining({ host: "api.unorouter.com" }),
+    );
+    // Planning and review on the two planners only; each step on its role's
+    // model.
+    const planning = calls.filter((call) => PLAN_ROLES.includes(call.role));
+    expect(planning.length).toBeGreaterThan(0);
+    expect(
+      planning.every((call) => [FABLE, ASTRA62].includes(call.model)),
+    ).toBe(true);
+    const steps = calls.filter((call) => STEP_ROLES.includes(call.role));
+    expect(steps.length).toBeGreaterThan(0);
+    expect(
+      steps.every((call) => run?.mode?.roles[call.role]?.[0] === call.model),
+    ).toBe(true);
+  });
+
+  it("hands the task analysis to GPT-6.2 Astra when Fable fails", async () => {
+    // Arrange
+    await paidPlan("ultra_100");
+    openRouterOn();
+    failing.add("anthropic/claude-fable-5.2");
+
+    // Act
+    const { run } = await startCodeTask(codeModePublicId("ultra"));
+
+    // Assert
+    expect(run?.mode?.id).toBe("ultra");
+    expect(asked.slice(0, 2)).toEqual([
+      { host: "openrouter.ai", model: "anthropic/claude-fable-5.2" },
+      { host: "api.unorouter.com", model: "gpt-6.2-astra" },
+    ]);
+  });
+
+  it("runs in Hybrid while OpenRouter's balance is unknown, and offers only Hybrid", async () => {
+    // Arrange: OpenRouter's inference key only, no management key
+    await paidPlan("ultra_100");
+    openRouterOn();
+    delete process.env.OPENROUTER_MANAGEMENT_KEY;
+
+    // Act
+    const picker = await pickerModes();
+    const { run, fallback } = await startCodeTask(codeModePublicId("ultra"));
+
+    // Assert
+    expect(picker.names).toEqual(["Hybrid · Astra + Sol"]);
+    expect(fallback).toBe("unavailable");
+    expect(run?.mode?.id).toBe("hybrid");
+  });
+});
+
+describe("a free plan's Code task", () => {
+  it("never runs in a mode and is offered none, even with the balances known", async () => {
+    // Arrange
+    openRouterOn();
+
+    // Act
+    const picker = await pickerModes();
+    const { run } = await startCodeTask(codeModePublicId("ultra"));
+
+    // Assert
+    expect(picker.names).toEqual([]);
+    expect(run?.mode).toBeNull();
+    expect(run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
+  });
+});
