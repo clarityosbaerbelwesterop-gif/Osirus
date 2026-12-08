@@ -12,6 +12,7 @@ import { tierOf, type ModelTier } from "./routing";
 import {
   configuredProviders,
   formatModelRef,
+  isOwnProviderId,
   parseModelRef,
   providerById,
   type ProviderId,
@@ -718,13 +719,23 @@ export function publicModelId(ref: string) {
  */
 export async function resolveModelSelection(
   value: string,
-  options?: { fetchImpl?: typeof fetch },
+  options?: {
+    fetchImpl?: typeof fetch;
+    /** The person's own-key models (bring your own key), found first. */
+    own?: readonly GatewayModel[];
+  },
 ): Promise<GatewayModel | null> {
+  const own = options?.own ?? [];
   if (value.startsWith("m_")) {
+    const mine = own.find((model) => publicModelId(model.ref) === value);
+    if (mine) return mine;
     const { models } = await listGatewayModels(options);
     return models.find((model) => publicModelId(model.ref) === value) ?? null;
   }
-  return resolveGatewayModel(value, options);
+  return (
+    own.find((model) => model.ref === value) ??
+    resolveGatewayModel(value, options)
+  );
 }
 
 /**
@@ -737,6 +748,8 @@ export type PublicModel = {
   free: boolean;
   reasoning: boolean;
   contextLength: number | null;
+  /** Answers on the person's own key (bring your own key). */
+  own?: true;
 };
 
 /**
@@ -881,6 +894,7 @@ export function publicModel(model: GatewayModel): PublicModel {
     free: model.free,
     reasoning: model.reasoning,
     contextLength: model.contextLength,
+    ...(isOwnProviderId(model.provider) ? { own: true as const } : {}),
   };
 }
 

@@ -6,6 +6,7 @@ import { serializeQuota } from "@/lib/billing/quota";
 import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 import { parseCodingPermission } from "@/lib/coding/intent";
 import { env, serverKeys } from "@/lib/env";
+import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import { automaticPick } from "@/lib/gateway/auto-pick";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
@@ -172,7 +173,17 @@ export async function startProductRun(input: {
     // the run takes the automatic choice within the plan, and the response
     // says so (X-Osirus-Model-Fallback), so the page can refresh its list.
     // Production 2026-11: a refused pick left Code unable to start at all.
-    const model = await resolveModelSelection(requestedModel);
+    // The person's own-key models (bring your own key, paid plans) are
+    // picked like the others and run on their key (byok/store.ts).
+    const own = access.freeOnly
+      ? []
+      : await ownProviderSpecs(identity).catch(() => []);
+    const ownModels = own.length
+      ? await ownKeyModels(identity, own).catch(() => [])
+      : [];
+    const model = await resolveModelSelection(requestedModel, {
+      own: ownModels,
+    });
     if (model && modelAllowed(model, access)) pinnedModel = model.ref;
     else modelFallback = model ? "not_in_plan" : "unavailable";
   } else if (requestedModel) {

@@ -689,6 +689,11 @@
   color: var(--color-accent-text);
 }
 
+.mp-badge-own {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
 .mp-empty {
   margin: 0;
   padding: var(--space-6) var(--space-3);
