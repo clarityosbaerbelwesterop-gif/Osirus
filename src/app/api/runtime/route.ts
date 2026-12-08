@@ -68,8 +68,14 @@ export async function POST(request: Request) {
       ...(started.headers ? { headers: started.headers } : {}),
     });
   const prepared = started;
-  const { capabilities, attachments, pinnedModel, modelAuto, modelFallback } =
-    started;
+  const {
+    capabilities,
+    attachments,
+    pinnedModel,
+    modelAuto,
+    executorModel,
+    modelFallback,
+  } = started;
 
   const encoder = new TextEncoder();
   // Settles when this request stops driving the run (finished, slice budget
@@ -148,6 +154,7 @@ export async function POST(request: Request) {
         mode: parsed.data.mode,
         pinnedModel,
         modelAuto,
+        executorModel,
       })
         .catch((error: unknown) => {
           emit({

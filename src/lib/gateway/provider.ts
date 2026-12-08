@@ -235,7 +235,9 @@ export class GatewayProvider implements ModelProvider {
       })().catch(() => []);
     }
     const extra = this.options.fallbackRefs ?? (await this.fallbacks) ?? [];
-    const chain = [primary, ...extra.filter((ref) => ref !== primary)];
+    // A role on a model of its own (Code's executor) falls back to the run's
+    // model first, the closest substitute, then to the shared fallbacks.
+    const chain = [...new Set([primary, this.options.ref, ...extra])];
     if (!this.options.routeByHealth) return chain;
     // Live 2026-12-07: an automatic pick timed out on four calls in eight
     // minutes and each call waited a minute for it before asking a model

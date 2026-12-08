@@ -192,6 +192,7 @@ export function codeTools(owner: TokenOwner): McpTool[] {
             mode: "coding",
             pinnedModel: started.pinnedModel,
             modelAuto: started.modelAuto,
+            executorModel: started.executorModel,
           }).catch(() => undefined);
           const { continueInBackground } =
             await import("@/lib/runtime/background-kick");
