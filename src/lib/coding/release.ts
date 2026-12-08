@@ -30,8 +30,12 @@ async function removeAll(rows: WorkspaceRow[], driver: SandboxDriver) {
 /**
  * Delete the workspaces of runs that are over (completed, failed,
  * cancelled) and record them as destroyed. With `runId`, that run's only:
- * the run that just settled. Without, the oldest few of any run: the
+ * the run that just settled. Without, the newest few of any run: the
  * scheduler's sweep, which also retries a delete that failed at settle time.
+ * Newest first, because only a workspace from the last seven days still
+ * holds a snapshot (Vercel lets older ones expire): oldest first, the first
+ * sweeps after #220 spent themselves on sandboxes long gone while the seven
+ * snapshots that held 6 GB waited for days.
  */
 export async function releaseSettledWorkspaces(input: {
   driver: SandboxDriver;
@@ -46,7 +50,7 @@ export async function releaseSettledWorkspaces(input: {
       where w.status <> 'destroyed'
         and r.status = any($1::text[])
         and ($2::uuid is null or w.run_id = $2::uuid)
-      order by w.created_at
+      order by w.created_at desc
       limit $3`,
     [SETTLED, input.runId ?? null, input.limit ?? 5],
   );

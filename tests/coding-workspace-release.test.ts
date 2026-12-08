@@ -137,6 +137,28 @@ describe("the workspace of a run that is over", () => {
     expect(await statusOf(done.handle)).toBe("stopped");
   });
 
+  it("is released newest first by the sweep: only a recent one still holds a snapshot", async () => {
+    // Arrange: nothing else left over; a workspace from ten days ago (its
+    // snapshot expired at Vercel after seven) and one from today.
+    await releaseSettledWorkspaces({ driver: provider().driver, limit: 500 });
+    const old = await runWithWorkspace("failed", "ready");
+    await db.raw(
+      `update osirus.coding_workspaces
+          set created_at = now() - interval '10 days'
+        where handle = $1`,
+      [old.handle],
+    );
+    const recent = await runWithWorkspace("cancelled", "ready");
+    const { driver, removed } = provider();
+
+    // Act: a sweep with room for one
+    await releaseSettledWorkspaces({ driver, limit: 1 });
+
+    // Assert
+    expect(removed).toEqual([recent.handle]);
+    expect(await statusOf(old.handle)).toBe("ready");
+  });
+
   it("is the only one released when the run that just settled is named", async () => {
     // Arrange
     const named = await runWithWorkspace("completed", "stopped");
