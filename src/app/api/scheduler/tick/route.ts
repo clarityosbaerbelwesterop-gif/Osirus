@@ -167,11 +167,11 @@ async function tick(request: Request) {
   // Workspaces of runs that are over, the ones closed just above included:
   // each keeps an ~850 MB snapshot, and a full snapshot storage stopped every
   // Code run (coding/release.ts). Also retries a delete that failed when its
-  // run settled.
+  // run settled. Ten a tick: the Vercel cron is the one tick a day left.
   const { releaseSettledWorkspaces } = await import("@/lib/coding/release");
   const { resolveSandbox } = await import("@/lib/sandbox");
   const workspacesReleased = await resolveSandbox()
-    .then((driver) => releaseSettledWorkspaces({ driver, limit: 5 }))
+    .then((driver) => releaseSettledWorkspaces({ driver, limit: 10 }))
     .catch(() => [] as string[]);
   // Storage limitation (Art. 5(1)(e) GDPR): counters, hashes and proofs
   // whose period is over are deleted.
