@@ -330,7 +330,7 @@ describe("streaming", () => {
     );
     await expect(
       completeGateway({
-        ref: "unorouter:glm-5.3-flash",
+        ref: "unorouter:gpt-6-sol",
         messages: [],
         fetchImpl: impl,
       }),
@@ -804,6 +804,13 @@ describe("gated gateways", () => {
       await code(
         403,
         '{"error":{"code":"access_denied","message":"Access restricted. Deposit required to unlock premium models."}}',
+      ),
+    ).toBe("model_not_configured");
+    // Every channel of one model needs a transfer consent: that model only.
+    expect(
+      await code(
+        403,
+        '{"error":{"code":"consent_required","message":"claude-opus-5.5 needs your consent for these providers: relay-a (China). Give it once at https://unorouter.com/consents?model=claude-opus-5.5; it covers every model these providers serve.","param":"CN-19","type":"new_api_error"}}',
       ),
     ).toBe("model_not_configured");
     // The whole account has no balance.

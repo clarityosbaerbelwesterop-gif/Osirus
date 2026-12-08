@@ -1,11 +1,25 @@
 import snapshot from "./unorouter-catalog.json";
 
 /**
- * Public UNOROUTER catalog captured 2026-10-24 from
- * https://api.unorouter.com/api/pricing/catalog
- * Prices are USD per 1 million tokens in that snapshot. They are not a
+ * Public UNOROUTER catalog, captured by scripts/sync-unorouter-catalog.mjs
+ * from https://api.unorouter.com/api/pricing/catalog (date: capturedAt).
+ * Prices are USD per 1 million tokens in that snapshot, on the channels a
+ * prompt may take under the model's dataProtection rating. They are not a
  * live quote and they do not say which ids this deployment's key may call.
  */
+
+/**
+ * Where a chat model's channels may send a prompt (UnoRouter's own
+ * provider data, 2026-12-08: for Claude, Gemini, Kimi, DeepSeek, GLM and
+ * Qwen every channel sits in China, Hong Kong, Indonesia or Singapore
+ * without safeguards, and keeps prompts or does not say):
+ * - "clean": some channel outside unsafe third countries keeps nothing
+ * - "own-purpose": the channels outside them keep or train on prompts
+ * - "consent": every channel needs the account owner's consent to a
+ *   transfer to a country without adequate protection
+ * - "unknown": no channel listed
+ */
+export type DataProtection = "clean" | "own-purpose" | "consent" | "unknown";
 
 export type CatalogModel = {
   id: string;
@@ -14,6 +28,7 @@ export type CatalogModel = {
   chat: boolean;
   inputPerMillionUsd: number | null;
   outputPerMillionUsd: number | null;
+  dataProtection?: DataProtection | null;
 };
 
 export const CATALOG_CAPTURED_AT = snapshot.capturedAt;
@@ -70,7 +85,7 @@ export const NVIDIA_CATALOG_MODELS: readonly CatalogModel[] = [
 ];
 
 export const CATALOG_MODELS: readonly CatalogModel[] = [
-  ...snapshot.models,
+  ...(snapshot.models as CatalogModel[]),
   ...NVIDIA_CATALOG_MODELS,
 ];
 
@@ -82,6 +97,29 @@ export function catalogModel(id: string): CatalogModel | null {
 
 export function isCatalogModelId(id: string) {
   return BY_ID.has(id);
+}
+
+/**
+ * Whether customers' prompts may go to this UnoRouter model: some channel
+ * of it needs no consent to a transfer to an unsafe third country. A
+ * consent the account owner gives covers the owner's own inputs, never a
+ * customer's, so "consent" models are not offered, nor models the snapshot
+ * does not know (rated again by the sync script). Which of the allowed
+ * channels UnoRouter takes is the account's setting: with its objection to
+ * own-purpose use switched on (Consents page) only "clean" channels remain.
+ */
+export function unoRouterMayCarry(id: string) {
+  const rating = BY_ID.get(id)?.dataProtection;
+  return rating === "clean" || rating === "own-purpose";
+}
+
+/**
+ * Known to need a transfer consent on every channel. The older runtime
+ * client (models/unorouter.ts) refuses these; it asks only ids set in code,
+ * not the live list, so an id the snapshot lacks is not refused there.
+ */
+export function unoRouterNeedsConsent(id: string) {
+  return BY_ID.get(id)?.dataProtection === "consent";
 }
 
 /** Product UI must not offer these names. They are not UNOROUTER models. */

@@ -3,7 +3,13 @@ import {
   keyFailoverAllowed,
   ProviderError,
 } from "@/lib/models/unorouter";
-import { hideModel, noteCredentialRejected, noteNoCredit } from "./models";
+import {
+  CONSENT_HIDE_MS,
+  hideModel,
+  noteCredentialRejected,
+  noteNoCredit,
+} from "./models";
+import { unoRouterMayCarry } from "@/lib/models/catalog";
 import {
   longCacheApplies,
   noteLongCacheRefused,
@@ -257,6 +263,17 @@ async function openStream(
   signal: AbortSignal,
 ) {
   const fetchImpl = options.fetchImpl ?? fetch;
+  // A UnoRouter model whose every channel needs a transfer consent is not
+  // asked at all, also when it was picked before it left the lists: a
+  // customer's prompt must not depend on what the account consented to.
+  if (provider.id === "unorouter" && !unoRouterMayCarry(model)) {
+    throw new ProviderError(
+      `${model} is served only through channels that need a consent to a transfer to a country without adequate data protection`,
+      "model_not_configured",
+      403,
+      true,
+    );
+  }
   let lastError: ProviderError | undefined;
   for (let index = 0; index < provider.keys.length; index += 1) {
     const last = index === provider.keys.length - 1;
@@ -312,7 +329,14 @@ async function openStream(
         continue;
       }
       if (failure.code === "model_not_configured") {
-        hideModel(formatModelRef({ provider: provider.id, model }));
+        hideModel(
+          formatModelRef({ provider: provider.id, model }),
+          Date.now(),
+          // A missing transfer consent waits on the account owner.
+          /consent_required/i.test(failure.message)
+            ? CONSENT_HIDE_MS
+            : undefined,
+        );
       }
       if (failure.code === "insufficient_credit") {
         noteNoCredit(formatModelRef({ provider: provider.id, model }));

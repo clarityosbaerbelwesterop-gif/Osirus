@@ -7,7 +7,7 @@ const eur = (value: number) =>
 const usd = (value: number) =>
   `${value.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 
-/** Owner view: subscriptions → model budget → OpenRouter credit, and what the caches saved. */
+/** Owner view: subscriptions → model budget → OpenRouter and UnoRouter credit, and what the caches saved. */
 export function EconomicsPanel({
   data,
   modelShare,
@@ -20,6 +20,8 @@ export function EconomicsPanel({
   const share = Math.round(modelShare * 100);
   const subscribed = data.plans.filter((plan) => plan.count > 0);
   const days = data.daysLeft === null ? null : Math.floor(data.daysLeft);
+  const uno = data.uno;
+  const unoDays = uno?.daysLeft == null ? null : Math.floor(uno.daysLeft);
   return (
     <div className="table-wrap">
       <table className="table">
@@ -72,6 +74,35 @@ export function EconomicsPanel({
                   Nicht abrufbar. OpenRouter nennt den Kontostand nur mit einem
                   Management Key: als Secret OPENROUTER_MANAGEMENT_KEY
                   hinterlegen.
+                </>
+              )}
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">UnoRouter-Guthaben</th>
+            <td>
+              {uno?.credit ? (
+                <>
+                  {usd(uno.credit.remainingUsd)}{" "}
+                  {uno.credit.remainingUsd <= MIN_FUNDED_USD ? (
+                    <Badge tone="danger">Aufgebraucht</Badge>
+                  ) : unoDays !== null && unoDays < LOW_CREDIT_DAYS ? (
+                    <Badge tone="warning">Reicht noch {unoDays} Tage</Badge>
+                  ) : (
+                    <Badge tone="success">
+                      {unoDays === null ? "Gedeckt" : `Reicht ${unoDays} Tage`}
+                    </Badge>
+                  )}{" "}
+                  · {usd(uno.spentWeekUsd)} in 7 Tagen.{" "}
+                  {uno.advice.plan
+                    ? `Abo ${uno.advice.plan} lohnt sich: ${usd(uno.advice.monthlyUsd)} im Monat ergeben doppeltes Guthaben.`
+                    : "Unter 10 $ pro Woche: nach Bedarf aufladen, das Guthaben verfällt nicht."}
+                </>
+              ) : (
+                <>
+                  Nicht abrufbar. Den Kontostand liest nur der Access Token
+                  (UnoRouter → Settings → Security → API access): als Secret
+                  UNOROUTER_ACCESS_TOKEN hinterlegen.
                 </>
               )}
             </td>

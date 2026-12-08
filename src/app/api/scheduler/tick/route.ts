@@ -184,6 +184,10 @@ async function tick(request: Request) {
   // it once a day before it runs out (billing/economics.ts).
   const { checkProviderCredit } = await import("@/lib/billing/economics");
   const credit = await checkProviderCredit().catch(() => null);
+  // UnoRouter's the same way (when its access token is set).
+  const unoCredit = await checkProviderCredit(new Date(), "unorouter").catch(
+    () => null,
+  );
 
   const workerId = `scheduler:${randomUUID()}`;
 
@@ -369,6 +373,18 @@ async function tick(request: Request) {
               credit.daysLeft === null ? null : Math.floor(credit.daysLeft),
             notified: credit.notified,
             mailed: credit.mailed,
+          }
+        : { checked: false },
+      unoRouterCredit: unoCredit
+        ? {
+            checked: unoCredit.checked,
+            low: unoCredit.low,
+            daysLeft:
+              unoCredit.daysLeft === null
+                ? null
+                : Math.floor(unoCredit.daysLeft),
+            notified: unoCredit.notified,
+            mailed: unoCredit.mailed,
           }
         : { checked: false },
       foundry: foundry

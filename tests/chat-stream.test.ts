@@ -527,9 +527,9 @@ describe("POST /api/chat/stream", () => {
           if (url.endsWith("/models"))
             return Response.json({
               data: [
-                "qwen3.5-4b:free",
-                "gemma-3-4b:free",
-                "llama-3.2-3b:free",
+                "gemma-4-12b:free",
+                "qwen3.8-27b:free",
+                "gpt-oss-20b:free",
               ].map((id) => ({ id })),
             });
           chats.push(url);

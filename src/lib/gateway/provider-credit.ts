@@ -28,13 +28,20 @@ export type ProviderCredit = {
   checkedAt: number;
 };
 
-/** The last attempt (when, and when to try again) and the last good reading. */
-let attempt: { at: number; retryMs: number } | null = null;
-let lastGood: ProviderCredit | null = null;
-let inflight: Promise<ProviderCredit | null> | null = null;
+/** Per balance: the last attempt (when, and when to try again) and the last good reading. */
+type Reader = {
+  attempt: { at: number; retryMs: number } | null;
+  lastGood: ProviderCredit | null;
+  inflight: Promise<ProviderCredit | null> | null;
+};
+const fresh = (): Reader => ({ attempt: null, lastGood: null, inflight: null });
+const openRouter = fresh();
+const unoRouter = fresh();
 
-const trusted = (now: number) =>
-  lastGood && now - lastGood.checkedAt < TRUST_MS ? lastGood : null;
+const trustedIn = (reader: Reader, now: number) =>
+  reader.lastGood && now - reader.lastGood.checkedAt < TRUST_MS
+    ? reader.lastGood
+    : null;
 
 /**
  * The key that may read the balance: OpenRouter answers GET /credits only
@@ -70,59 +77,156 @@ export function creditReadable() {
 }
 
 /**
- * The balance, read at most every ten minutes per instance (after a network
+ * One balance read at most every ten minutes per instance (after a network
  * error, again after one). A failed read keeps the last good one for half
  * an hour. Null when there is none.
  */
+function readCredit(
+  reader: Reader,
+  request: () => Promise<Response>,
+  parse: (body: unknown, now: number) => ProviderCredit | null,
+  now: number,
+): Promise<ProviderCredit | null> {
+  if (reader.attempt && now - reader.attempt.at < reader.attempt.retryMs)
+    return Promise.resolve(trustedIn(reader, now));
+  if (reader.inflight) return reader.inflight;
+  reader.inflight = (async () => {
+    let credit: ProviderCredit | null = null;
+    let retryMs = UNREACHABLE_MS;
+    try {
+      const response = await request();
+      if (response.status >= 400 && response.status < 500) retryMs = REFUSED_MS;
+      if (response.ok) {
+        // A bot challenge answers 200 with HTML: a refusal, not a balance.
+        credit = parse(await response.json().catch(() => null), now);
+        retryMs = credit ? FRESH_MS : REFUSED_MS;
+      }
+    } catch {
+      // Unreachable: asked again in a minute.
+    }
+    reader.attempt = { at: now, retryMs };
+    if (credit) reader.lastGood = credit;
+    return trustedIn(reader, now);
+  })().finally(() => {
+    reader.inflight = null;
+  });
+  return reader.inflight;
+}
+
+/** OpenRouter's balance (GET /credits, a management key), as readCredit reads it. */
 export async function openRouterCredit(
   fetchImpl: typeof fetch = fetch,
   now = Date.now(),
 ): Promise<ProviderCredit | null> {
   const key = openRouterKey();
   if (!key) return null;
-  if (attempt && now - attempt.at < attempt.retryMs) return trusted(now);
-  if (inflight) return inflight;
-  inflight = (async () => {
-    let credit: ProviderCredit | null = null;
-    let retryMs = UNREACHABLE_MS;
-    try {
-      const response = await fetchImpl(CREDITS_URL, {
+  return readCredit(
+    openRouter,
+    () =>
+      fetchImpl(CREDITS_URL, {
         headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
         cache: "no-store",
         signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (response.status >= 400 && response.status < 500) retryMs = REFUSED_MS;
-      if (response.ok) {
-        const body = (await response.json()) as {
-          data?: { total_credits?: unknown; total_usage?: unknown };
-        };
-        const total = Number(body?.data?.total_credits);
-        const used = Number(body?.data?.total_usage);
-        if (
-          body?.data?.total_credits != null &&
-          body?.data?.total_usage != null &&
-          Number.isFinite(total) &&
-          Number.isFinite(used)
-        ) {
-          credit = {
-            totalUsd: total,
-            usedUsd: used,
-            remainingUsd: Math.round((total - used) * 10_000) / 10_000,
-            checkedAt: now,
-          };
-          retryMs = FRESH_MS;
-        } else retryMs = REFUSED_MS;
-      }
-    } catch {
-      // Unreachable: asked again in a minute.
-    }
-    attempt = { at: now, retryMs };
-    if (credit) lastGood = credit;
-    return trusted(now);
-  })().finally(() => {
-    inflight = null;
-  });
-  return inflight;
+      }),
+    (raw, at) => {
+      const body = raw as {
+        data?: { total_credits?: unknown; total_usage?: unknown };
+      } | null;
+      const total = Number(body?.data?.total_credits);
+      const used = Number(body?.data?.total_usage);
+      if (
+        body?.data?.total_credits == null ||
+        body?.data?.total_usage == null ||
+        !Number.isFinite(total) ||
+        !Number.isFinite(used)
+      )
+        return null;
+      return {
+        totalUsd: total,
+        usedUsd: used,
+        remainingUsd: Math.round((total - used) * 10_000) / 10_000,
+        checkedAt: at,
+      };
+    },
+    now,
+  );
+}
+
+/**
+ * UnoRouter counts money in quota units: 500,000 are one US dollar
+ * (docs: Platform API, "Your balance").
+ */
+export const UNOROUTER_QUOTA_PER_USD = 500_000;
+
+/**
+ * The account route that answers the balance (GET /api/user/self), on the
+ * host the gateway already sends UnoRouter calls to, and only when that is
+ * UnoRouter's own: the access token can spend money and must not reach a
+ * proxy configured in UNOROUTER_BASE_URL.
+ */
+function unoRouterAccount() {
+  const token =
+    process.env.UNOROUTER_ACCESS_TOKEN?.trim() || env.UNOROUTER_ACCESS_TOKEN;
+  const spec = providerById("unorouter");
+  if (!token || !spec) return null;
+  try {
+    const url = new URL(spec.chatUrl);
+    if (url.hostname !== "api.unorouter.com") return null;
+    return { token, url: `${url.origin}/api/user/self` };
+  } catch {
+    return null;
+  }
+}
+
+/** True when UnoRouter's balance can be read (UNOROUTER_ACCESS_TOKEN set). */
+export function unoRouterCreditReadable() {
+  return unoRouterAccount() !== null;
+}
+
+/**
+ * UnoRouter's balance: quota is what is left to spend, used_quota the
+ * lifetime spend (it only rises). An API key cannot read it, the account's
+ * access token can.
+ */
+export async function unoRouterCredit(
+  fetchImpl: typeof fetch = fetch,
+  now = Date.now(),
+): Promise<ProviderCredit | null> {
+  const account = unoRouterAccount();
+  if (!account) return null;
+  return readCredit(
+    unoRouter,
+    () =>
+      fetchImpl(account.url, {
+        headers: {
+          Authorization: `Bearer ${account.token}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }),
+    (raw, at) => {
+      const body = raw as {
+        success?: unknown;
+        data?: { quota?: unknown; used_quota?: unknown };
+      } | null;
+      if (body?.success !== true || body.data?.quota == null) return null;
+      const quota = Number(body.data.quota);
+      const used = Number(body.data.used_quota ?? 0);
+      if (!Number.isFinite(quota) || !Number.isFinite(used)) return null;
+      const remainingUsd =
+        Math.round((quota / UNOROUTER_QUOTA_PER_USD) * 10_000) / 10_000;
+      const usedUsd =
+        Math.round((used / UNOROUTER_QUOTA_PER_USD) * 10_000) / 10_000;
+      return {
+        remainingUsd,
+        usedUsd,
+        totalUsd: Math.round((remainingUsd + usedUsd) * 10_000) / 10_000,
+        checkedAt: at,
+      };
+    },
+    now,
+  );
 }
 
 /**
@@ -130,7 +234,13 @@ export async function openRouterCredit(
  * false (empty), or null when there is none from the last half hour.
  */
 export function knownOpenRouterFunding(now = Date.now()): boolean | null {
-  const credit = trusted(now);
+  const credit = trustedIn(openRouter, now);
+  return credit ? credit.remainingUsd > MIN_FUNDED_USD : null;
+}
+
+/** The same for UnoRouter's balance. */
+export function knownUnoRouterFunding(now = Date.now()): boolean | null {
+  const credit = trustedIn(unoRouter, now);
   return credit ? credit.remainingUsd > MIN_FUNDED_USD : null;
 }
 
@@ -145,7 +255,6 @@ export function daysOfCreditLeft(
 
 /** Test hook. */
 export function resetProviderCredit() {
-  attempt = null;
-  lastGood = null;
-  inflight = null;
+  Object.assign(openRouter, fresh());
+  Object.assign(unoRouter, fresh());
 }

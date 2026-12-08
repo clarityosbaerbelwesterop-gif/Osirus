@@ -296,6 +296,31 @@ describe("UnoRouterProvider", () => {
     expect(body.reasoning_effort).toBe("xhigh");
   });
 
+  it("never asks a model whose every channel needs a transfer consent", async () => {
+    // Arrange: glm-5.3-flash, the old default, is served only from China
+    // (UnoRouter's own provider data, 2026-12-08)
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const UnoRouterProvider = await configuredProvider();
+    const provider = new UnoRouterProvider({
+      model: "glm-5.3-flash",
+      fallback: false,
+    });
+
+    // Act
+    const outcome = provider.complete({
+      requestId: "consent-only",
+      role: "STRONG",
+      messages: [],
+    });
+
+    // Assert
+    await expect(outcome).rejects.toMatchObject({
+      code: "model_not_configured",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("never sidesteps a rate limit with the free model", async () => {
     const fetchMock = vi
       .fn()

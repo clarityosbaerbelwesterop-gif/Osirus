@@ -1,5 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { hideModel, resetGatewayModelCache } from "@/lib/gateway/models";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  hideModel,
+  listGatewayModels,
+  resetGatewayModelCache,
+} from "@/lib/gateway/models";
 import { GatewayProvider } from "@/lib/gateway/provider";
 import { providerRefusalOf } from "@/lib/models/provider";
 
@@ -53,7 +57,11 @@ function gateway(reply: (model: string) => Response) {
       });
     if (String(url) === UNO_MODELS)
       return Response.json({
-        data: [{ id: "claude-haiku-5-5:free" }, { id: "agnes-3.0-flash:free" }],
+        data: [
+          { id: "gpt-6:free" },
+          { id: "gemma-4-12b:free" },
+          { id: "claude-haiku-5-5:free" },
+        ],
       });
     if (String(url) === NV_MODELS)
       return Response.json({
@@ -125,10 +133,10 @@ describe("a pinned model hidden after a 404", () => {
 });
 
 // The runtime sync of 2026-11-17 measured "Chat probe claude-haiku-5-5:free:
-// HTTP 403 rejected": UnoRouter lists the Haiku as free and refuses every
-// call. A person on the free plan who picks it (the reported case) gets an
-// answer from another free model instead of a failed run.
-describe("the Haiku with the Free badge, refused by its provider", () => {
+// HTTP 403 rejected": UnoRouter listed a model as free and refused every
+// call. A person on the free plan who picks such a model gets an answer
+// from another free model instead of a failed run.
+describe("a model with the Free badge, refused by its provider", () => {
   for (const [label, body] of [
     ["behind a plan", "This model requires Starter or higher."],
     ["refused", "Forbidden"],
@@ -136,15 +144,65 @@ describe("the Haiku with the Free badge, refused by its provider", () => {
     it(`still answers from another free model (${label})`, async () => {
       process.env.UNOROUTER_API_KEY = "uno-key";
       const { impl, tried } = gateway((model) =>
-        model === "claude-haiku-5-5:free"
+        model === "gpt-6:free"
           ? new Response(body, { status: 403 })
           : answer(`from ${model}`),
       );
-      const result = await run("unorouter:claude-haiku-5-5:free", impl);
-      expect(tried[0]).toBe("claude-haiku-5-5:free");
+      const result = await run("unorouter:gpt-6:free", impl);
+      expect(tried[0]).toBe("gpt-6:free");
       expect(result).toMatchObject({ text: expect.stringMatching(/^from /) });
-      expect(tried.at(-1)).not.toBe("claude-haiku-5-5:free");
+      expect(tried.at(-1)).not.toBe("gpt-6:free");
     });
+});
+
+// UnoRouter's own provider data, 2026-12-08: every channel of the Haiku sits
+// in China, so a prompt goes there only after the account owner consented,
+// and that consent never covers a customer's data (models/catalog.ts).
+describe("a UnoRouter model only served through channels that need a consent", () => {
+  it("is not offered and not asked, also when picked before", async () => {
+    process.env.UNOROUTER_API_KEY = "uno-key";
+    const { impl, tried } = gateway((model) => answer(`from ${model}`));
+    const { models } = await listGatewayModels({ fetchImpl: impl });
+    expect(models.map((model) => model.ref)).not.toContain(
+      "unorouter:claude-haiku-5-5:free",
+    );
+    expect(models.map((model) => model.ref)).toContain(
+      "unorouter:gemma-4-12b:free",
+    );
+    const result = await run("unorouter:claude-haiku-5-5:free", impl);
+    expect(tried).not.toContain("claude-haiku-5-5:free");
+    expect(result).toMatchObject({ text: expect.stringMatching(/^from /) });
+  });
+
+  it("is hidden for a day when UnoRouter answers consent_required", async () => {
+    process.env.UNOROUTER_API_KEY = "uno-key";
+    const consent = JSON.stringify({
+      error: {
+        code: "consent_required",
+        message:
+          "gpt-6:free needs your consent for these providers: relay-a (China).",
+        type: "new_api_error",
+      },
+    });
+    const { impl, tried } = gateway((model) =>
+      model === "gpt-6:free"
+        ? new Response(consent, { status: 403 })
+        : answer(`from ${model}`),
+    );
+    const result = await run("unorouter:gpt-6:free", impl);
+    expect(tried.filter((model) => model === "gpt-6:free")).toHaveLength(1);
+    expect(result).toMatchObject({ text: expect.stringMatching(/^from /) });
+    const later = Date.now() + 2 * 60 * 60 * 1000;
+    vi.setSystemTime(later);
+    try {
+      const { models } = await listGatewayModels({ fetchImpl: impl });
+      expect(models.map((model) => model.ref)).not.toContain(
+        "unorouter:gpt-6:free",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // Provider diagnostics 2026-11-25: the Kunya key was rejected (HTTP 401)
