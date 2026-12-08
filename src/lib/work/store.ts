@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { queryAs } from "@/lib/db/client";
+import { serviceOfModel } from "@/lib/gateway/providers";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import type { WorkExecution } from "./execute";
 import type { WorkRecommendation } from "./recommend";
@@ -151,7 +152,7 @@ export async function recordWorkModelCall(input: {
        (organization_id, workspace_id, run_id, provider, model, logical_role,
         status, input_tokens, output_tokens, estimated_cost_usd, error_code,
         completed_at)
-     values ($1::uuid, $2::uuid, $3::uuid, 'unorouter', $4, $5,
+     values ($1::uuid, $2::uuid, $3::uuid, $11, $4, $5,
              $6, $7, $8, $9, $10, now())
      returning id`,
     [
@@ -165,6 +166,7 @@ export async function recordWorkModelCall(input: {
       input.outputTokens ?? null,
       input.costUsd ?? null,
       input.errorCode ?? null,
+      serviceOfModel(input.model),
     ],
   );
   return rows[0]?.id ?? null;

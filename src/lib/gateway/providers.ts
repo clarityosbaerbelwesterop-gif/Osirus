@@ -320,6 +320,14 @@ export function parseModelRef(ref: string | null | undefined): ModelRef | null {
   return { provider, model };
 }
 
+/**
+ * The service a recorded model call ran on, for osirus.model_calls.provider:
+ * a gateway reference names it; a bare id is UnoRouter's catalog.
+ */
+export function serviceOfModel(model: string): string {
+  return parseModelRef(model)?.provider ?? "unorouter";
+}
+
 export function formatModelRef(ref: ModelRef) {
   return `${ref.provider}:${ref.model}`;
 }

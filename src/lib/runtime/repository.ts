@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { redact } from "../security/redact";
 import { queryAs } from "../db/client";
+import { serviceOfModel } from "../gateway/providers";
 import { assertRunTransition, assertStageTransition } from "./state-machine";
 import type {
   Checkpoint,
@@ -974,12 +975,17 @@ export class RuntimeRepository {
     role: string;
     requestMetadata?: Record<string, unknown>;
   }) {
+    // The service behind the call: a gateway reference names it, a bare id
+    // is UnoRouter's catalog. Until 2026-12-08 every run call was stored as
+    // "unorouter", so UnoRouter's spend (its low-credit warning and plan
+    // advice) also counted the runs' OpenRouter and NVIDIA calls.
+    const provider = serviceOfModel(input.model);
     const rows = await queryAs<{ id: string }>(
       this.actorId,
       `insert into osirus.model_calls
          (organization_id, workspace_id, run_id, stage_id, provider, model,
           logical_role, status, request_metadata)
-       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'unorouter', $5, $6,
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $8, $5, $6,
                'started', $7::jsonb)
        returning id`,
       [
@@ -990,6 +996,7 @@ export class RuntimeRepository {
         input.model,
         input.role,
         JSON.stringify(input.requestMetadata ?? {}),
+        provider,
       ],
     );
     if (!rows[0]) throw new Error("model_call_insert_failed");

@@ -5,6 +5,7 @@ import { guardWrite, json } from "@/lib/product/api";
 import { getAgent } from "@/lib/agents/store";
 import { completePinned } from "@/lib/models/pinned-call";
 import { queryAs } from "@/lib/db/client";
+import { serviceOfModel } from "@/lib/gateway/providers";
 import { publicRuntimeErrorMessage } from "@/lib/runtime/errors";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +81,7 @@ export async function POST(
          (organization_id, workspace_id, provider, model, logical_role, status,
           input_tokens, output_tokens, estimated_cost_usd, completed_at,
           request_metadata)
-       values ($1::uuid, $2::uuid, 'unorouter', $3, 'STRONG', 'completed',
+       values ($1::uuid, $2::uuid, $8, $3, 'STRONG', 'completed',
                $4, $5, $6, now(), $7::jsonb)`,
       [
         guard.identity.organizationId,
@@ -94,6 +95,7 @@ export async function POST(
           agentId,
           userId: guard.identity.userId,
         }),
+        serviceOfModel(result.modelId),
       ],
     );
     return json({

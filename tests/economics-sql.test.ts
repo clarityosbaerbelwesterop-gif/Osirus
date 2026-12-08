@@ -238,3 +238,54 @@ describe("the owner's economics on the real schema", () => {
     delete process.env.OSIRUS_OWNER_EMAILS;
   });
 });
+
+describe("a run's model calls", () => {
+  it("count under the service that served them, not all under UnoRouter", async () => {
+    // Arrange: an OpenRouter call (5 cents), an UnoRouter catalog call (2
+    // cents) and an UnoRouter free model, recorded the way a run records them
+    const { RuntimeRepository } = await import("@/lib/runtime/repository");
+    const { runId, stageId } = await db.seedRun(tenant);
+    const repository = new RuntimeRepository(tenant.userId);
+    const before = await providerSpendUsd(7, "unorouter");
+    const calls = [
+      ["openrouter:anthropic/claude-sonnet-5.5", 0.05],
+      ["glm-5.3-flash", 0.02],
+      ["gemma-4-12b:free", 0],
+    ] as const;
+    for (const [model, cost] of calls) {
+      const id = await repository.createModelCall({
+        organizationId: tenant.organizationId,
+        workspaceId: tenant.workspaceId,
+        runId,
+        stageId,
+        model,
+        role: "STRONG",
+      });
+      await repository.finishModelCall(id, {
+        status: "completed",
+        inputTokens: 1_000,
+        outputTokens: 100,
+        cost,
+      });
+    }
+
+    // Act
+    const unoSpent = (await providerSpendUsd(7, "unorouter")) - before;
+    const rows = await db.raw<{ model: string; provider: string }>(
+      `select model, provider from osirus.model_calls
+        where run_id = $1::uuid order by model`,
+      [runId],
+    );
+
+    // Assert
+    expect(rows).toEqual([
+      { model: "gemma-4-12b:free", provider: "unorouter" },
+      { model: "glm-5.3-flash", provider: "unorouter" },
+      {
+        model: "openrouter:anthropic/claude-sonnet-5.5",
+        provider: "openrouter",
+      },
+    ]);
+    expect(unoSpent).toBeCloseTo(0.02, 6);
+  });
+});
