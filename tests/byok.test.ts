@@ -60,6 +60,9 @@ const { resetGatewayModelCache } = await import("../src/lib/gateway/models");
 const { resetAnswerCache } = await import("../src/lib/gateway/cache");
 const { resetOwnKeyModelCache, ownProviderSpecs } =
   await import("../src/lib/byok/store");
+const { GET: codeModels } = await import("../src/app/api/models/code/route");
+const { GET: agentModels } = await import("../src/app/api/models/route");
+const { POST: startRun } = await import("../src/app/api/runtime/route");
 
 const OWN_KEY = "sk-own-test-key-1234567890ABCD";
 
@@ -68,10 +71,12 @@ let tenant: TestIdentity;
 let calls: Array<{ url: string; auth: string | null; model: string | null }>;
 let ownKeyAccepted: boolean;
 
-function sse(text: string) {
+/** A streamed answer; `cost` is what the provider reports it billed. */
+function sse(text: string, cost?: number) {
+  const usage = { prompt_tokens: 30, completion_tokens: 6, cost };
   return new Response(
     `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n` +
-      `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 30, completion_tokens: 6 } })}\n\n` +
+      `data: ${JSON.stringify({ choices: [], usage })}\n\n` +
       "data: [DONE]\n\n",
     { headers: { "content-type": "text/event-stream" } },
   );
@@ -131,7 +136,8 @@ beforeEach(async () => {
           ],
         });
       if (url === "https://api.openai.com/v1/chat/completions")
-        return sse("Antwort über deinen eigenen Schlüssel.");
+        // The person's provider bills them (and says so, as OpenRouter does).
+        return sse("Antwort über deinen eigenen Schlüssel.", 0.02);
       return sse("Antwort über Osirus.");
     },
   );
@@ -289,5 +295,123 @@ describe("own keys", () => {
         "select provider from osirus.provider_keys",
       ),
     ).toEqual([]);
+  });
+});
+
+type ListedModel = { id: string; name: string; own?: true };
+
+async function listedCodeModels(list: () => Promise<Response> = codeModels) {
+  const response = await list();
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { models: ListedModel[] }).models;
+}
+
+describe("own keys in Code and Agents runs", () => {
+  it("are listed in the Code and Agents pickers, marked as the person's own", async () => {
+    // Arrange
+    await paidPlan();
+    expect((await save("own-openai", OWN_KEY)).status).toBe(201);
+
+    // Act
+    const models = await listedCodeModels();
+
+    // Assert: the chat models of the key, not its embedding model
+    const own = models.filter((model) => model.own);
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((model) => model.id.startsWith("m_"))).toBe(true);
+    expect(own.some((model) => /embedding/i.test(model.name))).toBe(false);
+    const agents = await listedCodeModels(agentModels);
+    expect(
+      agents.filter((model) => model.own).map((model) => model.id),
+    ).toEqual(own.map((model) => model.id));
+  });
+
+  it("are not listed once the plan is free again", async () => {
+    // Arrange: a key saved on Pro, then the subscription ended
+    await paidPlan();
+    await save("own-openai", OWN_KEY);
+    await db.raw(
+      "delete from osirus.billing_subscriptions where user_id = $1",
+      [tenant.userId],
+    );
+    resetOwnKeyModelCache();
+
+    // Act
+    const models = await listedCodeModels();
+
+    // Assert
+    expect(models.some((model) => model.own)).toBe(false);
+  });
+
+  it("run a picked own-key model on the person's key and charge nothing", async () => {
+    // Arrange
+    await paidPlan();
+    await save("own-openai", OWN_KEY);
+    const pick = (await listedCodeModels()).find(
+      (model) => model.own && /^gpt[- ]?6$/i.test(model.name.trim()),
+    );
+    expect(pick).toBeTruthy();
+    calls = [];
+
+    // Act
+    const response = await startRun(
+      browser("/api/runtime", {
+        method: "POST",
+        body: JSON.stringify({
+          objective: "Antworte nur mit dem Wort OK.",
+          requestId: crypto.randomUUID(),
+          surface: "ai",
+          modelId: pick!.id,
+        }),
+      }),
+    );
+    const runId = response.headers.get("X-Osirus-Run-Id");
+    await response.text();
+
+    // Assert: pinned to the key, every model call on it, nothing charged
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Osirus-Model-Fallback")).toBeNull();
+    const [run] = await db.raw<{ pinned: string | null }>(
+      "select input->>'pinnedModel' as pinned from osirus.runs where id = $1::uuid",
+      [runId],
+    );
+    expect(run?.pinned).toBe("own-openai:gpt-6");
+    const answered = calls.filter((call) =>
+      call.url.endsWith("/chat/completions"),
+    );
+    expect(answered[0]).toMatchObject({
+      url: "https://api.openai.com/v1/chat/completions",
+      auth: `Bearer ${OWN_KEY}`,
+      model: "gpt-6",
+    });
+    // The key goes to its provider alone, and a model picked on it never
+    // moves to a shared one (whose free calls would count a shadow price).
+    expect(
+      answered.every(
+        (call) =>
+          call.url === "https://api.openai.com/v1/chat/completions" &&
+          call.auth === `Bearer ${OWN_KEY}`,
+      ),
+    ).toBe(true);
+    const [spent] = await db.raw<{ cost: string | null; calls: string }>(
+      `select sum(estimated_cost_usd)::text as cost, count(*)::text as calls
+         from osirus.model_calls where run_id = $1::uuid`,
+      [runId],
+    );
+    // Planning (routing) and the stage both reached the key: without it a
+    // call fails before any request is sent, as provider_not_configured.
+    const recorded = await db.raw<{ role: string; error: string | null }>(
+      `select logical_role as role, error_code as error
+         from osirus.model_calls where run_id = $1::uuid`,
+      [runId],
+    );
+    const roles = recorded.map((row) => row.role);
+    expect(roles).toContain("THINKING");
+    expect(roles).toContain("STRONG");
+    expect(recorded.map((row) => row.error)).not.toContain(
+      "provider_not_configured",
+    );
+    expect(Number(spent?.calls)).toBeGreaterThan(0);
+    expect(Number(spent?.cost ?? 0)).toBe(0);
   });
 });

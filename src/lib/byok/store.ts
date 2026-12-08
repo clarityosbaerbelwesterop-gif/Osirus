@@ -7,7 +7,9 @@ import {
   isOwnProviderId,
   OWN_PROVIDER_IDS,
   ownProviderSpec,
+  parseModelRef,
   providerLabel,
+  withOwnProviders,
   type OwnProviderId,
   type ProviderSpec,
 } from "@/lib/gateway/providers";
@@ -25,7 +27,10 @@ export type OwnKeyView = {
   lastUsedAt: string | null;
 };
 
-const context = (identity: ProductIdentity) => ({
+/** Whose keys: a request's person, or the owner of a background run. */
+type KeyOwner = Pick<ProductIdentity, "userId" | "workspaceId">;
+
+const context = (identity: KeyOwner) => ({
   purpose: "provider-key" as const,
   workspaceId: identity.workspaceId,
 });
@@ -139,7 +144,7 @@ export async function deleteOwnKey(
 
 /** The person's keys as providers for this request; a key that will not open is left out. */
 export async function ownProviderSpecs(
-  identity: ProductIdentity,
+  identity: KeyOwner,
 ): Promise<ProviderSpec[]> {
   const rows = await queryAs<{ provider: string; key_sealed: string }>(
     identity.userId,
@@ -169,7 +174,7 @@ const modelCache = new Map<string, { at: number; models: GatewayModel[] }>();
 
 /** The chat models the person's own keys reach, best first; cached ten minutes. */
 export async function ownKeyModels(
-  identity: ProductIdentity,
+  identity: KeyOwner,
   specs: readonly ProviderSpec[],
   fetchImpl: typeof fetch = fetch,
   now = Date.now(),
@@ -193,6 +198,23 @@ export async function ownKeyModels(
   return lists
     .flat()
     .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+}
+
+/**
+ * Runs `work` with the person's own keys reachable when a run is pinned to
+ * one of their own-key models, so a Code run's background slices call it
+ * the way the chat does (billed by their provider, nothing on the quota).
+ * Any other run is left as it is.
+ */
+export async function withRunOwnKeys<T>(
+  identity: KeyOwner,
+  pinnedModel: string | null | undefined,
+  work: () => Promise<T>,
+): Promise<T> {
+  const provider = pinnedModel ? parseModelRef(pinnedModel)?.provider : null;
+  if (!provider || !isOwnProviderId(provider)) return work();
+  const specs = await ownProviderSpecs(identity).catch(() => []);
+  return withOwnProviders(specs, work);
 }
 
 /** Notes that the person's key answered, for "zuletzt genutzt". */

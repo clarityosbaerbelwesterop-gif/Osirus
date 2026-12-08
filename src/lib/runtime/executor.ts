@@ -12,6 +12,7 @@ import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
 import { GatewayProvider } from "../gateway/provider";
 import { isGatewayRef } from "../gateway/providers";
+import { withRunOwnKeys } from "../byok/store";
 import { recordingProvider } from "../models/recording";
 import { resolveProductPolicy } from "../strategy/resolve";
 import {
@@ -206,13 +207,20 @@ function sleep(ms: number, signal: AbortSignal) {
   });
 }
 
+/** A plan, with the person's own keys when the run is pinned to one. */
+export function planRuntimeRun(input: Parameters<typeof planRun>[0]) {
+  return withRunOwnKeys(input.identity, input.pinnedModel, () =>
+    planRun(input),
+  );
+}
+
 /**
  * Route the objective, build the graph it implies, and write both down.
  *
  * Separated from execution because it happens exactly once per run, while the
  * slice loop may run many times across many requests and scheduler ticks.
  */
-export async function planRuntimeRun(input: {
+async function planRun(input: {
   identity: RuntimeIdentity;
   runId: string;
   objective: string;

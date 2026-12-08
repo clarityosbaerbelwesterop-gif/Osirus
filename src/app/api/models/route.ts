@@ -1,4 +1,5 @@
 import { json } from "@/lib/product/api";
+import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import {
   curatedModels,
@@ -29,7 +30,15 @@ export async function GET() {
     listGatewayModels(),
   ]);
   const allowed = listing.models.filter((model) => modelAllowed(model, access));
-  const models = uniqueByName(allowed);
+  // Bring your own key (paid plans): the person's own models first, so a
+  // name both offer is the one on their key (billed by their provider).
+  const own = access.freeOnly
+    ? []
+    : await ownProviderSpecs(session.identity).catch(() => []);
+  const ownModels = own.length
+    ? await ownKeyModels(session.identity, own).catch(() => [])
+    : [];
+  const models = uniqueByName([...ownModels, ...allowed]);
   // Chosen among the listed copies, so the default is always in the list.
   const best = candidatesFor(models, "top", { coding: true, limit: 1 })[0];
   const featured = curatedModels(models, { keep: best ? [best.ref] : [] });

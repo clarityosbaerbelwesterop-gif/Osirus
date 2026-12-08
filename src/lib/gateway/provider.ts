@@ -19,7 +19,7 @@ import {
   verifiedBackup,
   type GatewayModel,
 } from "./models";
-import { parseModelRef } from "./providers";
+import { isOwnProviderId, parseModelRef } from "./providers";
 import {
   candidatesFor,
   FALLBACK_CODES,
@@ -39,11 +39,21 @@ import {
 // model a configured key can call.
 
 /** Usage with the cost the person is charged (same rule as the chat). */
-function toUsage(usage: GatewayUsage, model: GatewayModel | null): Usage {
+function toUsage(
+  usage: GatewayUsage,
+  model: GatewayModel | null,
+  ref: string,
+): Usage {
   return {
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
-    cost: model ? callCostUsd(model, usage) : usage.costUsd,
+    // A person's own key (bring your own key): their provider bills them,
+    // so nothing counts against their Osirus quota (as gateway/usage.ts).
+    cost: isOwnProviderId(serviceOf(ref))
+      ? 0
+      : model
+        ? callCostUsd(model, usage)
+        : usage.costUsd,
   };
 }
 
@@ -173,6 +183,10 @@ export class GatewayProvider implements ModelProvider {
     const primary = this.modelId(role);
     if (!this.options.fallbackRefs && this.options.autoFallback) {
       this.fallbacks ??= (async () => {
+        // A model on the person's own key (bring your own key) answers on
+        // that key alone: they chose the provider, so their prompts never
+        // move to a shared model, and nothing counts against their quota.
+        if (isOwnProviderId(serviceOf(this.options.ref))) return [];
         const listed = await this.model(this.options.ref);
         // A pin the list no longer has (hidden for an hour after a 404) still
         // gets fallbacks. Production 2026-11-25: such a pin got none, and
@@ -284,7 +298,7 @@ export class GatewayProvider implements ModelProvider {
             } else if (event.type === "usage")
               yield {
                 type: "usage",
-                usage: toUsage(event.usage, await this.model(ref)),
+                usage: toUsage(event.usage, await this.model(ref), ref),
               };
           }
           return;
@@ -347,7 +361,7 @@ export class GatewayProvider implements ModelProvider {
           }
           return {
             text: result.text,
-            usage: toUsage(result.usage, await this.model(ref)),
+            usage: toUsage(result.usage, await this.model(ref), ref),
             /** The model that answered. */
             ref,
           };

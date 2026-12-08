@@ -13,6 +13,7 @@ import { freeRoleModels } from "../models/free";
 import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
 import { GatewayProvider } from "../gateway/provider";
+import { withRunOwnKeys } from "../byok/store";
 import { isGatewayRef } from "../gateway/providers";
 import type { Verdict } from "../verification/engine";
 import {
@@ -226,7 +227,7 @@ class LeaseGuard {
   }
 }
 
-export async function executeClaimedStage(input: {
+type ClaimedStageInput = {
   work: ClaimedWork;
   identity: RuntimeIdentity;
   leaseSeconds: number;
@@ -235,11 +236,29 @@ export async function executeClaimedStage(input: {
   deadlineAt?: number;
   emit?: DriveInput["emit"];
   correlationId?: string;
-}): Promise<{
+};
+
+type ClaimedStageResult = {
   settled: boolean;
   outcome: StageOutcome;
   budget: BudgetOutcome | null;
-}> {
+};
+
+/** A stage, with the person's own keys when the run is pinned to one. */
+export async function executeClaimedStage(
+  input: ClaimedStageInput,
+): Promise<ClaimedStageResult> {
+  const pinned = input.work.stageInput.pinnedModel;
+  return withRunOwnKeys(
+    input.identity,
+    typeof pinned === "string" ? pinned : null,
+    () => executeStage(input),
+  );
+}
+
+async function executeStage(
+  input: ClaimedStageInput,
+): Promise<ClaimedStageResult> {
   const { work, identity } = input;
   const repository = new RuntimeRepository(identity.userId);
   const guard = new LeaseGuard(work, input.leaseSeconds, input.signal);

@@ -19,6 +19,8 @@ export type PickerModel = {
   free: boolean;
   reasoning: boolean;
   contextLength: number | null;
+  /** On the person's own key (bring your own key): their provider bills it. */
+  own?: boolean;
 };
 
 type Group = { label: string; models: PickerModel[] };
@@ -271,7 +273,14 @@ export function ModelPicker(props: {
                               Denkt
                             </span>
                           ) : null}
-                          {model.free ? (
+                          {model.own ? (
+                            <span
+                              className="mp-badge mp-badge-own"
+                              title="Läuft über deinen eigenen API-Schlüssel und zählt nicht aufs Kontingent"
+                            >
+                              Eigener Schlüssel
+                            </span>
+                          ) : model.free ? (
                             <span className="mp-badge mp-badge-free">Free</span>
                           ) : null}
                           {chosen ? (
