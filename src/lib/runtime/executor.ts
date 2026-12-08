@@ -11,6 +11,10 @@ import { freeRoleModels } from "../models/free";
 import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
 import { GatewayProvider } from "../gateway/provider";
+import {
+  codeModeProviderOptions,
+  type ResolvedCodeMode,
+} from "../gateway/code-modes";
 import { isGatewayRef } from "../gateway/providers";
 import { withRunOwnKeys } from "../byok/store";
 import { recordingProvider } from "../models/recording";
@@ -89,8 +93,8 @@ export async function prepareRuntimeRun(input: {
     permission?: "ask" | "accept-edits" | "autonomous";
   };
   pinnedModel?: string;
-  /** Code's executor (auto-pick.ts codeHybrid): the steps' model. */
-  executorModel?: string;
+  /** Code's mode (code-modes.ts): each role on its own models. */
+  codeMode?: ResolvedCodeMode;
   autonomy?: "task" | "ask";
 }): Promise<PreparedRun> {
   const repository = new RuntimeRepository(input.identity.userId);
@@ -146,7 +150,7 @@ export async function prepareRuntimeRun(input: {
     surface: input.surface,
     coding: input.surface === "coding" ? input.coding : undefined,
     pinnedModel: input.pinnedModel,
-    executorModel: input.executorModel,
+    codeMode: input.codeMode,
     autonomy: input.surface === "agent" ? input.autonomy : undefined,
   });
 
@@ -251,16 +255,18 @@ async function planRun(input: {
   /** The platform picked pinnedModel: calls route around failing models. */
   modelAuto?: boolean;
   /**
-   * Code's executor (auto-pick.ts codeHybrid): the stages' steps run on it.
-   * Planning asks for the task analysis (THINKING) only: pinnedModel's.
+   * Code's mode (code-modes.ts): every stage carries it. Planning asks for
+   * the task analysis (THINKING): pinnedModel first, the mode's other
+   * planners next (Ultra: Fable, then GPT-6.2 Astra).
    */
-  executorModel?: string;
+  codeMode?: ResolvedCodeMode;
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const baseProvider: ModelProvider = input.pinnedModel
     ? isGatewayRef(input.pinnedModel)
       ? new GatewayProvider({
           ref: input.pinnedModel,
+          ...codeModeProviderOptions(input.pinnedModel, input.codeMode),
           autoFallback: true,
           ...(input.modelAuto ? { routeByHealth: true } : {}),
         })
@@ -402,8 +408,8 @@ async function planRun(input: {
         ...node.input,
         pinnedModel: input.pinnedModel,
         ...(input.modelAuto ? { modelAuto: true } : {}),
-        // Every stage, resumed ones included, keeps the run's executor.
-        ...(input.executorModel ? { executorModel: input.executorModel } : {}),
+        // Every stage, resumed ones included, keeps the run's mode.
+        ...(input.codeMode ? { codeMode: input.codeMode } : {}),
       };
   if (input.attachments?.length)
     for (const node of composed.graph.nodes)
@@ -527,7 +533,7 @@ export async function executeRuntimeRun(input: {
   mode?: RoutingMode;
   pinnedModel?: string;
   modelAuto?: boolean;
-  executorModel?: string;
+  codeMode?: ResolvedCodeMode;
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const controller = new AbortController();
@@ -581,7 +587,7 @@ export async function executeRuntimeRun(input: {
       mode: input.mode,
       pinnedModel: input.pinnedModel,
       modelAuto: input.modelAuto,
-      executorModel: input.executorModel,
+      codeMode: input.codeMode,
       signal: controller.signal,
     });
 

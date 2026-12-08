@@ -694,6 +694,12 @@
   color: var(--color-warning);
 }
 
+.mp-badge-mode {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
 .mp-empty {
   margin: 0;
   padding: var(--space-6) var(--space-3);

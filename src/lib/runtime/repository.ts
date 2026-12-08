@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { redact } from "../security/redact";
 import { queryAs } from "../db/client";
+import type { ResolvedCodeMode } from "../gateway/code-modes";
 import { serviceOfModel } from "../gateway/providers";
 import { assertRunTransition, assertStageTransition } from "./state-machine";
 import type {
@@ -561,7 +562,7 @@ export class RuntimeRepository {
       permission?: "ask" | "accept-edits" | "autonomous";
     };
     pinnedModel?: string;
-    executorModel?: string;
+    codeMode?: ResolvedCodeMode;
     autonomy?: "task" | "ask";
   }): Promise<{ run: RunRow; created: boolean }> {
     const id = randomUUID();
@@ -603,9 +604,7 @@ export class RuntimeRepository {
             ? { coding: input.coding }
             : {}),
           ...(input.pinnedModel ? { pinnedModel: input.pinnedModel } : {}),
-          ...(input.executorModel
-            ? { executorModel: input.executorModel }
-            : {}),
+          ...(input.codeMode ? { codeMode: input.codeMode } : {}),
           ...(input.autonomy ? { autonomy: input.autonomy } : {}),
         }),
         input.requestId,
