@@ -13,6 +13,7 @@ import {
   describeModelRef,
   hideModel,
   listGatewayModels,
+  coolingDown,
   modelPenalty,
   noteModelResult,
   resolveGatewayModel,
@@ -23,7 +24,7 @@ import { isOwnProviderId, parseModelRef } from "./providers";
 import {
   candidatesFor,
   FALLBACK_CODES,
-  PROVIDER_WIDE_CODES,
+  failsWholeService,
   tierOf,
 } from "./routing";
 import { structuredWithRepair } from "./structured";
@@ -194,7 +195,7 @@ export class GatewayProvider implements ModelProvider {
    * The model for a role, then the fallbacks: the given ones, else (with
    * autoFallback) listed models that cost the same kind of money (a free pin
    * only falls back to free models): the ones the runtime sync measured
-   * answering first, then the pin's class, two per service at most.
+   * answering first, then the pin's class, three per service at most.
    */
   private async refsFor(role: ModelRole) {
     const panel = this.panel(role);
@@ -229,9 +230,10 @@ export class GatewayProvider implements ModelProvider {
               : model.free === pinnedFree),
         );
         const same = candidatesFor(pool, tierOf(pinned), {
-          limit: 3,
-          perProvider: 2,
+          limit: 6,
+          perProvider: 3,
           penalty: (ref) => modelPenalty(ref),
+          waiting: (ref) => coolingDown(ref),
           lead: verifiedBackup(pool),
         }).map((model) => model.ref);
         if (pinnedFree || freePlanPin) return same;
@@ -245,9 +247,10 @@ export class GatewayProvider implements ModelProvider {
         return [
           ...same,
           ...candidatesFor(free, tierOf(pinned), {
-            limit: 2,
-            perProvider: 1,
+            limit: 3,
+            perProvider: 2,
             penalty: (ref) => modelPenalty(ref),
+            waiting: (ref) => coolingDown(ref),
             lead: verifiedBackup(free),
           }).map((model) => model.ref),
         ];
@@ -337,7 +340,7 @@ export class GatewayProvider implements ModelProvider {
           if (!signal.aborted)
             noteModelResult(ref, { ok: false, firstTokenMs: 0 });
           if (code === "model_not_configured") hideModel(ref);
-          if (PROVIDER_WIDE_CODES.has(code)) skipped.add(serviceOf(ref));
+          if (failsWholeService(code, ref)) skipped.add(serviceOf(ref));
           logAttempt(ref, code, index, refs.length);
           failures.push(error);
           const last = !refs
@@ -400,7 +403,7 @@ export class GatewayProvider implements ModelProvider {
           if (!signal.aborted)
             noteModelResult(ref, { ok: false, firstTokenMs: 0 });
           if (code === "model_not_configured") hideModel(ref);
-          if (PROVIDER_WIDE_CODES.has(code)) skipped.add(serviceOf(ref));
+          if (failsWholeService(code, ref)) skipped.add(serviceOf(ref));
           logAttempt(ref, code, index, refs.length);
           failures.push(error);
           const last = !refs

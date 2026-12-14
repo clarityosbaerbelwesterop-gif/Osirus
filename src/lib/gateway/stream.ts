@@ -8,6 +8,7 @@ import {
   hideModel,
   noteCredentialRejected,
   noteNoCredit,
+  noteRateLimit,
 } from "./models";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
 import {
@@ -340,6 +341,12 @@ async function openStream(
       }
       if (failure.code === "insufficient_credit") {
         noteNoCredit(formatModelRef({ provider: provider.id, model }));
+      }
+      if (failure.code === "rate_limited") {
+        noteRateLimit(
+          formatModelRef({ provider: provider.id, model }),
+          failure.retryAfterMs,
+        );
       }
       if (failure.code === "credential_rejected" && last) {
         // Every key refused. A 403 is about the model asked for: provider

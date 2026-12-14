@@ -4,6 +4,7 @@ import { modelAccessFor, modelAllowed } from "./access";
 import {
   hideModel,
   listGatewayModels,
+  coolingDown,
   modelPenalty,
   verifiedBackup,
   verifiedLead,
@@ -17,7 +18,7 @@ import {
   classifyDifficulty,
   FALLBACK_CODES,
   planTier,
-  PROVIDER_WIDE_CODES,
+  failsWholeService,
   tierOf,
 } from "./routing";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
@@ -73,9 +74,10 @@ export async function botAnswer(input: {
   );
   const candidates: GatewayModel[] = candidatesFor(allowed, tier, {
     coding: input.bot ? botWantsCoding(input.bot) : false,
-    limit: 4,
-    perProvider: 2,
+    limit: 6,
+    perProvider: 3,
     penalty: (ref) => modelPenalty(ref),
+    waiting: (ref) => coolingDown(ref),
     lead: [
       ...ownModels.filter((model) => tierOf(model) === tier).slice(0, 2),
       ...verifiedLead(allowed, tier),
@@ -128,7 +130,7 @@ export async function botAnswer(input: {
     } catch (error) {
       last = codeOf(error);
       if (last === "model_not_configured") hideModel(model.ref);
-      if (PROVIDER_WIDE_CODES.has(last)) skipped.add(model.provider);
+      if (failsWholeService(last, model.ref)) skipped.add(model.provider);
       if (!FALLBACK_CODES.has(last)) break;
     }
   }

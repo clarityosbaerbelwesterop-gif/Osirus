@@ -1,7 +1,7 @@
 import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import type { GatewayModel } from "../gateway/models";
-import { PROVIDER_WIDE_CODES } from "../gateway/routing";
+import { failsWholeService } from "../gateway/routing";
 import { completeGateway } from "../gateway/stream";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
@@ -127,7 +127,7 @@ export function modelPlanner(input: {
         continue;
       } catch (error) {
         const code = (error as { code?: unknown } | null)?.code;
-        if (typeof code === "string" && PROVIDER_WIDE_CODES.has(code))
+        if (typeof code === "string" && failsWholeService(code, model.ref))
           skipped.add(model.provider);
         logPlan(model.ref, "error", code ?? "provider_error");
       }

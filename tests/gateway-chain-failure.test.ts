@@ -243,3 +243,46 @@ describe("a paid pin whose service refuses", () => {
     expect(tried[0]).toBe("acme/premium-70b");
   });
 });
+
+// Production 2026-12-14 (journey run 49400980112): the free run's model,
+// a UnoRouter free model, answered 429; the chain then dropped every other
+// UnoRouter model, NVIDIA was limited too, and the run failed. UnoRouter caps
+// each free model on its own (one request a minute per model and account).
+describe("a UnoRouter free model at its one-a-minute cap", () => {
+  it("leaves the service's other free models open", async () => {
+    process.env.UNOROUTER_API_KEY = "uno-key";
+    const { impl, tried } = gateway((model) =>
+      model === "gpt-6:free"
+        ? new Response("1 request per minute per free model", {
+            status: 429,
+            headers: { "retry-after": "38", "x-ratelimit-limit": "1" },
+          })
+        : model.startsWith("acme/")
+          ? gated()
+          : model.endsWith(":free")
+            ? answer(`from ${model}`)
+            : busy(),
+    );
+    const result = await run("unorouter:gpt-6:free", impl);
+    expect(tried[0]).toBe("gpt-6:free");
+    expect(result).toMatchObject({ text: "from gemma-4-12b:free" });
+  });
+
+  it("waits out the time it asked for behind the other models", async () => {
+    process.env.UNOROUTER_API_KEY = "uno-key";
+    const { coolingDown } = await import("@/lib/gateway/models");
+    const { impl } = gateway((model) =>
+      model === "gpt-6:free"
+        ? new Response("slow down", {
+            status: 429,
+            headers: { "retry-after": "38" },
+          })
+        : answer(`from ${model}`),
+    );
+    await run("unorouter:gpt-6:free", impl);
+    const now = Date.now();
+    expect(coolingDown("unorouter:gpt-6:free", now)).toBe(true);
+    expect(coolingDown("unorouter:gpt-6:free", now + 39_000)).toBe(false);
+    expect(coolingDown("unorouter:gemma-4-12b:free", now)).toBe(false);
+  });
+});

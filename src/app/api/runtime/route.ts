@@ -4,7 +4,7 @@ import { auth, requireAuthConfiguration } from "@/lib/auth/server";
 import { bootstrapProductIdentity } from "@/lib/auth/bootstrap";
 import { executeRuntimeRun } from "@/lib/runtime/executor";
 import { publicRuntimeErrorMessage } from "@/lib/runtime/errors";
-import { encodeSse } from "@/lib/runtime/sse";
+import { encodeSse, keepAlive } from "@/lib/runtime/sse";
 import { runtimeStartSchema, startProductRun } from "@/lib/runtime/start";
 import type { RuntimePacket } from "@/lib/runtime/types";
 import { hasSameOrigin, readJsonBody } from "@/lib/security/request";
@@ -102,6 +102,7 @@ export async function POST(request: Request) {
   }
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      const stopKeepAlive = keepAlive(controller);
       const emit = (packet: RuntimePacket) => {
         // After the browser went away the stream is closed and enqueue
         // throws; the run must not fail because nobody is listening.
@@ -132,6 +133,7 @@ export async function POST(request: Request) {
             });
           })
           .finally(() => {
+            stopKeepAlive();
             try {
               controller.close();
             } catch {
@@ -164,6 +166,7 @@ export async function POST(request: Request) {
           });
         })
         .finally(() => {
+          stopKeepAlive();
           try {
             controller.close();
           } catch {

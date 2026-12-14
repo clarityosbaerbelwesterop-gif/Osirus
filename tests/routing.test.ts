@@ -16,6 +16,8 @@ import {
   classifyDifficulty,
   higherTier,
   PROVIDER_WIDE_CODES,
+  capsEachModel,
+  failsWholeService,
   tierOf,
   wantsReasoning,
 } from "@/lib/gateway/routing";
@@ -284,5 +286,51 @@ describe("one service cannot use up the chain", () => {
       expect(PROVIDER_WIDE_CODES.has(code)).toBe(true);
     expect(PROVIDER_WIDE_CODES.has("timeout")).toBe(false);
     expect(PROVIDER_WIDE_CODES.has("model_not_configured")).toBe(false);
+  });
+});
+
+describe("which failures leave a whole service", () => {
+  it("keeps a UnoRouter free model's rate limit to that model", () => {
+    expect(capsEachModel("unorouter:gpt-6:free")).toBe(true);
+    expect(failsWholeService("rate_limited", "unorouter:gpt-6:free")).toBe(
+      false,
+    );
+  });
+
+  it("lets a rate limit of any other model fail its service", () => {
+    expect(capsEachModel("unorouter:gpt-5.5")).toBe(false);
+    expect(failsWholeService("rate_limited", "unorouter:gpt-5.5")).toBe(true);
+    expect(
+      failsWholeService("rate_limited", "nvidia:nvidia/nemotron-3-ultra"),
+    ).toBe(true);
+    expect(
+      failsWholeService("rate_limited", "openrouter:acme/gratis-70b:free"),
+    ).toBe(true);
+  });
+
+  it("lets a refused key or missing credit fail the service, free model or not", () => {
+    for (const code of ["credential_rejected", "insufficient_credit"])
+      expect(failsWholeService(code, "unorouter:gpt-6:free")).toBe(true);
+    expect(failsWholeService("timeout", "unorouter:gpt-6:free")).toBe(false);
+  });
+});
+
+describe("a model inside its rate-limit wait", () => {
+  it("is asked after the ready models of every class", () => {
+    const waiting = new Set(["openrouter:openai/gpt-5-mini"]);
+    const order = candidatesFor(MODELS, "fast", {
+      waiting: (ref) => waiting.has(ref),
+    }).map((m) => m.id);
+    expect(order.at(-1)).toBe("openai/gpt-5-mini");
+    expect(order[0]).toBe("google/gemini-2.5-flash");
+  });
+
+  it("does not take a slot from a ready model of its service", () => {
+    const order = candidatesFor(MODELS, "top", {
+      perProvider: 2,
+      waiting: (ref) => ref === "openrouter:anthropic/claude-sonnet-4.5",
+    }).map((m) => m.id);
+    expect(order).toHaveLength(2);
+    expect(order).not.toContain("anthropic/claude-sonnet-4.5");
   });
 });
