@@ -140,6 +140,11 @@ export function candidatesFor(
     penalty?: (ref: string) => number;
     /** Tried first, in this order. */
     lead?: readonly GatewayModel[];
+    /**
+     * Models asked only after every other one, e.g. inside the wait their
+     * last rate limit asked for: a ready model of any class answers sooner.
+     */
+    waiting?: (ref: string) => boolean;
   } = {},
 ): GatewayModel[] {
   const order: ModelTier[] =
@@ -168,8 +173,13 @@ export function candidatesFor(
     (model, index) =>
       out.findIndex((other) => other.ref === model.ref) === index,
   );
+  const waits = (model: GatewayModel) => options.waiting?.(model.ref) ?? false;
+  const ordered = [
+    ...unique.filter((model) => !waits(model)),
+    ...unique.filter(waits),
+  ];
   const perService = new Map<string, number>();
-  const spread = unique.filter((model) => {
+  const spread = ordered.filter((model) => {
     if (options.perProvider === undefined) return true;
     const used = perService.get(model.provider) ?? 0;
     perService.set(model.provider, used + 1);
@@ -188,6 +198,24 @@ export const PROVIDER_WIDE_CODES = new Set([
   "credential_rejected",
   "provider_not_configured",
 ]);
+
+/**
+ * Whether a failure of `ref` holds for its service's other models too. A
+ * UnoRouter free model is capped on its own: one request a minute per free
+ * model and account, and its docs answer a 429 with "wait for Retry-After,
+ * then retry or switch models". Production 2026-12-14: three of its free
+ * models answered within seconds of each other's 429, but the chain had
+ * already dropped the whole service after the first one and failed.
+ */
+export function failsWholeService(code: string, ref: string) {
+  if (!PROVIDER_WIDE_CODES.has(code)) return false;
+  return !(code === "rate_limited" && capsEachModel(ref));
+}
+
+/** A model whose rate limit is its own, not its service's. */
+export function capsEachModel(ref: string) {
+  return /^unorouter:.+:free$/.test(ref);
+}
 
 /** Error codes after which the next candidate is tried (before any text). */
 export const FALLBACK_CODES = new Set([

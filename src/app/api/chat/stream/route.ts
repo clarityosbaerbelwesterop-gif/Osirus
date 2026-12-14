@@ -1,3 +1,4 @@
+import { keepAlive } from "@/lib/runtime/sse";
 import { z } from "zod";
 import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
 import { botRecollectionTurns, getAgent } from "@/lib/agents/store";
@@ -46,6 +47,7 @@ import { withOwnProviders } from "@/lib/gateway/providers";
 import {
   hideModel,
   listGatewayModels,
+  coolingDown,
   modelPenalty,
   noteModelResult,
   verifiedBackup,
@@ -60,7 +62,7 @@ import {
   classifyDifficulty,
   FALLBACK_CODES,
   higherTier,
-  PROVIDER_WIDE_CODES,
+  failsWholeService,
   tierOf,
   wantsReasoning,
 } from "@/lib/gateway/routing";
@@ -342,14 +344,16 @@ async function answerChat({
   const thinks = !bot && tier === "top" && wantsReasoning(body.message);
   // The thread's model stays first; then the models the runtime sync measured
   // answering correctly and fast (measured beats ranked), this class's before
-  // the others; then the ranking. Two per service at most, so one limited key
-  // cannot use up every attempt.
+  // the others; then the ranking. Four per service at most: a limited or
+  // unfunded key skips its service's other models at once, and a UnoRouter
+  // free model's own one-a-minute cap leaves its siblings open.
   const candidates: GatewayModel[] = candidatesFor(allowed, tier, {
     coding: bot ? botWantsCoding(bot) : false,
     reasoning: thinks,
-    limit: 5,
-    perProvider: 2,
+    limit: 8,
+    perProvider: 4,
     penalty: (ref) => modelPenalty(ref),
+    waiting: (ref) => coolingDown(ref),
     lead: [
       ...(previous && tierOf(previous) === tier ? [previous] : []),
       // The person's own keys first (bring your own key), best two of the
@@ -584,9 +588,11 @@ async function answerChat({
   );
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      const stopKeepAlive = keepAlive(controller);
       try {
         await answer(controller);
       } finally {
+        stopKeepAlive();
         clearTimeout(timeLimit);
         stopWatch.stop();
         finish();
@@ -778,7 +784,7 @@ async function answerChat({
                 ok: false,
                 firstTokenMs: Date.now() - attemptStarted,
               });
-            if (PROVIDER_WIDE_CODES.has(code))
+            if (failsWholeService(code, model.ref))
               queue = queue.filter((next) => next.provider !== model.provider);
             const another =
               queue.length > 0 &&

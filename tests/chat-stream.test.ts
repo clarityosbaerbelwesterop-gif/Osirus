@@ -512,12 +512,15 @@ describe("POST /api/chat/stream", () => {
     ).toBe(answer);
   });
 
-  it("skips a rate-limited service and answers from another one", async () => {
-    // Live 2026-10-26: every model of one key was rate-limited and the chain
-    // spent all its attempts there, so a new account's "Hallo" got no answer.
+  // UnoRouter caps each free model on its own: one request a minute per
+  // model and account; its docs answer a 429 with "wait for Retry-After, then
+  // retry or switch models".
+  const unoFree = (
+    reply: (call: number, model: string) => Response,
+  ): { chats: string[] } => {
     process.env.UNOROUTER_API_KEY = "uno-test-key";
     resetGatewayModelCache();
-    const chats: string[] = [];
+    const seen = { chats: [] as string[] };
     const base = globalThis.fetch;
     vi.stubGlobal(
       "fetch",
@@ -532,23 +535,91 @@ describe("POST /api/chat/stream", () => {
                 "gpt-oss-20b:free",
               ].map((id) => ({ id })),
             });
-          chats.push(url);
-          return new Response("busy", { status: 429 });
+          const model = String(JSON.parse(String(init?.body)).model);
+          seen.chats.push(model);
+          return reply(seen.chats.length, model);
         }
         return base(input, init);
       },
     );
+    return seen;
+  };
+  const limited = () =>
+    new Response("Rate limit: 1 request per minute for this free model", {
+      status: 429,
+      headers: { "retry-after": "38", "x-ratelimit-limit": "1" },
+    });
+  const text = (events: Record<string, unknown>[]) =>
+    events
+      .filter((e) => e.type === "text")
+      .map((e) => e.text)
+      .join("");
+
+  it("answers from a sibling free model when one UnoRouter free model is rate-limited", async () => {
+    // Production 2026-12-14: the first free model's 429 dropped the whole
+    // service, the other service was limited too, and the bot's answer
+    // failed although UnoRouter's other free models were open.
+    const seen = unoFree((call) =>
+      call === 1
+        ? limited()
+        : sse([{ choices: [{ delta: { content: "Von UnoRouter" } }] }]),
+    );
     try {
       const events = await frames(await post({ message: "Hallo" }));
       expect(events.at(-1)).toMatchObject({ type: "done" });
-      expect(
-        events
-          .filter((e) => e.type === "text")
-          .map((e) => e.text)
-          .join(""),
-      ).toBe(answer);
-      // One refusal is enough to leave that service for this answer.
-      expect(chats).toHaveLength(1);
+      expect(text(events)).toBe("Von UnoRouter");
+      expect(seen.chats).toHaveLength(2);
+      expect(seen.chats[1]).not.toBe(seen.chats[0]);
+    } finally {
+      delete process.env.UNOROUTER_API_KEY;
+      resetGatewayModelCache();
+    }
+  });
+
+  it("asks each limited UnoRouter free model once, then answers from another service", async () => {
+    // Live 2026-10-26: every model of one key was rate-limited; the chain
+    // must still reach another service, without asking a model twice.
+    const seen = unoFree(() => limited());
+    try {
+      const events = await frames(await post({ message: "Hallo" }));
+      expect(events.at(-1)).toMatchObject({ type: "done" });
+      expect(text(events)).toBe(answer);
+      expect(seen.chats).toHaveLength(3);
+      expect(new Set(seen.chats).size).toBe(3);
+    } finally {
+      delete process.env.UNOROUTER_API_KEY;
+      resetGatewayModelCache();
+    }
+  });
+
+  it("puts a free model inside its rate-limit wait behind the others on the next message", async () => {
+    const seen = unoFree((call) =>
+      call === 1
+        ? limited()
+        : sse([{ choices: [{ delta: { content: "Von UnoRouter" } }] }]),
+    );
+    try {
+      await frames(await post({ message: "Hallo" }));
+      const first = seen.chats[0];
+      seen.chats.length = 0;
+      const events = await frames(await post({ message: "Noch eine Frage" }));
+      expect(events.at(-1)).toMatchObject({ type: "done" });
+      expect(seen.chats[0]).not.toBe(first);
+    } finally {
+      delete process.env.UNOROUTER_API_KEY;
+      resetGatewayModelCache();
+    }
+  });
+
+  it("leaves the whole service after one refusal of its key", async () => {
+    const seen = unoFree(
+      () => new Response("invalid api key", { status: 401 }),
+    );
+    try {
+      const events = await frames(await post({ message: "Hallo" }));
+      expect(events.at(-1)).toMatchObject({ type: "done" });
+      expect(text(events)).toBe(answer);
+      expect(seen.chats).toHaveLength(1);
     } finally {
       delete process.env.UNOROUTER_API_KEY;
       resetGatewayModelCache();

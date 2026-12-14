@@ -217,10 +217,17 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
   const streamFrames = async (body: unknown) => {
     const response = await send(page, "/api/chat/stream", body);
     expect(response.status()).toBe(200);
-    return (await response.text())
+    const frames = (await response.text())
       .split("\n\n")
       .filter((chunk) => chunk.startsWith("data: "))
       .map((chunk) => JSON.parse(chunk.slice(6)) as Record<string, unknown>);
+    // The cause of a failed answer, in the log of the run that saw it.
+    const last = frames.at(-1);
+    if (last?.type === "error")
+      console.log(
+        `Stream error: ${String(last.code)} ${String(last.message ?? "").slice(0, 200)}`,
+      );
+    return frames;
   };
 
   let fileSession = "";

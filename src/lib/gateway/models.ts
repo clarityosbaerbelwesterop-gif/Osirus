@@ -344,18 +344,49 @@ export function noteModelResult(
   health.set(ref, list.slice(-12));
 }
 
+// A rate-limited model waits out the time its service asked for (Retry-After)
+// behind every other candidate; without one, a UnoRouter free model waits its
+// documented one-minute window and others half of that.
+const COOLING_MAX_MS = 10 * 60 * 1000;
+const COOLING_PENALTY = 100;
+const cooling = new Map<string, number>();
+
+export function noteRateLimit(
+  ref: string,
+  waitMs: number | undefined,
+  now = Date.now(),
+) {
+  const fallback = /^unorouter:.+:free$/.test(ref) ? 60_000 : 30_000;
+  const wait = Math.min(
+    Math.max(waitMs && Number.isFinite(waitMs) ? waitMs : fallback, 1_000),
+    COOLING_MAX_MS,
+  );
+  cooling.set(ref, Math.max(cooling.get(ref) ?? 0, now + wait));
+}
+
+/** Whether a model is inside the wait its last rate limit asked for. */
+export function coolingDown(ref: string, now = Date.now()) {
+  const until = cooling.get(ref);
+  if (until === undefined) return false;
+  if (until > now) return true;
+  cooling.delete(ref);
+  return false;
+}
+
 /** Rank penalty for a model that failed or answered slowly in the last minutes. */
 export function modelPenalty(ref: string, now = Date.now()) {
+  const cool = coolingDown(ref, now) ? COOLING_PENALTY : 0;
   const list = (health.get(ref) ?? []).filter(
     (row) => now - row.at < HEALTH_MS,
   );
-  if (!list.length) return 0;
+  if (!list.length) return cool;
   const failures = list.filter((row) => !row.ok).length;
   const ok = list.filter((row) => row.ok);
   const average = ok.length
     ? ok.reduce((sum, row) => sum + row.ms, 0) / ok.length
     : 0;
   return (
+    cool +
     Math.min(failures, 3) * 20 +
     (average > 15_000 ? 20 : average > 8_000 ? 10 : 0)
   );
@@ -697,6 +728,7 @@ export function resetGatewayModelCache() {
   hidden.clear();
   rejected.clear();
   health.clear();
+  cooling.clear();
   unfunded.clear();
   resetProviderCredit();
 }
