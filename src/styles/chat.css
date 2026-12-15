@@ -996,7 +996,8 @@ button.run-result:hover {
   font-size: var(--text-xs);
 }
 
-.coding-picks label {
+/* Direct children only: the model picker's search box is a label too. */
+.coding-picks > label {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

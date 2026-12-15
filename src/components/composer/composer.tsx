@@ -143,7 +143,7 @@ export const Composer = forwardRef<
           }
           disabled={props.running}
           rows={1}
-          aria-describedby="composer-hint"
+          aria-describedby={props.running ? undefined : "composer-hint"}
         />
         {props.attachments?.length ? (
           <ul className="composer-files" aria-label="Angehängte Dateien">
@@ -212,11 +212,14 @@ export const Composer = forwardRef<
             ) : null}
           </div>
           <div className="composer-controls">
-            <span id="composer-hint" className="composer-hint">
-              {chrome === "agent"
-                ? "Enter startet · Shift+Enter neue Zeile"
-                : "Enter sendet · Shift+Enter neue Zeile"}
-            </span>
+            {/* A locked box takes no keys: the hint would only mislead. */}
+            {props.running ? null : (
+              <span id="composer-hint" className="composer-hint">
+                {chrome === "agent"
+                  ? "Enter startet · Shift+Enter neue Zeile"
+                  : "Enter sendet · Shift+Enter neue Zeile"}
+              </span>
+            )}
             {props.running ? (
               <button
                 type="button"

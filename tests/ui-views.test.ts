@@ -32,6 +32,7 @@ import {
   visibleGroups,
 } from "../src/lib/ui/workbench-view";
 import { Markdown } from "../src/components/chat/markdown";
+import { Composer } from "../src/components/composer/composer";
 import { repositoryInObjective } from "../src/lib/coding/repository-ref";
 
 const NOW = Date.parse("2026-09-23T12:00:00.000Z");
@@ -339,7 +340,7 @@ describe("run view", () => {
     expect(view.doneCount).toBe(1);
     expect(view.totalCount).toBe(3);
     expect(view.current?.name).toBe("Change the code");
-    expect(view.currentStep).toBe("Edited a.ts");
+    expect(view.currentStep).toBe("Wartet auf deine Freigabe");
     expect(view.evidence).toHaveLength(1);
     expect(view.pendingApprovals).toHaveLength(1);
     expect(view.stages[0]!.durationMs).toBe(60_000);
@@ -386,6 +387,48 @@ describe("run view", () => {
     );
     expect(view.failure?.stage).toBe("Answer");
     expect(view.failure?.message).toContain("drosselt gerade die Anfragen");
+  });
+
+  it("says a live run waits for the person's decision, and names its last step once decided", () => {
+    // Arrange
+    const events = [
+      {
+        id: "e1",
+        runId: "run-1",
+        sequence: 1,
+        type: "workspace.checks_passed",
+        visibility: "user" as const,
+        summary: "Tests, Typprüfung bestanden",
+        at: at(1),
+        data: {},
+      },
+    ];
+    const request = {
+      id: "a1",
+      status: "requested",
+      risk: "high",
+      action: "tool:git.deliver",
+      request: { toolId: "git.deliver" },
+      expires_at: at(-10),
+    };
+
+    // Act
+    const waiting = deriveRunView(
+      snapshot({ stages, events, approvals: [request] }),
+      NOW,
+    );
+    const decided = deriveRunView(
+      snapshot({
+        stages,
+        events,
+        approvals: [{ ...request, status: "approved" }],
+      }),
+      NOW,
+    );
+
+    // Assert
+    expect(waiting.currentStep).toBe("Wartet auf deine Freigabe");
+    expect(decided.currentStep).toBe("Tests, Typprüfung bestanden");
   });
 });
 
@@ -644,5 +687,37 @@ describe("a finished run's results", () => {
       { id: "a5", title: "scrape.py", kind: "code" },
     ]);
     expect(runResults(undefined)).toEqual([]);
+  });
+});
+
+describe("the message box", () => {
+  const box = (running: boolean) =>
+    renderToStaticMarkup(
+      createElement(Composer, {
+        value: "",
+        onChange: () => {},
+        onSubmit: () => {},
+        onCancel: () => {},
+        onRetry: null,
+        onRegenerate: null,
+        running,
+        cancelling: false,
+        error: null,
+        chrome: "agent",
+        approvalAnchor: null,
+      }),
+    );
+
+  it("offers its keys while idle and drops the hint while a run holds the box", () => {
+    // Arrange, Act
+    const idle = box(false);
+    const busy = box(true);
+
+    // Assert
+    expect(idle).toContain("Enter startet · Shift+Enter neue Zeile");
+    expect(idle).toContain('aria-describedby="composer-hint"');
+    expect(busy).not.toContain("Enter startet");
+    expect(busy).not.toContain("composer-hint");
+    expect(busy).toContain("Stopp");
   });
 });

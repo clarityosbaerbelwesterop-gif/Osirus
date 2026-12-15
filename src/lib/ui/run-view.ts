@@ -66,6 +66,9 @@ export type RunView = {
 /** Artifacts the runtime keeps for itself, not results for the person. */
 const INTERNAL_ARTIFACTS = new Set(["verification", "task_analysis"]);
 
+/** What a live run's current step says while it waits for the person. */
+export const WAITING_STEP = "Wartet auf deine Freigabe";
+
 /** The run's results: every artifact except the runtime's own records. */
 export function runResults(artifacts: RunSnapshot["artifacts"] | undefined) {
   return (artifacts ?? [])
@@ -187,6 +190,10 @@ export function deriveRunView(
     };
   }
 
+  // A run held for the person's decision says so, not what it did last.
+  const pendingApprovals = approvals.filter((approval) => approval.decidable);
+  const waiting = pendingApprovals.length > 0;
+
   const memoryEvent = snapshot.events.find(
     (event) => event.type === "memory.retrieved",
   );
@@ -207,9 +214,13 @@ export function deriveRunView(
     totalCount: stages.length,
     progress: stages.length ? doneCount / stages.length : 0,
     current,
-    currentStep: live ? (userEvents.at(-1)?.summary ?? null) : null,
+    currentStep: live
+      ? waiting
+        ? WAITING_STEP
+        : (userEvents.at(-1)?.summary ?? null)
+      : null,
     evidence,
-    pendingApprovals: approvals.filter((approval) => approval.decidable),
+    pendingApprovals,
     approvals,
     failure,
     memoryCount: num(memoryEvent?.data, "count"),

@@ -559,6 +559,10 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-lg);
+  /* Its own type, whatever form row it opens from (Code's pickers are xs). */
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   transform-origin: bottom left;
   animation: ac-pop-in 220ms var(--ease-spring) both;
 }
@@ -1342,7 +1346,7 @@
   padding: 0;
 }
 
-.code-composer .coding-picks label,
+.code-composer .coding-picks > label,
 .code-composer .coding-model {
   gap: var(--space-1);
   color: var(--color-text-subtle);

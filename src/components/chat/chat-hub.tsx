@@ -689,7 +689,8 @@ export function ChatHub(props: {
     [snapshot],
   );
   const liveView = useMemo(() => {
-    if (!view || !view.live) return view;
+    // A pending decision outranks the last activity line.
+    if (!view || !view.live || view.pendingApprovals.length) return view;
     const latest = activities.at(-1)?.label;
     return latest ? { ...view, currentStep: latest } : view;
   }, [activities, view]);
