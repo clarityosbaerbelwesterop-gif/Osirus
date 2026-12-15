@@ -110,6 +110,11 @@ export class WorkspaceSession {
     readToken?: string | null;
     fixture?: Array<{ path: string; content: string }>;
     install?: boolean;
+    /**
+     * The run works on the agent engine (lib/engine): its port is exposed
+     * and the relay it calls for models is reachable.
+     */
+    engine?: { port: number; allowHosts: string[] } | null;
     signal?: AbortSignal;
   }): Promise<{ session: WorkspaceSession; created: boolean }> {
     const existing = await input.store.load(input.runId);
@@ -140,9 +145,16 @@ export class WorkspaceSession {
     const handle = await input.driver.create({
       name,
       persistent: true,
-      ports: [PREVIEW_PORT],
+      ports: input.engine ? [PREVIEW_PORT, input.engine.port] : [PREVIEW_PORT],
       timeoutMs: 30 * 60 * 1000,
-      allowedDomains: WORKSPACE_ALLOWED_DOMAINS,
+      allowedDomains: input.engine
+        ? [
+            ...new Set([
+              ...WORKSPACE_ALLOWED_DOMAINS,
+              ...input.engine.allowHosts,
+            ]),
+          ]
+        : WORKSPACE_ALLOWED_DOMAINS,
       signal: input.signal,
     });
     const workspace = new CodingWorkspace(handle, secrets);

@@ -59,6 +59,12 @@ const schema = z.object({
   // Comma-separated sign-in emails that use every listed model without the
   // free plan's model lock or the usage windows (the operator's own keys).
   OSIRUS_OWNER_EMAILS: z.string().min(3).max(2000).optional(),
+  // Who runs Code on the agent engine (lib/engine): nobody ("off", the
+  // default), the owner sign-ins above ("owners"), or everyone ("all").
+  // Everyone else -- and any run the engine cannot take -- keeps the loop.
+  // Read by engine/flag.ts: any other value is "off" (a typo never stops
+  // the app from starting).
+  OSIRUS_CODE_ENGINE: z.string().max(20).optional(),
   LAB_FALLBACK_MODEL_ROUGE: z.string().min(1).optional(),
   LAB_FALLBACK_MODEL_QUASNIR: z.string().min(1).optional(),
   LAB_FALLBACK_MODEL_DARUS: z.string().min(1).optional(),

@@ -117,6 +117,14 @@ function commandText(row: Record<string, unknown>) {
     const args = Array.isArray(row.args)
       ? row.args.filter((item): item is string => typeof item === "string")
       : [];
+    // A shell command (the Code engine's, lib/engine/steps.ts) is the
+    // command itself, sent in pieces: shown as one line, without the shell.
+    if (
+      (row.cmd === "bash" || row.cmd === "sh") &&
+      (args[0] === "-c" || args[0] === "-lc") &&
+      args.length > 1
+    )
+      return clean(args.slice(1).join(""));
     return clean([row.cmd.trim(), ...args].join(" "));
   }
   if (typeof row.commandId === "string" && row.commandId.trim())

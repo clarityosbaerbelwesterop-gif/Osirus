@@ -356,6 +356,12 @@ export class CodingArm extends BaseArm {
         "repo:read",
       ).catch(() => null);
     }
+    // A run on the agent engine: its workspace exposes the engine's port
+    // and may reach the relay (lib/engine).
+    const { engineWorkspace } = await import("../engine/coding-engine");
+    const engine = await engineWorkspace(context.identity.userId).catch(
+      () => null,
+    );
     try {
       const { session, created } = await WorkspaceSession.open({
         driver,
@@ -370,6 +376,7 @@ export class CodingArm extends BaseArm {
             ? DEMO_FILES
             : (context.runtime.stores?.fixture?.() ??
               fixtureOf(context.work.stageInput)),
+        engine,
         signal: context.signal,
       });
       const map = session.record.repositoryMap;
@@ -537,6 +544,18 @@ export class CodingArm extends BaseArm {
       ],
     });
     try {
+      // The agent engine, where it is on for this person (engine/flag.ts);
+      // a run it cannot take continues on the loop below.
+      const { codeEngineAnswer } = await import("../engine/coding-engine");
+      const engine = await codeEngineAnswer({
+        context,
+        armId: this.id,
+        role: this.modelRole(),
+        session,
+        toolbox,
+        grant,
+      });
+      if (engine) return engine;
       return await this.loopAnswer(context, toolbox);
     } finally {
       await toolbox.dispose();
