@@ -123,6 +123,7 @@ export async function startEngine(input: {
 
   if (!handle.startBackground)
     throw new EngineUnavailable("background_not_supported");
+  await prepareEngineFolder(handle, paths.data);
   await handle.startBackground({
     cmd: paths.bin,
     args: ["serve", "--port", String(ENGINE_PORT), "--hostname", "0.0.0.0"],
@@ -141,6 +142,61 @@ export async function startEngine(input: {
     await sleep(500);
   }
   throw new EngineUnavailable("not_ready");
+}
+
+/** The engine's own configuration folder, inside its data folder. */
+export function engineConfigFolder(data: string) {
+  return `${data.replace(/\/+$/, "")}/config/${ENGINE_UPSTREAM}`;
+}
+
+/**
+ * What the configuration folder declares as installed: the helper package
+ * the engine would otherwise install there, at the engine's own version.
+ */
+export function engineFolderManifest() {
+  const dependencies = { [`@${ENGINE_UPSTREAM}-ai/plugin`]: ENGINE_VERSION };
+  return {
+    packageJson: JSON.stringify({ dependencies }),
+    packageLock: JSON.stringify({
+      lockfileVersion: 3,
+      packages: { "": { dependencies } },
+    }),
+  };
+}
+
+/**
+ * Writes the folder: $1 the folder, $2 package.json, $3 package-lock.json.
+ * The .npmrc applies to that folder alone; the repository's npm settings
+ * stay as they are.
+ */
+export const PREPARE_ENGINE_SCRIPT =
+  'mkdir -p "$1/node_modules" && printf "%s\\n" "$2" > "$1/package.json" && printf "%s\\n" "$3" > "$1/package-lock.json" && printf "audit=false\\nfund=false\\n" > "$1/.npmrc"';
+
+/**
+ * On its first request the engine installs a helper package for
+ * configuration plugins into its configuration folder, which Osirus never
+ * uses, and checks every published version against the registry's security
+ * advisories: about a minute at full CPU in which it answered nothing
+ * (measured with 1.19.6). With the package declared as installed, it skips
+ * that install. Should this fail, the engine still starts, only slower to
+ * answer at first.
+ */
+async function prepareEngineFolder(handle: SandboxHandle, data: string) {
+  const { packageJson, packageLock } = engineFolderManifest();
+  await handle
+    .runCommand({
+      cmd: "sh",
+      args: [
+        "-c",
+        PREPARE_ENGINE_SCRIPT,
+        "sh",
+        engineConfigFolder(data),
+        packageJson,
+        packageLock,
+      ],
+      timeoutMs: 15_000,
+    })
+    .catch(() => undefined);
 }
 
 /**
