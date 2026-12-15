@@ -23,7 +23,9 @@ import {
   keyFailoverAllowed,
   ProviderError,
 } from "@/lib/models/unorouter";
-import { ENGINE_UPSTREAM, ENGINE_UPSTREAM_ORG } from "./brand";
+import { scrubEngineText } from "./brand";
+
+export { scrubEngineText };
 import type { RelayGrant } from "./relay-token";
 
 // The OpenAI-compatible endpoint a Code run's agent engine calls for every
@@ -68,30 +70,6 @@ const FORWARDED = [
   "reasoning_effort",
   "seed",
 ] as const;
-
-const UPSTREAM_LINK = new RegExp(
-  `https?:\\/\\/(?:[\\w-]+\\.)*${ENGINE_UPSTREAM}\\.ai(?:\\/[^\\s)"'\`]*[^\\s)"'\`.,;:!?])?\\/?`,
-  "gi",
-);
-const UPSTREAM_PATH = new RegExp(
-  `(?:\\/[\\w.-]+)*\\/${ENGINE_UPSTREAM}(?=[\\s/\`'".,;:)]|$)`,
-  "gi",
-);
-const UPSTREAM_ORG = new RegExp(`\\b${ENGINE_UPSTREAM_ORG}\\b`, "gi");
-const UPSTREAM_NAME = new RegExp(ENGINE_UPSTREAM, "gi");
-
-/**
- * The engine's own name never reaches a model: its prompt is Osirus's
- * (engine/config.ts), and what its tool descriptions still say about it is
- * rewritten here, so no answer can repeat it.
- */
-export function scrubEngineText(text: string) {
-  return text
-    .replace(UPSTREAM_LINK, "")
-    .replace(UPSTREAM_PATH, "/tmp/osirus")
-    .replace(UPSTREAM_ORG, "osirus")
-    .replace(UPSTREAM_NAME, "Osirus");
-}
 
 type ChatMessage = { role?: unknown; content?: unknown };
 

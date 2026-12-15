@@ -1,0 +1,787 @@
+import { describe, expect, it } from "vitest";
+import {
+  EngineSessionMissing,
+  EngineUnavailable,
+  type EngineAsk,
+  type EngineClient,
+  type EngineMessage,
+  type EnginePart,
+} from "@/lib/engine/client";
+import { engineRules, type EngineAction } from "@/lib/engine/config";
+import {
+  CONTINUE_TEXT,
+  GRANT_REFRESH_MS,
+  RESUME_TEXT,
+  RULES_TEXT,
+  driveEngine,
+  newEngineState,
+  noteText,
+  type EngineDriverDeps,
+  type EngineState,
+} from "@/lib/engine/driver";
+import type { EngineStep } from "@/lib/engine/steps";
+
+// One Code run on the engine, slice by slice, against a scripted engine:
+// it starts the engine and sends the task, records each finished call as a
+// step, answers the calls it asks about from Osirus's approvals (waiting
+// for a person across slices), forwards the person's notes, follows the
+// permission switch, recovers a restarted engine or a lost session, hands
+// the slice back at its deadline, and delivers the finished work.
+
+const ROOT = "/vercel/sandbox/repo";
+const TASK = "Aufgabe:\nBehebe den Fehler im Login.";
+const START = 1_000_000;
+
+type ToolPart = Extract<EnginePart, { type: "tool" }>;
+
+function bash(id: string, command: string, status: "running" | "completed") {
+  const state: ToolPart["state"] =
+    status === "running"
+      ? { status, input: { command }, time: { start: 1 } }
+      : {
+          status,
+          input: { command },
+          output: "ok\n",
+          metadata: { output: "ok\n", exit: 0 },
+          time: { start: 1, end: 2 },
+        };
+  return {
+    id,
+    messageID: "msg_a",
+    type: "tool",
+    callID: `call_${id}`,
+    tool: "bash",
+    state,
+  } satisfies ToolPart;
+}
+
+function edit(id: string): ToolPart {
+  return {
+    id,
+    messageID: "msg_a",
+    type: "tool",
+    callID: `call_${id}`,
+    tool: "edit",
+    state: {
+      status: "completed",
+      input: {
+        filePath: `${ROOT}/src/login.ts`,
+        oldString: "a",
+        newString: "b",
+      },
+      output: "Edit applied successfully.",
+      metadata: { diff: "@@ -1 +1 @@\n-a\n+b\n" },
+      time: { start: 1, end: 2 },
+    },
+  };
+}
+
+function assistant(
+  id: string,
+  parts: EnginePart[],
+  finish = "tool-calls",
+  error: EngineMessage["info"]["error"] = null,
+): EngineMessage {
+  return {
+    info: {
+      id,
+      role: "assistant",
+      finish,
+      error,
+      time: { created: 1, completed: 2 },
+    },
+    parts,
+  };
+}
+
+function user(id: string, text: string): EngineMessage {
+  return {
+    info: { id, role: "user", time: { created: 1 } },
+    parts: [{ id: `${id}_t`, messageID: id, type: "text", text }],
+  };
+}
+
+function answered(text: string, parts: EnginePart[] = []): EngineMessage[] {
+  return [
+    user("u1", TASK),
+    assistant("a1", parts),
+    assistant(
+      "a2",
+      [{ id: "x1", messageID: "a2", type: "text", text }],
+      "stop",
+    ),
+  ];
+}
+
+function askFor(id: string, callID: string, command: string): EngineAsk {
+  return {
+    id,
+    sessionID: "ses_1",
+    permission: "bash",
+    patterns: [command],
+    metadata: { command },
+    tool: { messageID: "msg_a", callID },
+  };
+}
+
+/** An engine that does what each test scripts, and remembers what it was told. */
+function fakeEngine() {
+  const engine = {
+    sessions: 0,
+    busy: false,
+    asks: [] as EngineAsk[],
+    messages: [] as EngineMessage[],
+    /** status() calls that fail as if the engine were down. */
+    down: 0,
+    /** The session is gone (its data was lost). */
+    missing: false,
+    prompts: [] as Array<{ session: string; text: string }>,
+    replies: [] as Array<{ id: string; reply: string; message?: string }>,
+    rules: [] as Array<{ session: string; permission: unknown }>,
+    created: [] as Array<{ title: string; permission: unknown }>,
+    aborted: [] as string[],
+    /** status() calls an aborted turn still shows as busy. */
+    winding: 0,
+    /** Whether the session was busy when each prompt came. */
+    promptBusy: [] as boolean[],
+    /** What the engine does when a prompt comes (scripted per test). */
+    onPrompt: undefined as undefined | ((text: string) => void),
+    client: undefined as unknown as EngineClient,
+  };
+  engine.client = {
+    health: async () => ({ healthy: true, version: "test" }),
+    createSession: async (body) => {
+      engine.created.push(body);
+      engine.sessions += 1;
+      engine.missing = false;
+      return { id: `ses_${engine.sessions}` };
+    },
+    updatePermission: async (session, permission) => {
+      if (engine.missing) throw new EngineSessionMissing();
+      engine.rules.push({ session, permission });
+    },
+    prompt: async (session, body) => {
+      if (engine.missing) throw new EngineSessionMissing();
+      engine.prompts.push({ session, text: body.text });
+      engine.promptBusy.push(engine.busy);
+      engine.onPrompt?.(body.text);
+    },
+    status: async () => {
+      if (engine.down > 0) {
+        engine.down -= 1;
+        throw new EngineUnavailable("http_502");
+      }
+      if (engine.winding > 0) {
+        engine.winding -= 1;
+        if (engine.winding === 0) engine.busy = false;
+      }
+      return engine.busy
+        ? { [`ses_${engine.sessions}`]: { type: "busy" } }
+        : {};
+    },
+    asks: async () => engine.asks,
+    reply: async (id, reply, message) => {
+      engine.replies.push({ id, reply, message });
+      engine.asks = engine.asks.filter((ask) => ask.id !== id);
+    },
+    messages: async () => {
+      if (engine.missing) throw new EngineSessionMissing();
+      return engine.messages;
+    },
+    abort: async (session) => {
+      engine.aborted.push(session);
+      // The turn ends a moment later, and the calls it asked about with it.
+      if (engine.busy) engine.winding = 2;
+      engine.asks = engine.asks.filter((ask) => ask.sessionID !== session);
+    },
+  };
+  return engine;
+}
+
+type Engine = ReturnType<typeof fakeEngine>;
+
+/** The driver's dependencies on a fake clock; `script` runs one entry per poll. */
+function harness(
+  engine: Engine,
+  options: {
+    started?: boolean;
+    script?: Array<() => void>;
+    deps?: Partial<EngineDriverDeps>;
+  } = {},
+) {
+  let clock = START;
+  let polls = 0;
+  const steps: EngineStep[] = [];
+  const starts: boolean[] = [];
+  const deps: EngineDriverDeps = {
+    start: async ({ restart }) => {
+      starts.push(restart);
+      return {
+        client: engine.client,
+        root: ROOT,
+        started: restart || (options.started ?? true),
+      };
+    },
+    decide: async () => "ask",
+    approve: async () => "approved",
+    notes: async () => [],
+    step: async (step) => {
+      steps.push(step);
+    },
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+      options.script?.[polls]?.();
+      polls += 1;
+    },
+    ...options.deps,
+  };
+  return {
+    deps,
+    steps,
+    starts,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+    now: () => clock,
+  };
+}
+
+function drive(
+  run: ReturnType<typeof harness>,
+  state: EngineState | undefined,
+  options: { seconds?: number; signal?: AbortSignal; isYield?: boolean } = {},
+) {
+  return driveEngine({
+    state,
+    title: "Behebe den Fehler im Login.",
+    task: TASK,
+    deadline: run.now() + (options.seconds ?? 30) * 1000,
+    signal: options.signal ?? new AbortController().signal,
+    isYield: () => options.isYield ?? true,
+    deps: run.deps,
+  });
+}
+
+describe("a Code run on the engine", () => {
+  it("starts the engine, sends the task once and records each finished call once", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "npm test", "completed")]),
+    ];
+    const run = harness(engine, {
+      script: [
+        () => undefined,
+        () => {
+          engine.busy = false;
+          engine.messages = answered("Fehler behoben.", [
+            bash("b1", "npm test", "completed"),
+          ]);
+        },
+      ],
+    });
+
+    const { outcome, state } = await drive(run, undefined);
+
+    expect(outcome).toEqual({ kind: "complete", answer: "Fehler behoben." });
+    expect(engine.created).toHaveLength(1);
+    expect(engine.prompts).toEqual([{ session: "ses_1", text: TASK }]);
+    expect(run.steps.map((step) => step.partId)).toEqual(["b1"]);
+    expect(state.steps).toBe(1);
+  });
+
+  it("gives the session the rules of the person's permission", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    const run = harness(engine, {
+      deps: {
+        decide: async (toolId) =>
+          toolId === "workspace.replace" ? "allow" : "ask",
+      },
+    });
+
+    await drive(run, undefined);
+
+    expect(engine.created[0]?.permission).toEqual(
+      expect.arrayContaining([
+        { permission: "edit", pattern: "*", action: "allow" },
+        { permission: "bash", pattern: "*", action: "ask" },
+        { permission: "websearch", pattern: "*", action: "deny" },
+      ]),
+    );
+  });
+
+  it("answers a call the engine asks about once Osirus approves it", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "npm ci", "running")]),
+    ];
+    engine.asks = [askFor("per_1", "call_b1", "npm ci")];
+    const asked: Array<{ toolId: string; input: Record<string, unknown> }> = [];
+    const run = harness(engine, {
+      deps: {
+        approve: async (call) => {
+          asked.push(call);
+          return "approved";
+        },
+      },
+    });
+
+    await drive(run, undefined, { seconds: 3 });
+
+    expect(asked).toEqual([
+      {
+        toolId: "workspace.run",
+        input: { cmd: "bash", args: ["-c", "npm ci"] },
+      },
+    ]);
+    expect(engine.replies).toEqual([
+      { id: "per_1", reply: "once", message: undefined },
+    ]);
+  });
+
+  it("parks while a person decides, then answers the same call on resume", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "npm ci", "running")]),
+    ];
+    engine.asks = [askFor("per_1", "call_b1", "npm ci")];
+    let decision: "pending" | "approved" = "pending";
+    const first = harness(engine, {
+      deps: { approve: async () => decision },
+    });
+
+    const parked = await drive(first, undefined);
+
+    expect(parked.outcome).toEqual({ kind: "waiting" });
+    expect(parked.state.pending).toEqual({
+      askId: "per_1",
+      toolId: "workspace.run",
+      input: { cmd: "bash", args: ["-c", "npm ci"] },
+    });
+    expect(engine.replies).toEqual([]);
+
+    decision = "approved";
+    const second = harness(engine, {
+      started: false,
+      deps: { approve: async () => decision },
+      script: [
+        () => {
+          engine.busy = false;
+          engine.messages = answered("Abhängigkeiten installiert.");
+        },
+      ],
+    });
+    const resumed = await drive(second, parked.state);
+
+    expect(engine.replies).toEqual([
+      { id: "per_1", reply: "once", message: undefined },
+    ]);
+    expect(resumed.outcome).toEqual({
+      kind: "complete",
+      answer: "Abhängigkeiten installiert.",
+    });
+    expect(resumed.state.pending).toBeUndefined();
+    // The task was sent once, in the first slice.
+    expect(engine.prompts).toEqual([{ session: "ses_1", text: TASK }]);
+  });
+
+  it("tells the engine what the person wrote when they turned a call down", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "npm i", "running")]),
+    ];
+    engine.asks = [askFor("per_1", "call_b1", "npm i")];
+    const run = harness(engine, {
+      deps: { approve: async () => ({ rejected: "Nimm lieber pnpm" }) },
+    });
+
+    await drive(run, undefined, { seconds: 2 });
+
+    expect(engine.replies).toHaveLength(1);
+    expect(engine.replies[0]).toMatchObject({ id: "per_1", reply: "reject" });
+    expect(engine.replies[0]?.message).toContain("Nimm lieber pnpm");
+  });
+
+  it("refuses a call the workspace does not allow, so the engine finds another way", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "curl x", "running")]),
+    ];
+    engine.asks = [askFor("per_1", "call_b1", "curl x")];
+    const run = harness(engine, {
+      deps: { approve: async () => ({ denied: "policy_denied" }) },
+    });
+
+    await drive(run, undefined, { seconds: 2 });
+
+    expect(engine.replies[0]).toMatchObject({ reply: "reject" });
+    expect(engine.replies[0]?.message).toContain("nicht erlaubt");
+  });
+
+  it("forwards each note of the person once while it works", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    const run = harness(engine, {
+      deps: {
+        notes: async (after) =>
+          [{ sequence: 5, text: "Bitte auch Tests schreiben" }].filter(
+            (note) => note.sequence > after,
+          ),
+      },
+    });
+
+    const { state } = await drive(run, undefined, { seconds: 12 });
+
+    expect(engine.prompts).toEqual([
+      { session: "ses_1", text: TASK },
+      { session: "ses_1", text: noteText("Bitte auch Tests schreiben") },
+    ]);
+    expect(state.notesSeen).toBe(5);
+  });
+
+  it("follows a looser permission while it works, without ending the turn", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    let bashAction: EngineAction = "ask";
+    const run = harness(engine, {
+      deps: {
+        decide: async (toolId) =>
+          toolId === "workspace.run" ? bashAction : "allow",
+      },
+      script: [
+        () => {
+          bashAction = "allow";
+        },
+      ],
+    });
+
+    await drive(run, undefined, { seconds: 20 });
+
+    expect(engine.rules).toHaveLength(1);
+    expect(engine.rules[0]?.permission).toEqual(
+      expect.arrayContaining([
+        { permission: "bash", pattern: "*", action: "allow" },
+      ]),
+    );
+    expect(engine.aborted).toEqual([]);
+    expect(engine.prompts).toEqual([{ session: "ses_1", text: TASK }]);
+  });
+
+  it("ends the running turn when the permission gets stricter, and goes on under the new rules", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    let bashAction: EngineAction = "allow";
+    const run = harness(engine, {
+      deps: {
+        decide: async (toolId) =>
+          toolId === "workspace.run" ? bashAction : "allow",
+      },
+      script: [
+        () => {
+          bashAction = "ask";
+        },
+      ],
+    });
+
+    await drive(run, undefined, { seconds: 20 });
+
+    // The engine holds a turn's rules until the turn ends.
+    expect(engine.aborted).toEqual(["ses_1"]);
+    expect(engine.rules.at(-1)?.permission).toEqual(
+      expect.arrayContaining([
+        { permission: "bash", pattern: "*", action: "ask" },
+      ]),
+    );
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([
+      TASK,
+      RULES_TEXT,
+    ]);
+    // Only once the aborted turn has ended: a prompt right after an abort
+    // hangs the engine.
+    expect(engine.promptBusy.at(-1)).toBe(false);
+  });
+
+  it("waits on the call asked again when a stricter permission ended the turn it waited in", async () => {
+    const engine = fakeEngine();
+    engine.sessions = 1;
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "npm ci", "running")]),
+    ];
+    engine.asks = [askFor("per_1", "call_b1", "npm ci")];
+    engine.onPrompt = (text) => {
+      if (text !== RULES_TEXT) return;
+      // The turn under the new rules asks for the same call again.
+      engine.busy = true;
+      engine.asks = [askFor("per_2", "call_b2", "npm ci")];
+    };
+    const state: EngineState = {
+      ...newEngineState(),
+      sessionId: "ses_1",
+      rulesKey: JSON.stringify(engineRules({ edit: "allow", bash: "ask" })),
+      pending: {
+        askId: "per_1",
+        toolId: "workspace.run",
+        input: { cmd: "bash", args: ["-c", "npm ci"] },
+      },
+    };
+    const run = harness(engine, {
+      started: false,
+      deps: { decide: async () => "ask", approve: async () => "pending" },
+    });
+
+    const { outcome, state: after } = await drive(run, state);
+
+    expect(engine.aborted).toEqual(["ses_1"]);
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([RULES_TEXT]);
+    expect(outcome).toEqual({ kind: "waiting" });
+    expect(after.pending?.askId).toBe("per_2");
+  });
+
+  it("hands the slice back at its deadline and resumes without sending the task again", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    const first = harness(engine);
+
+    const slice = await drive(first, undefined, { seconds: 5 });
+
+    expect(slice.outcome).toEqual({ kind: "progress" });
+    const second = harness(engine, {
+      started: false,
+      script: [
+        () => {
+          engine.busy = false;
+          engine.messages = answered("Fertig.");
+        },
+      ],
+    });
+    const resumed = await drive(second, slice.state);
+
+    expect(resumed.outcome).toEqual({ kind: "complete", answer: "Fertig." });
+    expect(engine.created).toHaveLength(1);
+    expect(engine.prompts).toEqual([{ session: "ses_1", text: TASK }]);
+  });
+
+  it("restarts an engine that stopped answering and tells it to continue", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    engine.down = 3;
+    const run = harness(engine);
+
+    const { outcome, state } = await drive(run, undefined);
+
+    expect(run.starts).toEqual([false, true]);
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([
+      TASK,
+      CONTINUE_TEXT,
+    ]);
+    expect(state.restarts).toBe(1);
+    expect(outcome).toEqual({ kind: "complete", answer: "Fertig." });
+  });
+
+  it("opens a lost session again with the task and a note that part may be done", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    const run = harness(engine, {
+      script: [
+        () => {
+          engine.missing = true;
+        },
+      ],
+    });
+
+    const { state } = await drive(run, undefined, { seconds: 4 });
+
+    expect(engine.created).toHaveLength(2);
+    expect(engine.prompts.at(-1)).toEqual({
+      session: "ses_2",
+      text: `${TASK}\n\n${RESUME_TEXT}`,
+    });
+    expect(state.sessionId).toBe("ses_2");
+    expect(state.restarts).toBe(1);
+  });
+
+  it("opens a new session when the one it resumes is gone", async () => {
+    const engine = fakeEngine();
+    engine.missing = true;
+    engine.messages = answered("Fertig.");
+    const state: EngineState = { ...newEngineState(), sessionId: "ses_old" };
+    const run = harness(engine, { started: false });
+
+    const { outcome } = await drive(run, state);
+
+    expect(engine.prompts[0]).toEqual({
+      session: "ses_1",
+      text: `${TASK}\n\n${RESUME_TEXT}`,
+    });
+    expect(outcome).toEqual({ kind: "complete", answer: "Fertig." });
+  });
+
+  it("prompts an idle engine that never answered twice, then hands the run to the loop", async () => {
+    const engine = fakeEngine();
+    engine.messages = [user("u1", TASK)];
+    const run = harness(engine);
+
+    const { outcome } = await drive(run, undefined, { seconds: 300 });
+
+    expect(outcome).toEqual({ kind: "unavailable", reason: "engine_idle" });
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([
+      TASK,
+      TASK,
+      TASK,
+    ]);
+  });
+
+  it("delivers the finished work and adds the pull request to the answer", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Login repariert.", [edit("e1")]);
+    const delivered: Array<{ answer: string; edits: number }> = [];
+    const run = harness(engine, {
+      deps: {
+        deliver: async (answer, edits) => {
+          delivered.push({ answer, edits });
+          return { delivered: "https://github.com/acme/app/pull/7" };
+        },
+      },
+    });
+
+    const { outcome } = await drive(run, undefined);
+
+    expect(delivered).toEqual([{ answer: "Login repariert.", edits: 1 }]);
+    expect(outcome).toEqual({
+      kind: "complete",
+      answer:
+        "Login repariert.\n\nPull Request: https://github.com/acme/app/pull/7",
+    });
+  });
+
+  it("waits for the delivery's approval and completes without the engine on resume", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Login repariert.", [edit("e1")]);
+    let result: "waiting" | { delivered: string | null } = "waiting";
+    const first = harness(engine, {
+      deps: { deliver: async () => result },
+    });
+
+    const parked = await drive(first, undefined);
+
+    expect(parked.outcome).toEqual({ kind: "waiting" });
+    expect(parked.state.phase).toBe("deliver");
+    result = { delivered: null };
+    const second = harness(engine, { deps: { deliver: async () => result } });
+    const resumed = await drive(second, parked.state);
+
+    expect(resumed.outcome).toEqual({
+      kind: "complete",
+      answer: "Login repariert.",
+    });
+    expect(second.starts).toEqual([]);
+  });
+
+  it("says in the answer when the pull request could not be opened", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Login repariert.", [edit("e1")]);
+    const run = harness(engine, {
+      deps: {
+        deliver: async () => ({ failed: "Die Freigabe wurde abgelehnt." }),
+      },
+    });
+
+    const { outcome } = await drive(run, undefined);
+
+    expect(outcome).toEqual({
+      kind: "complete",
+      answer:
+        "Login repariert.\n\nDer Pull Request konnte nicht geöffnet werden: Die Freigabe wurde abgelehnt.",
+    });
+  });
+
+  it("stops the engine's turn when the run is cancelled", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    const controller = new AbortController();
+    const run = harness(engine, {
+      script: [() => controller.abort(new Error("cancelled"))],
+    });
+
+    const { outcome } = await drive(run, undefined, {
+      signal: controller.signal,
+      isYield: false,
+    });
+
+    expect(outcome).toEqual({ kind: "aborted" });
+    expect(engine.aborted).toEqual(["ses_1"]);
+  });
+
+  it("hands a turn the engine could not finish to the loop", async () => {
+    const engine = fakeEngine();
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [], "error", { name: "ProviderAuthError" }),
+    ];
+    const run = harness(engine);
+
+    const { outcome } = await drive(run, undefined);
+
+    expect(outcome).toEqual({
+      kind: "unavailable",
+      reason: "engine_turn_failed: ProviderAuthError",
+    });
+  });
+
+  it("hands the run to the loop when the engine cannot start", async () => {
+    const engine = fakeEngine();
+    const run = harness(engine, {
+      deps: {
+        start: async () => {
+          throw new EngineUnavailable("install_failed_1");
+        },
+      },
+    });
+
+    const { outcome } = await drive(run, undefined);
+
+    expect(outcome).toEqual({
+      kind: "unavailable",
+      reason: "engine_unavailable: install_failed_1",
+    });
+    expect(engine.created).toEqual([]);
+  });
+
+  it("restarts the engine with a fresh grant before the old one ends", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK)];
+    const state: EngineState = {
+      ...newEngineState(),
+      sessionId: "ses_1",
+      grantAt: START - GRANT_REFRESH_MS - 1,
+    };
+    engine.sessions = 1;
+    const run = harness(engine, { started: false });
+
+    const { state: after } = await drive(run, state, { seconds: 2 });
+
+    expect(run.starts).toEqual([true]);
+    expect(after.grantAt).toBe(START);
+    expect(engine.prompts).toEqual([{ session: "ses_1", text: CONTINUE_TEXT }]);
+  });
+});

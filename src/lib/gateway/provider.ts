@@ -197,10 +197,11 @@ export class GatewayProvider implements ModelProvider {
    * only falls back to free models): the ones the runtime sync measured
    * answering first, then the pin's class, three per service at most.
    */
-  private async refsFor(role: ModelRole) {
+  private async refsFor(role: ModelRole, advance = true) {
     const panel = this.panel(role);
     const primary = this.modelId(role);
-    if (panel.length > 1) this.turns.set(role, (this.turns.get(role) ?? 0) + 1);
+    if (advance && panel.length > 1)
+      this.turns.set(role, (this.turns.get(role) ?? 0) + 1);
     if (!this.options.fallbackRefs && this.options.autoFallback) {
       this.fallbacks ??= (async () => {
         // A model on the person's own key (bring your own key) answers on
@@ -279,6 +280,11 @@ export class GatewayProvider implements ModelProvider {
       .map((ref, index) => ({ ref, index, penalty: modelPenalty(ref, now) }))
       .sort((a, b) => a.penalty - b.penalty || a.index - b.index)
       .map((entry) => entry.ref);
+  }
+
+  /** The role's chain as its next call would try it, without a turn. */
+  async modelChain(role: ModelRole) {
+    return this.refsFor(role, false);
   }
 
   servedModel() {

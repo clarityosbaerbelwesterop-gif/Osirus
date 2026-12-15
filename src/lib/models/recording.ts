@@ -107,6 +107,9 @@ export function recordingProvider(
     complete: (input) => record(input.role, () => provider.complete(input)),
     structured: (input) => record(input.role, () => provider.structured(input)),
     modelId: (role) => provider.modelId(role),
+    modelChain: provider.modelChain
+      ? (role) => provider.modelChain!(role)
+      : undefined,
     servedModel: (requestId) => provider.servedModel?.(requestId),
     capabilities: () => provider.capabilities(),
     healthCheck: () => provider.healthCheck(),

@@ -584,6 +584,9 @@ export function cachedProvider(
       return result;
     },
     modelId: (role) => provider.modelId(role),
+    modelChain: provider.modelChain
+      ? (role) => provider.modelChain!(role)
+      : undefined,
     servedModel: provider.servedModel
       ? (requestId) => provider.servedModel?.(requestId)
       : undefined,

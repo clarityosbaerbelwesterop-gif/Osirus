@@ -77,6 +77,8 @@ export interface SandboxHandle {
     cmd: string;
     args?: string[];
     cwd?: string;
+    /** Extra environment for this process only. Values are never logged. */
+    env?: Record<string, string>;
   }): Promise<void>;
   /** Push the idle deadline out. Absent where the driver has no deadline. */
   keepAlive?(ms: number): Promise<void>;

@@ -1,4 +1,6 @@
+import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
 import { relayChat, type RelayCallRecord } from "@/lib/engine/relay";
+import { isOwnerUser } from "@/lib/gateway/owners";
 import { verifyRelayToken, type RelayGrant } from "@/lib/engine/relay-token";
 import { RuntimeRepository } from "@/lib/runtime/repository";
 
@@ -59,6 +61,23 @@ export async function POST(request: Request) {
     SETTLED.has(run.status)
   )
     return refused(403, "run_inactive", "This run is not active.");
+  // The engine's calls spend the same 5-hour and weekly budgets as every
+  // other call of the person's (billing/enforce.ts). Owners are not
+  // metered. A budget that cannot be read refuses (the engine retries a
+  // 503), as the runtime's own guard does.
+  if (quotaEnforced() && !(await isOwnerUser(grant.userId))) {
+    const status = await quotaStatusFor(grant.userId).catch(() => null);
+    if (!status)
+      return refused(503, "quota_unknown", "The usage budget is unavailable.");
+    if (!status.allowed)
+      return refused(
+        status.reason === "no_subscription" ? 402 : 429,
+        status.reason === "no_subscription"
+          ? "subscription_required"
+          : "quota_exhausted",
+        "The usage budget is spent.",
+      );
+  }
   let body: unknown;
   try {
     body = await request.json();

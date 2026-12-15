@@ -45,6 +45,13 @@ export interface ModelProvider {
   /** The configured model identifier for a role. */
   modelId(role: ModelRole): string;
   /**
+   * The models a role's calls go to, in order (its model, then the
+   * fallbacks), without taking a turn. Code's agent engine gets this chain
+   * in its relay grant (engine/relay-token.ts). Absent where a provider has
+   * no listed models to fall back on.
+   */
+  modelChain?(role: ModelRole): Promise<string[]>;
+  /**
    * M49: the model that actually served a request (the free pool may pick a
    * different verified free model than modelId() predicted).
    */

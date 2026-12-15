@@ -128,11 +128,17 @@ class VercelSandboxHandle implements SandboxHandle {
     await this.sandbox.stop().catch(() => undefined);
   }
 
-  async startBackground(input: { cmd: string; args?: string[]; cwd?: string }) {
+  async startBackground(input: {
+    cmd: string;
+    args?: string[];
+    cwd?: string;
+    env?: Record<string, string>;
+  }) {
     await this.sandbox.runCommand({
       cmd: input.cmd,
       args: input.args,
       cwd: input.cwd,
+      ...(input.env ? { env: input.env } : {}),
       detached: true,
     });
   }

@@ -232,6 +232,9 @@ export function quotaGuardedProvider(
       return provider.structured(input);
     },
     modelId: (role) => provider.modelId(role),
+    modelChain: provider.modelChain
+      ? (role) => provider.modelChain!(role)
+      : undefined,
     servedModel: provider.servedModel
       ? (requestId) => provider.servedModel?.(requestId)
       : undefined,
