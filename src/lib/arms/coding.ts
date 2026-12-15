@@ -18,6 +18,7 @@ import type {
   StageOutcome,
 } from "./types";
 import type { RepositoryMap } from "../coding/repo-map";
+import { checkPhaseLabel, counted } from "../ui/labels";
 import { renderSoftwareWorldModel } from "../coding/software-world-model";
 import {
   evaluateReproductionGate,
@@ -178,8 +179,14 @@ export class CodingArm extends BaseArm {
     // workspace is stopped (files kept) before verification so a slow verify
     // does not hold a VM.
     const nodes = base.nodes.map((node) => {
+      // The step a person watches: the work in their repository, a change
+      // or a review alike, not "an answer".
       if (node.key === "answer")
-        return defineNode({ ...node, dependsOn: ["open-workspace"] });
+        return defineNode({
+          ...node,
+          name: "Work in the repository",
+          dependsOn: ["open-workspace"],
+        });
       if (node.key === "verify")
         return defineNode({ ...node, dependsOn: ["finalize-workspace"] });
       return node;
@@ -311,7 +318,7 @@ export class CodingArm extends BaseArm {
       } satisfies WorkspaceState;
       await context.runtime.activity(
         "workspace.not_configured",
-        "No coding workspace: hosted execution is not configured here",
+        "Keine Arbeitsumgebung verfügbar",
         { reason: availability.reason },
       );
       return {
@@ -379,8 +386,8 @@ export class CodingArm extends BaseArm {
       await context.runtime.activity(
         created ? "workspace.opened" : "workspace.resumed",
         repository
-          ? `Workspace ready with ${repository}`
-          : "Workspace ready with a new repository",
+          ? `Arbeitsumgebung bereit: ${repository}`
+          : "Arbeitsumgebung bereit: neues Repository",
         {
           driver: driver.id,
           commands: session.commands.map(
@@ -412,7 +419,7 @@ export class CodingArm extends BaseArm {
       } satisfies WorkspaceState;
       await context.runtime.activity(
         "workspace.failed",
-        "The coding workspace could not be opened",
+        "Die Arbeitsumgebung konnte nicht geöffnet werden",
         { reason: reason.slice(0, 300) },
       );
       // A task in a chosen repository (or the demo project) cannot be done
@@ -605,10 +612,10 @@ export class CodingArm extends BaseArm {
     await context.runtime.activity(
       firstFailure ? "workspace.checks_failed" : "workspace.checks_passed",
       runs.length === 0
-        ? "The repository declares no checks to run"
+        ? "Das Repository hat keine Prüfungen hinterlegt"
         : firstFailure
-          ? `${firstFailure.phase} failed (${firstFailure.analysis?.failureClass ?? "unknown"})`
-          : `${runs.map((run) => run.phase).join(", ")} passed`,
+          ? `${checkPhaseLabel(firstFailure.phase)} fehlgeschlagen`
+          : `${runs.map((run) => checkPhaseLabel(run.phase)).join(", ")} bestanden`,
       {
         runs: runs.map((run) => ({
           phase: run.phase,
@@ -680,7 +687,7 @@ export class CodingArm extends BaseArm {
     if (!availability.configured) {
       await context.runtime.activity(
         "sandbox.not_configured",
-        "Generated code was not executed",
+        "Erzeugter Code wurde nicht ausgeführt",
         { reason: availability.reason },
       );
       const result = unavailableResult("syntax check", availability.reason);
@@ -738,8 +745,8 @@ export class CodingArm extends BaseArm {
       await context.runtime.activity(
         failures.length > 0 ? "sandbox.check_failed" : "sandbox.check_passed",
         failures.length > 0
-          ? `${failures.length} generated file(s) failed a syntax check`
-          : `${safe.length} generated file(s) parse`,
+          ? `${counted(failures.length, "erzeugte Datei", "erzeugte Dateien")} mit Syntaxfehlern`
+          : `${counted(safe.length, "erzeugte Datei", "erzeugte Dateien")} ohne Syntaxfehler`,
         { driver: availability.driver, checked: safe.length, refused },
       );
       return {

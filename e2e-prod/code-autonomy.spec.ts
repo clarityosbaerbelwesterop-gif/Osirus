@@ -113,9 +113,12 @@ test("an autonomous Code task keeps working after its page is left, and finishes
     await options.nth(index).click();
     console.log(`Model chosen: ${names[index].replace(/\s+/g, " ")}`);
   }
-  const autonomous = page.getByRole("button", { name: "Autonom" });
-  await autonomous.click();
-  await expect(autonomous).toHaveAttribute("aria-pressed", "true");
+  // One switch, three positions (Mit Freigabe | Änderungen erlauben | Autonom).
+  await page
+    .getByRole("radiogroup", { name: "Freigabe" })
+    .getByText("Autonom", { exact: true })
+    .click();
+  await expect(page.getByRole("radio", { name: "Autonom" })).toBeChecked();
   const startResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/runtime") &&

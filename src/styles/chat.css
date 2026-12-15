@@ -754,67 +754,14 @@ button.run-result:hover {
   border-color: var(--color-focus);
 }
 
-.lab-selectors {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) 0;
-  font-size: var(--text-xs);
-}
-
-.lab-selectors select,
-.lab-selectors button {
-  font: inherit;
-}
-
-/* Phone only. The closed select otherwise shrinks when "(not in this build)"
-   leaves the option list, and the mode buttons jump onto its line.
-   A percentage width does not resolve: the select's containing block is the
-   label, which shrink-wraps the select. 170px is the baseline closed control
-   (mobile-active-run, border box x=60..230 on the 375px shot), the width
-   Chromium sized the row for the longest model option.
-   The label's inherited line box is also a fraction taller than that control
-   (baseline alignment + line-height). On the bottom-pinned composer that
-   fraction crosses a pixel, the scrollport shrinks by 1px, and the transcript
-   shifts. line-height: 1 and middle alignment keep the row as tall as the
-   select, which is what the baseline shot rasterized. */
-@media (max-width: 480px) {
-  .lab-selectors label {
-    line-height: 1;
-  }
-
-  .lab-selectors select {
-    box-sizing: border-box;
-    width: 170px;
-    min-width: 170px;
-    vertical-align: middle;
-  }
-}
-
-.lab-activity {
-  margin: 0;
-  color: var(--color-text-muted);
-}
-
-.lab-activity[data-activity="typing"]::after,
 .stream-caret {
   display: inline-block;
-  width: 1px;
+  width: 0.45em;
   height: 0.9em;
   margin-left: 0.2rem;
   background: currentColor;
   vertical-align: text-bottom;
   animation: stream-caret 1s steps(1) infinite;
-}
-
-.stream-caret {
-  width: 0.45em;
-}
-
-.lab-live {
-  margin: 0;
-  color: var(--color-text-muted);
 }
 
 @keyframes stream-caret {
@@ -823,95 +770,9 @@ button.run-result:hover {
   }
 }
 
-.lab-activity[data-live="true"]::before {
-  content: "";
-  display: inline-block;
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-right: 0.35rem;
-  border-radius: 999px;
-  background: currentColor;
-  animation: lab-wait-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes lab-wait-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
-.lab-activity-phases {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lab-activity-phases li[data-state="done"] {
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-hover);
-}
-
-.composer-modes {
-  display: flex;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.composer-mode {
-  flex: none;
-  padding: var(--space-1) var(--space-2-5);
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.composer-mode:hover {
-  background: var(--color-surface-hover);
-}
-
-.composer-mode.is-active {
-  border-color: var(--color-border-strong);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-}
-
-.composer-mode:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.composer-mode:disabled {
-  cursor: not-allowed;
-}
-
-.composer-modes ~ .composer-input {
-  padding-top: var(--space-2);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .lab-activity[data-live="true"]::before,
-  .lab-activity[data-activity="typing"]::after,
   .stream-caret {
     animation: none;
-  }
-  .composer-mode {
-    transition: none;
   }
 }
 
@@ -1135,7 +996,8 @@ button.run-result:hover {
   font-size: var(--text-xs);
 }
 
-.coding-picks label {
+/* Direct children only: the model picker's search box is a label too. */
+.coding-picks > label {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

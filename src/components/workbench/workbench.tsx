@@ -16,14 +16,12 @@ import {
   ArtifactsPanel,
   MemoryPanel,
   PlanPanel,
-  SkillsPanel,
   ToolsPanel,
   VerificationPanel,
-  WorkersPanel,
 } from "./panels/run-panels";
 import { Resizer } from "./resizer";
 
-// The workbench: run details grouped as Run, Build, Knowledge and System,
+// The workbench: run details grouped as Run, Project, Knowledge and Evidence,
 // showing only the views the run has data for. Docked beside the chat on wide
 // screens; a sheet on narrower ones.
 
@@ -74,8 +72,6 @@ function Panel({
       return <ActivityPanel view={view} />;
     case "plan":
       return <PlanPanel view={view} />;
-    case "workers":
-      return <WorkersPanel snapshot={snapshot} />;
     case "files":
     case "diff":
     case "terminal":
@@ -89,8 +85,6 @@ function Panel({
       return <MemoryPanel snapshot={snapshot} />;
     case "artifacts":
       return <ArtifactsPanel snapshot={snapshot} onRefresh={onRefresh} />;
-    case "skills":
-      return <SkillsPanel snapshot={snapshot} />;
     case "tools":
       return <ToolsPanel snapshot={snapshot} />;
     case "verification":

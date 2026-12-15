@@ -237,7 +237,7 @@ test("4. external write: approval card, approve, the run resumes", async ({
     .click();
 
   await expect(
-    page.getByText("it now averages the two middle values"),
+    page.getByText("Mittelwert der beiden mittleren Werte gebildet"),
   ).toBeVisible();
   await expect(
     page.getByRole("article", { name: /Branch zu GitHub pushen/ }),
@@ -650,9 +650,12 @@ test("code: an autonomous run keeps going when you leave the page", async ({
   await page
     .getByLabel("Repository")
     .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
-  const autonomous = page.getByRole("button", { name: "Autonom" });
-  await autonomous.click();
-  await expect(autonomous).toHaveAttribute("aria-pressed", "true");
+  // One switch, three positions (Mit Freigabe | Änderungen erlauben | Autonom).
+  await page
+    .getByRole("radiogroup", { name: "Freigabe" })
+    .getByText("Autonom", { exact: true })
+    .click();
+  await expect(page.getByRole("radio", { name: "Autonom" })).toBeChecked();
   await page.getByRole("button", { name: "Starten", exact: true }).click();
   await expect.poll(() => started).not.toBeNull();
   expect(started).toMatchObject({
@@ -669,6 +672,62 @@ test("code: an autonomous run keeps going when you leave the page", async ({
   expect(cancels).toEqual([]);
 });
 
+test("code: during a run the box is a message to Osirus, and Stopp ends the run", async ({
+  page,
+}) => {
+  const snapshot = chatSnapshot();
+  snapshot.run.status = "running";
+  const log = await mockApis(page, { runSnapshot: () => snapshot });
+  await page.route("**/api/runtime", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream",
+        "X-Osirus-Session-Id": SESSION,
+        "X-Osirus-Run-Id": RUN,
+      },
+      body: [
+        frame({ kind: "started", runId: RUN, sessionId: SESSION }),
+        frame({ kind: "done", runId: RUN, status: "running" }),
+      ].join(""),
+    });
+  });
+  await openSurface(page, "coding");
+  await page
+    .getByLabel("Repository")
+    .selectOption({ label: "Demo-Projekt (ohne GitHub)" });
+  await page.getByRole("button", { name: "Starten", exact: true }).click();
+
+  // The pickers step aside; the box takes a message for the next step.
+  const box = page.getByRole("textbox", { name: "Nachricht an Osirus" });
+  await expect(box).toBeVisible();
+  await expect(page.getByLabel("Repository")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Starten" })).toHaveCount(0);
+  await box.fill("Bitte auch die README anpassen");
+  await box.press("Enter");
+  await expect
+    .poll(() => log.find((entry) => entry.path.endsWith("/notes"))?.body)
+    .toEqual({ text: "Bitte auch die README anpassen" });
+  await expect(
+    page.getByText("Osirus liest deine Nachricht vor dem nächsten Schritt."),
+  ).toBeVisible();
+  await expect(box).toHaveValue("");
+
+  // Only Stopp ends the run.
+  expect(log.some((entry) => entry.path.endsWith("/cancel"))).toBe(false);
+  await page.getByRole("button", { name: "Stopp" }).click();
+  await expect
+    .poll(() =>
+      log.some(
+        (entry) =>
+          entry.method === "POST" &&
+          entry.path === `/api/runtime/${RUN}/cancel`,
+      ),
+    )
+    .toBe(true);
+});
+
 test("code: a session opened again shows its finished run and its mode", async ({
   page,
 }) => {
@@ -683,10 +742,7 @@ test("code: a session opened again shows its finished run and its mode", async (
   await mockApis(page);
   await openSurface(page, "coding-returned");
   await expect(page.locator('[aria-label="Lauf: Fertig"]')).toBeVisible();
-  await expect(page.getByRole("button", { name: "Autonom" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.getByRole("radio", { name: "Autonom" })).toBeChecked();
   // Shown once, not polled: the run is over.
   await page.waitForTimeout(2_500);
   expect(reads).toHaveLength(1);

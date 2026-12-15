@@ -3,6 +3,7 @@ import {
   consoleSteps,
   nextTodo,
   shortDuration,
+  STEP_KIND_LABEL,
   stepKind,
   thinkingVerb,
   THINKING_VERBS,
@@ -44,6 +45,25 @@ describe("console rows", () => {
     ]);
     expect(shortDuration(12_000)).toBe("12 s");
     expect(shortDuration(65_000)).toBe("1:05 Min.");
+  });
+});
+
+describe("a person's message during the run", () => {
+  it("stands in the console as theirs, whatever its words", () => {
+    // Act
+    const rows = consoleSteps([
+      { id: "a", label: "src/a.ts gelesen", at: "2026-11-30T10:00:00Z" },
+      {
+        id: "b",
+        label: "Tests bitte zuerst ausführen",
+        at: "2026-11-30T10:00:05Z",
+        note: true,
+      },
+    ]);
+
+    // Assert
+    expect(rows.map((row) => row.kind)).toEqual(["read", "note"]);
+    expect(STEP_KIND_LABEL[rows[1]!.kind]).toBe("Du");
   });
 });
 

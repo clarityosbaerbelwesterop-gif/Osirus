@@ -3,13 +3,8 @@
 
 export const THEME_COOKIE = "osirus-theme";
 export const SIDEBAR_COOKIE = "osirus-sidebar";
-export const MODE_COOKIE = "osirus-mode";
-export const LAB_MODEL_COOKIE = "osirus-lab-model";
-export const INTERACTION_COOKIE = "osirus-interaction";
 
 export type ThemePreference = "system" | "light" | "dark";
-export type ModePreference =
-  "auto" | "research" | "coding" | "reasoning" | "agent";
 
 export function parseTheme(value: string | undefined | null): ThemePreference {
   return value === "light" || value === "dark" ? value : "system";
@@ -17,15 +12,6 @@ export function parseTheme(value: string | undefined | null): ThemePreference {
 
 export function parseSidebar(value: string | undefined | null) {
   return value === "collapsed" ? "collapsed" : "expanded";
-}
-
-export function parseMode(value: string | undefined | null): ModePreference {
-  return value === "research" ||
-    value === "coding" ||
-    value === "reasoning" ||
-    value === "agent"
-    ? value
-    : "auto";
 }
 
 const YEAR = 60 * 60 * 24 * 365;

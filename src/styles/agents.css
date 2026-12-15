@@ -559,6 +559,10 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-lg);
+  /* Its own type, whatever form row it opens from (Code's pickers are xs). */
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   transform-origin: bottom left;
   animation: ac-pop-in 220ms var(--ease-spring) both;
 }
@@ -692,12 +696,6 @@
 .mp-badge-own {
   background: var(--color-warning-soft);
   color: var(--color-warning);
-}
-
-.mp-badge-mode {
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  font-weight: 600;
 }
 
 .mp-empty {
@@ -1348,7 +1346,7 @@
   padding: 0;
 }
 
-.code-composer .coding-picks label,
+.code-composer .coding-picks > label,
 .code-composer .coding-model {
   gap: var(--space-1);
   color: var(--color-text-subtle);
@@ -1422,10 +1420,24 @@
   padding: 0 var(--space-4);
 }
 
-.code-composer .composer-bar .btn[aria-pressed="true"] {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
+/* One permission switch: Mit Freigabe | Änderungen erlauben | Autonom. */
+.code-composer .code-permission label {
+  min-height: 30px;
+  padding: 0 var(--space-2-5);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* Starten, or during a run Stopp and Senden, at the bar's end. */
+.code-composer .code-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.code-composer .code-actions .btn-primary {
+  margin-left: 0;
 }
 
 @media (max-width: 640px) {
@@ -1436,6 +1448,21 @@
 
   .code-composer .coding-picks {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Phone: the switch gets its own row, its three parts share it. */
+  .code-composer .code-permission {
+    order: -1;
+    width: 100%;
+  }
+
+  .code-composer .code-permission label {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: var(--space-1);
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
   }
 }
 

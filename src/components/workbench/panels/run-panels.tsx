@@ -6,9 +6,7 @@ import {
   FileText,
   ImageOff,
   ListChecks,
-  Puzzle,
   ShieldCheck,
-  Users,
   Wrench,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -16,14 +14,14 @@ import type { RunSnapshot } from "@/lib/runtime/types";
 import { approvalView } from "@/lib/ui/approval-view";
 import {
   activityLabel,
+  armLabel,
   formatDuration,
   relativeTime,
-  stageState,
   toolLabel,
   verdict,
 } from "@/lib/ui/labels";
 import { list, num, obj, str } from "@/lib/ui/records";
-import type { RunView } from "@/lib/ui/run-view";
+import { shownToPerson, type RunView } from "@/lib/ui/run-view";
 import { isToolEvent } from "@/lib/ui/workbench-view";
 import { ApprovalCard } from "../../approvals/approval-card";
 import { Badge } from "../../ui/badge";
@@ -68,7 +66,7 @@ export function PlanPanel({ view }: { view: RunView }) {
       <RunNotes view={view} />
       {view.composition.length > 1 ? (
         <p className="subtle wb-note">
-          Kombiniert {view.composition.join(" → ")}
+          Kombiniert {view.composition.map(armLabel).join(" → ")}
         </p>
       ) : null}
       <ol className="plan">
@@ -227,106 +225,9 @@ function RunNotes({ view }: { view: RunView }) {
   );
 }
 
-const ATTEMPT_STATE_LABEL: Record<string, string> = {
-  created: "angelegt",
-  claimed: "übernommen",
-  running: "läuft",
-  completed: "abgeschlossen",
-  failed: "fehlgeschlagen",
-  cancelled: "abgebrochen",
-  "lease expired": "Zuteilung abgelaufen",
-};
-
-function leaseState(attempt: Record<string, unknown>, now = Date.now()) {
-  const status = str(attempt, "status") ?? "created";
-  if (status !== "claimed" && status !== "running") return status;
-  const expiresAt = str(attempt, "lease_expires_at");
-  if (!expiresAt) return status;
-  return Date.parse(expiresAt) < now ? "lease expired" : status;
-}
-
-export function WorkersPanel({ snapshot }: { snapshot: RunSnapshot }) {
-  const names = new Map(
-    snapshot.stages.map((stage) => [
-      str(stage, "id") ?? "",
-      str(stage, "name") ?? "Schritt",
-    ]),
-  );
-  if (!snapshot.attempts.length)
-    return (
-      <EmptyState icon={Users} title="Noch keine Worker">
-        Jeder Worker, der einen Schritt übernimmt, erscheint hier.
-      </EmptyState>
-    );
-  return (
-    <ol className="rows">
-      {snapshot.attempts.map((attempt, index) => {
-        const state = leaseState(attempt);
-        const failure = str(attempt, "failure_class");
-        return (
-          <li key={str(attempt, "id") ?? String(index)} className="row-item">
-            <StatusIcon
-              state={stageState(
-                state === "completed"
-                  ? "completed"
-                  : state === "failed"
-                    ? "failed"
-                    : state === "lease expired"
-                      ? "blocked"
-                      : "running",
-              )}
-            />
-            <div>
-              <p>{names.get(str(attempt, "stage_id") ?? "") ?? "Schritt"}</p>
-              <p className="subtle">
-                Versuch {num(attempt, "attempt_number") ?? 1} ·{" "}
-                {ATTEMPT_STATE_LABEL[state] ?? state.replace(/_/g, " ")}
-                {failure ? ` · ${failure.replace(/_/g, " ")}` : ""}
-              </p>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-export function SkillsPanel({ snapshot }: { snapshot: RunSnapshot }) {
-  const skills = snapshot.events
-    .filter((event) => event.type === "skill.selected")
-    .flatMap((event) =>
-      list(event.data, "skills").map((entry) => ({
-        id: str(entry, "id") ?? "",
-        name: str(entry, "name") ?? "Skill",
-        version: str(entry, "version"),
-      })),
-    );
-  if (!skills.length)
-    return (
-      <EmptyState icon={Puzzle} title="Keine Skills gewählt">
-        Für diesen Lauf gewählte Skills erscheinen hier.
-      </EmptyState>
-    );
-  return (
-    <ul className="rows">
-      {skills.map((skill, index) => (
-        <li key={`${skill.id}:${index}`} className="row-item">
-          <Puzzle size={15} aria-hidden="true" className="tone-muted" />
-          <p>
-            {skill.name}
-            {skill.version ? (
-              <span className="subtle"> · v{skill.version}</span>
-            ) : null}
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function ToolsPanel({ snapshot }: { snapshot: RunSnapshot }) {
-  const events = snapshot.events.filter((event) =>
-    isToolEvent(event.type, event.data),
+  const events = snapshot.events.filter(
+    (event) => shownToPerson(event) && isToolEvent(event.type, event.data),
   );
   if (!events.length)
     return (
@@ -340,15 +241,10 @@ export function ToolsPanel({ snapshot }: { snapshot: RunSnapshot }) {
         <li key={event.id} className="row-item">
           <Wrench size={15} aria-hidden="true" className="tone-muted" />
           <div>
-            <p>{event.summary}</p>
-            <p className="subtle">
-              {typeof event.data.toolId === "string"
-                ? toolLabel(event.data.toolId)
-                : null}
-              {typeof event.data.reason === "string"
-                ? ` · ${event.data.reason}`
-                : null}
-            </p>
+            <p>{activityLabel(event.summary)}</p>
+            {typeof event.data.toolId === "string" ? (
+              <p className="subtle">{toolLabel(event.data.toolId)}</p>
+            ) : null}
           </div>
         </li>
       ))}

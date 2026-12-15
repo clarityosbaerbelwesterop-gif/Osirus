@@ -39,6 +39,7 @@ import {
   skillLimitsUnder,
   type RuntimePolicy,
 } from "../strategy/runtime";
+import { revisedLabel } from "../ui/labels";
 
 // Shared arm behaviour.
 //
@@ -577,7 +578,7 @@ export abstract class BaseArm implements AgentArm {
       });
       await runtime.activity(
         "team.revised",
-        `Revised the answer for ${review.issues.length} issue(s)`,
+        revisedLabel(review.issues.length),
         { issues: review.issues.length },
       );
       return revised.answer;
@@ -1344,7 +1345,7 @@ export abstract class BaseArm implements AgentArm {
           : {}),
       },
     });
-    await runtime.activity("model.completed", "Answer ready", {
+    await runtime.activity("model.completed", "Antwort steht", {
       steps: result.state.steps.length,
       toolCalls: result.state.toolCalls,
     });
@@ -1566,7 +1567,7 @@ export abstract class BaseArm implements AgentArm {
       content: answer,
       metadata: { streamed: true, modelRole: role, armId: this.id },
     });
-    await runtime.activity("model.completed", "Model response received");
+    await runtime.activity("model.completed", "Antwort steht");
 
     context.state.answer = answer;
     context.state.assistantMessageId = assistantMessageId;

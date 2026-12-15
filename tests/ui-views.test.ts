@@ -11,13 +11,20 @@ import {
 } from "../src/lib/ui/connection-state";
 import { fixturesEnabled } from "../src/lib/ui/fixtures-flag";
 import {
+  activityLabel,
   failureMessage,
   formatDuration,
   relativeTime,
+  stageLabel,
   stageState,
   toolLabel,
+  workspaceLabel,
 } from "../src/lib/ui/labels";
-import { deriveRunView, resumeSummary } from "../src/lib/ui/run-view";
+import {
+  deriveRunView,
+  resumeSummary,
+  shownToPerson,
+} from "../src/lib/ui/run-view";
 import { STARTERS } from "../src/lib/ui/starters";
 import {
   autoOpenWorkbench,
@@ -25,6 +32,7 @@ import {
   visibleGroups,
 } from "../src/lib/ui/workbench-view";
 import { Markdown } from "../src/components/chat/markdown";
+import { Composer } from "../src/components/composer/composer";
 import { repositoryInObjective } from "../src/lib/coding/repository-ref";
 
 const NOW = Date.parse("2026-09-23T12:00:00.000Z");
@@ -113,6 +121,71 @@ describe("labels", () => {
     expect(failureMessage("provider_rate_limited")).toContain(
       "wartet und versucht es automatisch erneut",
     );
+  });
+});
+
+describe("activity lines stored in English", () => {
+  it("read in German, while free text stays as written", () => {
+    // Arrange
+    const stored = [
+      "Workspace ready with osirus-demo/stats-lib",
+      "Workspace ready with a new repository",
+      "install, test, typecheck passed",
+      "test failed (exit 1)",
+      "The repository declares no checks to run",
+      "2 generated file(s) failed a syntax check",
+      "1 generated file(s) parse",
+      "worker: fetched 3 document(s)",
+      "Browser QA: 4/5 checks passed",
+      "HTTP-only QA: 1/1 checks passed",
+      "Revised the answer for 1 issue(s)",
+      "Model response received",
+      "Verified the research claims",
+      "src/median.ts gelesen",
+    ];
+
+    // Act
+    const read = stored.map(activityLabel);
+
+    // Assert
+    expect(read).toEqual([
+      "Arbeitsumgebung bereit: osirus-demo/stats-lib",
+      "Arbeitsumgebung bereit: neues Repository",
+      "Installation, Tests, Typprüfung bestanden",
+      "Tests fehlgeschlagen",
+      "Das Repository hat keine Prüfungen hinterlegt",
+      "2 erzeugte Dateien mit Syntaxfehlern",
+      "1 erzeugte Datei ohne Syntaxfehler",
+      "3 Quellen gelesen",
+      "Browser-Test: 4 von 5 Prüfungen bestanden",
+      "Seitentest: 1 von 1 Prüfung bestanden",
+      "Antwort an 1 Stelle überarbeitet",
+      "Antwort steht",
+      "Aussagen der Recherche geprüft",
+      "src/median.ts gelesen",
+    ]);
+  });
+
+  it("names the default workspace in German and keeps a name the person gave", () => {
+    // Act
+    const names = [workspaceLabel("Personal"), workspaceLabel("Team Nord")];
+
+    // Assert
+    expect(names).toEqual(["Persönlich", "Team Nord"]);
+  });
+
+  it("names a Code run's steps in German", () => {
+    // Act
+    const names = [
+      stageLabel("Work in the repository"),
+      stageLabel("Push the branch and open a pull request"),
+    ];
+
+    // Assert
+    expect(names).toEqual([
+      "Im Repository arbeiten",
+      "Branch pushen und Pull Request öffnen",
+    ]);
   });
 });
 
@@ -267,7 +340,7 @@ describe("run view", () => {
     expect(view.doneCount).toBe(1);
     expect(view.totalCount).toBe(3);
     expect(view.current?.name).toBe("Change the code");
-    expect(view.currentStep).toBe("Edited a.ts");
+    expect(view.currentStep).toBe("Wartet auf deine Freigabe");
     expect(view.evidence).toHaveLength(1);
     expect(view.pendingApprovals).toHaveLength(1);
     expect(view.stages[0]!.durationMs).toBe(60_000);
@@ -315,6 +388,112 @@ describe("run view", () => {
     expect(view.failure?.stage).toBe("Answer");
     expect(view.failure?.message).toContain("drosselt gerade die Anfragen");
   });
+
+  it("says a live run waits for the person's decision, and names its last step once decided", () => {
+    // Arrange
+    const events = [
+      {
+        id: "e1",
+        runId: "run-1",
+        sequence: 1,
+        type: "workspace.checks_passed",
+        visibility: "user" as const,
+        summary: "Tests, Typprüfung bestanden",
+        at: at(1),
+        data: {},
+      },
+    ];
+    const request = {
+      id: "a1",
+      status: "requested",
+      risk: "high",
+      action: "tool:git.deliver",
+      request: { toolId: "git.deliver" },
+      expires_at: at(-10),
+    };
+
+    // Act
+    const waiting = deriveRunView(
+      snapshot({ stages, events, approvals: [request] }),
+      NOW,
+    );
+    const decided = deriveRunView(
+      snapshot({
+        stages,
+        events,
+        approvals: [{ ...request, status: "approved" }],
+      }),
+      NOW,
+    );
+
+    // Assert
+    expect(waiting.currentStep).toBe("Wartet auf deine Freigabe");
+    expect(decided.currentStep).toBe("Tests, Typprüfung bestanden");
+  });
+});
+
+describe("a run's history", () => {
+  const event = (
+    sequence: number,
+    type: string,
+    summary: string,
+    visibility: "user" | "internal" = "user",
+  ) => ({
+    id: `e${sequence}`,
+    runId: "run-1",
+    sequence,
+    type,
+    visibility,
+    summary,
+    at: at(10 - sequence),
+    data: {},
+  });
+
+  it("shows a person the work and their own messages, never routing, skill, memory or strategy records", () => {
+    // Arrange
+    const events = [
+      event(1, "capability.selected", "Selected capabilities"),
+      event(2, "strategy.selected", "Strategy balanced"),
+      event(3, "skill.selected", "Selected skills"),
+      event(4, "memory.retrieved", "Searched memory"),
+      event(5, "workspace.opened", "Arbeitsumgebung bereit: osirus/demo"),
+      event(6, "model.started", "Calling model"),
+      event(7, "agent.step", "src/median.ts gelesen"),
+      event(8, "user.note", "Bitte auch die README anpassen"),
+      event(9, "stage.started", "Change the code", "internal"),
+      event(
+        10,
+        "memory.compiled",
+        "Remembered 1 verified item(s) from this run",
+      ),
+    ];
+
+    // Act
+    const view = deriveRunView(snapshot({ events }), NOW);
+
+    // Assert
+    expect(
+      view.evidence.map((item) => [item.label, item.note ?? false]),
+    ).toEqual([
+      ["Arbeitsumgebung bereit: osirus/demo", false],
+      ["src/median.ts gelesen", false],
+      ["Bitte auch die README anpassen", true],
+    ]);
+    expect(view.currentStep).toBe("Bitte auch die README anpassen");
+  });
+
+  it("never shows a step the runtime keeps to itself, whatever its type", () => {
+    // Act
+    const shown = [
+      shownToPerson({ type: "agent.step", visibility: "internal" }),
+      shownToPerson({ type: "agent.step", visibility: "user" }),
+      shownToPerson({ type: "sandbox.check_passed", visibility: "user" }),
+      shownToPerson({ type: "handoff.created", visibility: "user" }),
+    ];
+
+    // Assert
+    expect(shown).toEqual([false, true, true, false]);
+  });
 });
 
 describe("workbench relevance", () => {
@@ -324,6 +503,34 @@ describe("workbench relevance", () => {
     });
     expect(autoOpenWorkbench(plain)).toBe(false);
     expect(visibleGroups(plain).map((group) => group.id)).toEqual(["run"]);
+  });
+
+  it("offers a Code run its project and evidence, never workers or skills", () => {
+    // Arrange: an attempt and a skill choice, which once opened both tabs
+    const coding = snapshot({
+      run: { ...snapshot().run, armId: "coding" },
+      stages: [{ id: "s1", name: "Work in the repository", status: "running" }],
+      attempts: [{ id: "t1", stage_id: "s1", status: "running" }],
+      events: [
+        {
+          id: "e1",
+          runId: "run-1",
+          sequence: 1,
+          type: "skill.selected",
+          visibility: "user",
+          summary: "Selected skills",
+          at: at(1),
+          data: {},
+        },
+      ],
+    });
+
+    // Act
+    const groups = visibleGroups(coding);
+
+    // Assert
+    expect(groups.map((group) => group.label)).toEqual(["Lauf", "Projekt"]);
+    expect(JSON.stringify(groups)).not.toMatch(/worker|skill/i);
   });
 
   it("shows build views for coding runs and sources for research", () => {
@@ -480,5 +687,37 @@ describe("a finished run's results", () => {
       { id: "a5", title: "scrape.py", kind: "code" },
     ]);
     expect(runResults(undefined)).toEqual([]);
+  });
+});
+
+describe("the message box", () => {
+  const box = (running: boolean) =>
+    renderToStaticMarkup(
+      createElement(Composer, {
+        value: "",
+        onChange: () => {},
+        onSubmit: () => {},
+        onCancel: () => {},
+        onRetry: null,
+        onRegenerate: null,
+        running,
+        cancelling: false,
+        error: null,
+        chrome: "agent",
+        approvalAnchor: null,
+      }),
+    );
+
+  it("offers its keys while idle and drops the hint while a run holds the box", () => {
+    // Arrange, Act
+    const idle = box(false);
+    const busy = box(true);
+
+    // Assert
+    expect(idle).toContain("Enter startet · Shift+Enter neue Zeile");
+    expect(idle).toContain('aria-describedby="composer-hint"');
+    expect(busy).not.toContain("Enter startet");
+    expect(busy).not.toContain("composer-hint");
+    expect(busy).toContain("Stopp");
   });
 });

@@ -22,6 +22,10 @@ import { isGatewayRef } from "./providers";
  * A mode is offered and run only while every one of its models is listed
  * for the plan, on a service whose balance is known to pay, and not
  * failing. Otherwise Code runs as before.
+ *
+ * The picker (owner's decision 2026-12-15) offers Auto and Osirus Standard,
+ * plus Ultra on the plans that include it. Hybrid has no entry of its own:
+ * it is what Auto runs on a paid plan.
  */
 
 type Service = "unorouter" | "openrouter";
@@ -70,6 +74,8 @@ type ModeSpec = {
   name: string;
   description: string;
   plans: readonly BillingPlan[];
+  /** Has its own picker entry. False: reached through Auto only. */
+  listed: boolean;
   /** Per role, the models answering in turn (one: that model alone). */
   roles: Record<ModelRole, readonly ModelPick[]>;
   /** The executors, in order: a failing executor hands its step to the next. */
@@ -81,6 +87,7 @@ export const CODE_MODES = {
     name: "Hybrid · Astra + Sol",
     description: "GPT-6 Astra plant und prüft, GPT-6.1 Sol führt aus",
     plans: ["pro", "developer", "ultra_100", "ultra_200"],
+    listed: false,
     roles: {
       THINKING: [ASTRA_6],
       VERIFY: [ASTRA_6],
@@ -97,6 +104,7 @@ export const CODE_MODES = {
     description:
       "Fable 5.2 und Astra 6.2 planen und prüfen, Opus schreibt den Code, Grok und Sol führen aus",
     plans: ["ultra_100", "ultra_200"],
+    listed: true,
     roles: {
       // In turn: Fable drafts the first plan, Astra the next; the first
       // review of a stage goes to the model that did not draft its plan.
@@ -252,14 +260,15 @@ export function resolveCodeMode(
   return { id, pin: roles.THINKING![0], roles, fallbacks };
 }
 
-/** The picker's entries for the modes this plan can run now. */
+/** The picker's entries for the listed modes this plan can run now. */
 export function codeModeEntries(
   pool: readonly GatewayModel[],
   measured: ReadonlyMap<string, MeasuredStat>,
   access: ModelAccess,
 ) {
-  return MODE_IDS.filter((id) =>
-    resolveCodeMode(id, pool, measured, access),
+  return MODE_IDS.filter(
+    (id) =>
+      CODE_MODES[id].listed && resolveCodeMode(id, pool, measured, access),
   ).map((id) => ({
     id: codeModePublicId(id),
     name: CODE_MODES[id].name,
@@ -270,6 +279,33 @@ export function codeModeEntries(
     contextLength: null,
     mode: true as const,
   }));
+}
+
+/**
+ * Osirus Standard: one model for the whole run, the plan's strongest for
+ * code (the same pick a run gets when no mode applies), never a mode's
+ * team of models. Offered on every plan next to Auto.
+ */
+export function codeStandardPublicId() {
+  return publicModelId("mode:standard");
+}
+
+export function isCodeStandard(value: string) {
+  return value !== "" && value === codeStandardPublicId();
+}
+
+/** The picker's entry for Osirus Standard. */
+export function codeStandardEntry(access: ModelAccess) {
+  return {
+    id: codeStandardPublicId(),
+    name: "Osirus Standard",
+    description: "Ein Modell für den ganzen Lauf",
+    tier: "top" as const,
+    free: access.freeOnly,
+    reasoning: true,
+    contextLength: null,
+    mode: true as const,
+  };
 }
 
 function refList(value: unknown): string[] | null {

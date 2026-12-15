@@ -3,14 +3,15 @@ import { list, obj, str } from "./records";
 
 // Which workbench views a run has something to show in.
 //
-// The workbench groups its views (Run, Build, Knowledge, System) and shows a
-// view only when the run produced data for it. A plain conversation has none
-// of the build or knowledge views, so the workbench stays closed for it.
+// The workbench groups its views (Run, Project, Knowledge, Evidence) and
+// shows a view only when the run produced data for it. A plain conversation
+// has none of the project or knowledge views, so the workbench stays closed
+// for it. Runtime bookkeeping (workers, skill selection) is no view of its
+// own: it is the operators' business, not the person's.
 
 export type WorkbenchTab =
   | "activity"
   | "plan"
-  | "workers"
   | "files"
   | "diff"
   | "terminal"
@@ -18,7 +19,6 @@ export type WorkbenchTab =
   | "research"
   | "memory"
   | "artifacts"
-  | "skills"
   | "tools"
   | "verification";
 
@@ -35,7 +35,6 @@ export const WORKBENCH_GROUPS: WorkbenchGroup[] = [
     tabs: [
       { id: "activity", label: "Aktivität" },
       { id: "plan", label: "Plan" },
-      { id: "workers", label: "Worker" },
     ],
   },
   {
@@ -59,9 +58,8 @@ export const WORKBENCH_GROUPS: WorkbenchGroup[] = [
   },
   {
     id: "system",
-    label: "System",
+    label: "Nachweise",
     tabs: [
-      { id: "skills", label: "Skills" },
       { id: "tools", label: "Werkzeuge" },
       { id: "verification", label: "Prüfungen" },
     ],
@@ -93,7 +91,6 @@ export function relevantTabs(snapshot: RunSnapshot | null): Set<WorkbenchTab> {
 
   tabs.add("activity");
   if (snapshot.stages.length) tabs.add("plan");
-  if (snapshot.attempts.length) tabs.add("workers");
 
   const building = [...arms].some((arm) => BUILD_ARMS.has(arm));
   if (building || has("workspace.") || has("sandbox.")) {
@@ -105,7 +102,6 @@ export function relevantTabs(snapshot: RunSnapshot | null): Set<WorkbenchTab> {
   if (arms.has("research") || has("research.")) tabs.add("research");
   if (has("memory.retrieved")) tabs.add("memory");
   if (snapshot.artifacts.length) tabs.add("artifacts");
-  if (has("skill.selected")) tabs.add("skills");
   if (events.some((event) => isToolEvent(event.type, event.data)))
     tabs.add("tools");
   if (snapshot.stages.some((stage) => str(stage, "verifier_status")))

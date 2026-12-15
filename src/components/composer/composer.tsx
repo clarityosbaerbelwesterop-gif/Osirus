@@ -4,48 +4,29 @@ import { IMAGE_ACCEPT } from "@/lib/attachments/client-image";
 import {
   ArrowUp,
   FileText,
-  Folder,
   GitBranch,
   Paperclip,
   RotateCcw,
   RefreshCw,
   ShieldAlert,
-  SlidersHorizontal,
   Square,
   X,
 } from "lucide-react";
-import type { Route } from "next";
-import Link from "next/link";
 import {
   forwardRef,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   type FormEvent,
-  type KeyboardEvent,
 } from "react";
 import {
   repositoryInObjective,
   repositoryShortName,
 } from "@/lib/coding/repository-ref";
-import type { InteractionPreference, LabModelId } from "@/lib/lab/choices";
-import type { ModePreference } from "@/lib/ui/preferences";
-import { ModelSelectors, type PhaseGrade } from "../lab/model-selectors";
-import type { LivePill } from "@/lib/ui/live-activity";
 import { IconButton } from "../ui/icon-button";
 
 export type ComposerHandle = {
   focus: () => void;
-};
-
-const MODES = ["auto", "research", "coding", "reasoning", "agent"] as const;
-
-const MODE_LABELS: Record<ModePreference, string> = {
-  auto: "Auto",
-  research: "Recherche",
-  coding: "Code",
-  reasoning: "Denken",
-  agent: "Agent",
 };
 
 export type ComposerAttachment = {
@@ -54,11 +35,6 @@ export type ComposerAttachment = {
   status: "stored" | "parsed" | "unsupported" | "failed";
   note: string | null;
 };
-
-export type GithubState =
-  | { status: "loading" }
-  | { status: "CONNECTED"; login: string }
-  | { status: "NOT_CONNECTED" | "NOT_CONFIGURED" | "unknown" };
 
 /**
  * The message box. Enter sends, Shift+Enter starts a new line, and an input
@@ -79,22 +55,9 @@ export const Composer = forwardRef<
     running: boolean;
     cancelling: boolean;
     error: string | null;
-    workspaceName: string;
-    /** full keeps the fixture composer. chat and agent are the product surfaces. */
-    chrome?: "full" | "chat" | "agent";
-    github?: GithubState | null;
+    /** chat is the plain message box, agent the task box with attachments. */
+    chrome?: "chat" | "agent";
     approvalAnchor: string | null;
-    /** User-selected working mode; "auto" lets the router decide alone. */
-    mode: ModePreference;
-    onModeChange: (mode: ModePreference) => void;
-    labModel: string;
-    interaction: InteractionPreference;
-    labActivity: string | null;
-    labPhases?: readonly string[];
-    labGrades?: readonly PhaseGrade[];
-    livePills?: readonly LivePill[];
-    onLabModelChange: (model: LabModelId) => void;
-    onInteractionChange: (interaction: InteractionPreference) => void;
     attachments?: ComposerAttachment[];
     uploading?: boolean;
     onAttach?: (file: File) => void;
@@ -103,7 +66,6 @@ export const Composer = forwardRef<
 >(function Composer(props, ref) {
   const textarea = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
-  const modeButtons = useRef<Array<HTMLButtonElement | null>>([]);
 
   useImperativeHandle(ref, () => ({
     focus: () => {
@@ -122,34 +84,10 @@ export const Composer = forwardRef<
   }, [props.value]);
 
   const repository = repositoryInObjective(props.value);
-  const chrome = props.chrome ?? "full";
+  const chrome = props.chrome ?? "agent";
   const submit = (event: FormEvent) => {
     event.preventDefault();
     props.onSubmit();
-  };
-
-  // Radiogroup pattern: the selected mode keeps tabIndex 0, arrow keys move
-  // both selection and focus, Home/End jump to the ends.
-  const selectMode = (index: number) => {
-    const wrapped = (index + MODES.length) % MODES.length;
-    props.onModeChange(MODES[wrapped]);
-    modeButtons.current[wrapped]?.focus();
-  };
-  const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const current = MODES.indexOf(props.mode);
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      event.preventDefault();
-      selectMode(current + 1);
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      event.preventDefault();
-      selectMode(current - 1);
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      selectMode(0);
-    } else if (event.key === "End") {
-      event.preventDefault();
-      selectMode(MODES.length - 1);
-    }
   };
 
   return (
@@ -177,45 +115,6 @@ export const Composer = forwardRef<
         </div>
       ) : null}
       <form className="composer" onSubmit={submit}>
-        {chrome === "full" ? (
-          <ModelSelectors
-            model={props.labModel}
-            interaction={props.interaction}
-            activity={props.labActivity}
-            phases={props.labPhases}
-            grades={props.labGrades}
-            pills={props.livePills}
-            disabled={props.running}
-            onModelChange={props.onLabModelChange}
-            onInteractionChange={props.onInteractionChange}
-          />
-        ) : null}
-        {chrome === "full" ? (
-          <div
-            className="composer-modes"
-            role="radiogroup"
-            aria-label="Arbeitsmodus"
-          >
-            {MODES.map((mode, index) => (
-              <button
-                key={mode}
-                ref={(node) => {
-                  modeButtons.current[index] = node;
-                }}
-                type="button"
-                role="radio"
-                aria-checked={props.mode === mode}
-                tabIndex={props.mode === mode ? 0 : -1}
-                className={`composer-mode${props.mode === mode ? " is-active" : ""}`}
-                disabled={props.running}
-                onClick={() => props.onModeChange(mode)}
-                onKeyDown={onModeKeyDown}
-              >
-                {MODE_LABELS[mode]}
-              </button>
-            ))}
-          </div>
-        ) : null}
         <label htmlFor="composer-input" className="sr-only">
           Nachricht an Osirus
         </label>
@@ -237,18 +136,14 @@ export const Composer = forwardRef<
           }}
           placeholder={
             props.running
-              ? chrome === "agent"
-                ? "Osirus arbeitet …"
-                : "Osirus arbeitet…"
+              ? "Osirus arbeitet …"
               : chrome === "chat"
                 ? "Nachricht"
-                : chrome === "agent"
-                  ? "Beschreibe die Aufgabe …"
-                  : "Beschreibe, was erledigt werden soll…"
+                : "Beschreibe die Aufgabe …"
           }
           disabled={props.running}
           rows={1}
-          aria-describedby="composer-hint"
+          aria-describedby={props.running ? undefined : "composer-hint"}
         />
         {props.attachments?.length ? (
           <ul className="composer-files" aria-label="Angehängte Dateien">
@@ -279,7 +174,7 @@ export const Composer = forwardRef<
         ) : null}
         <div className="composer-bar">
           <div className="composer-chips">
-            {(chrome === "full" || chrome === "agent") && props.onAttach ? (
+            {chrome === "agent" && props.onAttach ? (
               <>
                 <input
                   ref={picker}
@@ -307,20 +202,6 @@ export const Composer = forwardRef<
                 />
               </>
             ) : null}
-            {chrome === "full" ? (
-              <span className="chip" title="Arbeitsbereich">
-                <Folder size={13} aria-hidden="true" />
-                <span className="truncate">{props.workspaceName}</span>
-              </span>
-            ) : null}
-            {chrome === "full" && props.mode !== "auto" ? (
-              <span className="chip" title="Arbeitsmodus">
-                <SlidersHorizontal size={13} aria-hidden="true" />
-                <span className="truncate">
-                  Modus: {MODE_LABELS[props.mode]}
-                </span>
-              </span>
-            ) : null}
             {repository ? (
               <span className="chip" title={repository}>
                 <GitBranch size={13} aria-hidden="true" />
@@ -329,30 +210,16 @@ export const Composer = forwardRef<
                 </span>
               </span>
             ) : null}
-            {chrome === "full" &&
-            repository &&
-            props.github &&
-            props.github.status !== "loading" ? (
-              props.github.status === "CONNECTED" ? (
-                <span className="chip chip-ok">
-                  GitHub: {props.github.login}
-                </span>
-              ) : (
-                <Link
-                  className="chip chip-warn"
-                  href={"/app/connections" as Route}
-                >
-                  GitHub für private Repos verbinden
-                </Link>
-              )
-            ) : null}
           </div>
           <div className="composer-controls">
-            <span id="composer-hint" className="composer-hint">
-              {chrome === "agent"
-                ? "Enter startet · Shift+Enter neue Zeile"
-                : "Enter sendet · Shift+Enter neue Zeile"}
-            </span>
+            {/* A locked box takes no keys: the hint would only mislead. */}
+            {props.running ? null : (
+              <span id="composer-hint" className="composer-hint">
+                {chrome === "agent"
+                  ? "Enter startet · Shift+Enter neue Zeile"
+                  : "Enter sendet · Shift+Enter neue Zeile"}
+              </span>
+            )}
             {props.running ? (
               <button
                 type="button"

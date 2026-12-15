@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -17,25 +16,9 @@ import type {
   RunSnapshot,
   RuntimePacket,
 } from "@/lib/runtime/types";
-import {
-  INTERACTION_COOKIE,
-  LAB_MODEL_COOKIE,
-  MODE_COOKIE,
-  parseMode,
-  readPreference,
-  writePreference,
-  type ModePreference,
-} from "@/lib/ui/preferences";
-import {
-  parseInteraction,
-  type InteractionPreference,
-} from "@/lib/lab/choices";
-import { DEFAULT_PRODUCT_MODEL_ID } from "@/config/recommendations";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/attachments/limits";
-import { productModelOrDefault } from "@/lib/models/allowlist";
 import { isSessionId, shouldApplyRunSnapshot } from "@/lib/ui/snapshot-gate";
 import { chatRunPresentation, chatStatusLine } from "@/lib/ui/chat-status";
-import { liveAgentPills } from "@/lib/ui/live-activity";
 import { chatSlash } from "@/lib/coding/intent";
 import { botRuntimeBody } from "@/lib/product/bot-run";
 import {
@@ -44,7 +27,7 @@ import {
 } from "@/lib/product/surfaces";
 import { FreeQuotaPanel } from "../settings/plan-offer";
 import { LiveRunStarting } from "../run-status/live-run";
-import { deriveRunView, TERMINAL } from "@/lib/ui/run-view";
+import { deriveRunView, shownToPerson, TERMINAL } from "@/lib/ui/run-view";
 import {
   autoOpenWorkbench,
   defaultTab,
@@ -86,52 +69,6 @@ type SessionState = {
 };
 
 const terminalStatuses = TERMINAL;
-
-// The working mode persists per browser in a preference cookie. Exposed as
-// an external store so the cookie is read only after hydration -- the server
-// snapshot keeps SSR and the first client render on "auto" -- and so picking
-// a mode notifies the composer immediately.
-const modeListeners = new Set<() => void>();
-
-function subscribeMode(listener: () => void) {
-  modeListeners.add(listener);
-  return () => {
-    modeListeners.delete(listener);
-  };
-}
-
-function currentMode(): ModePreference {
-  return parseMode(readPreference(MODE_COOKIE));
-}
-
-function serverMode(): ModePreference {
-  return "auto";
-}
-
-const labListeners = new Set<() => void>();
-
-function subscribeLab(listener: () => void) {
-  labListeners.add(listener);
-  return () => {
-    labListeners.delete(listener);
-  };
-}
-
-function currentLabModel(): string {
-  return productModelOrDefault(readPreference(LAB_MODEL_COOKIE));
-}
-
-function serverLabModel() {
-  return DEFAULT_PRODUCT_MODEL_ID;
-}
-
-function currentInteraction(): InteractionPreference {
-  return parseInteraction(readPreference(INTERACTION_COOKIE));
-}
-
-function serverInteraction(): InteractionPreference {
-  return "agent";
-}
 
 const RUN_ERRORS: Record<string, string> = {
   quota_exhausted:
@@ -219,22 +156,6 @@ export function ChatHub(props: {
       : surface === "bot"
         ? "/app/bots"
         : "/app";
-  const mode = useSyncExternalStore(subscribeMode, currentMode, serverMode);
-  const labModel = useSyncExternalStore(
-    subscribeLab,
-    currentLabModel,
-    serverLabModel,
-  );
-  const interaction = useSyncExternalStore(
-    subscribeLab,
-    currentInteraction,
-    serverInteraction,
-  );
-  const [labActivity, setLabActivity] = useState<string | null>(null);
-  const [labPhases, setLabPhases] = useState<readonly string[]>([]);
-  const [labGrades, setLabGrades] = useState<
-    readonly { armId: string; phase: string | null; passed: boolean }[]
-  >([]);
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [activeRunId, setActiveRunId] = useState(props.initialRunId);
@@ -290,11 +211,6 @@ export function ChatHub(props: {
     viewGeneration.current += 1;
   }, []);
 
-  const selectMode = useCallback((next: ModePreference) => {
-    writePreference(MODE_COOKIE, next);
-    for (const listener of modeListeners) listener();
-  }, []);
-
   const applySnapshot = useCallback((next: RunSnapshot) => {
     if (isSessionId(next.run.sessionId))
       sessionRef.current = next.run.sessionId;
@@ -309,7 +225,7 @@ export function ChatHub(props: {
     setMessages(next.messages);
     setActivities(
       next.events
-        .filter((event) => event.visibility === "user")
+        .filter(shownToPerson)
         .map((event) => ({ id: event.id, label: event.summary, at: event.at })),
     );
   }, []);
@@ -409,7 +325,7 @@ export function ChatHub(props: {
           applySnapshot(packet.snapshot);
           return;
         case "event":
-          if (packet.event.visibility === "user") {
+          if (shownToPerson(packet.event)) {
             setActivities((current) => [
               ...current.filter((item) => item.id !== packet.event.id),
               {
@@ -578,11 +494,6 @@ export function ChatHub(props: {
                     : props.kind === "ai"
                       ? { surface: "ai" as const }
                       : {}),
-                  ...(props.kind !== "agent" &&
-                  props.kind !== "ai" &&
-                  mode !== "auto"
-                    ? { mode }
-                    : {}),
                   ...(attachmentIds.length ? { attachmentIds } : {}),
                 },
           ),
@@ -670,7 +581,6 @@ export function ChatHub(props: {
       applyPacket,
       attachments,
       advanceView,
-      mode,
       refreshRun,
       running,
       sessionId,
@@ -778,12 +688,9 @@ export function ChatHub(props: {
     () => (snapshot ? deriveRunView(snapshot) : null),
     [snapshot],
   );
-  const livePills = useMemo(
-    () => liveAgentPills({ interaction, snapshot }),
-    [interaction, snapshot],
-  );
   const liveView = useMemo(() => {
-    if (!view || !view.live) return view;
+    // A pending decision outranks the last activity line.
+    if (!view || !view.live || view.pendingApprovals.length) return view;
     const latest = activities.at(-1)?.label;
     return latest ? { ...view, currentStep: latest } : view;
   }, [activities, view]);
@@ -947,36 +854,7 @@ export function ChatHub(props: {
             running={running}
             cancelling={cancelling}
             error={error}
-            workspaceName={props.workspaceName}
-            mode={mode}
-            onModeChange={selectMode}
-            labModel={labModel}
-            interaction={interaction}
-            labActivity={
-              interaction === "agent" && streaming ? "typing" : labActivity
-            }
-            labPhases={labPhases}
-            labGrades={labGrades}
-            livePills={livePills}
-            onLabModelChange={(next) => {
-              writePreference(LAB_MODEL_COOKIE, next);
-              for (const listener of labListeners) listener();
-            }}
-            onInteractionChange={(next) => {
-              writePreference(INTERACTION_COOKIE, next);
-              setLabActivity(null);
-              setLabPhases([]);
-              setLabGrades([]);
-              for (const listener of labListeners) listener();
-            }}
-            chrome={
-              props.kind === "ai"
-                ? "chat"
-                : props.kind === "agent" || props.kind === "bot"
-                  ? "agent"
-                  : "full"
-            }
-            github={props.kind ? null : undefined}
+            chrome={props.kind === "ai" ? "chat" : "agent"}
             approvalAnchor={
               pendingApproval ? `approval-${pendingApproval.id}` : null
             }

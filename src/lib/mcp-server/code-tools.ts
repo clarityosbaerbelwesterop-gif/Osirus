@@ -5,6 +5,8 @@ import { publicSiteUrl } from "@/app/site-url";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import { listGatewayModels } from "@/lib/gateway/models";
 import { parseEffort } from "@/lib/product/surfaces";
+import { activityLabel } from "@/lib/ui/labels";
+import { shownToPerson } from "@/lib/ui/run-view";
 import type { McpTool } from "./protocol";
 import type { TokenOwner } from "./tokens";
 
@@ -265,9 +267,9 @@ export function describeCodeTask(snapshot: Snapshot, site: string): string {
   const run = snapshot.run;
   const status = STATUS_DE[run.status] ?? run.status;
   const steps = snapshot.events
-    .filter((event) => event.visibility === "user" && event.summary)
+    .filter((event) => shownToPerson(event) && event.summary)
     .slice(-8)
-    .map((event) => `- ${event.summary}`);
+    .map((event) => `- ${activityLabel(event.summary)}`);
   const open = snapshot.approvals.filter(
     (row) => String(row.status ?? "") === "pending",
   ).length;

@@ -24,36 +24,36 @@ export function shellFixture(): ShellData {
   const now = Date.now();
   return {
     user: { name: "Bärbel Westerop", email: "baerbel@example.com" },
-    workspaceName: "Personal workspace",
+    workspaceName: "Personal",
     sessions: [
       {
         id: FIXTURE_IDS.session,
-        title: "Fix the median bug in stats-lib",
+        title: "Median-Fehler in stats-lib beheben",
         updatedAt: minutes(2, now),
         pinnedAt: null,
       },
       {
         id: FIXTURE_IDS.researchSession,
-        title: "Compare vector databases for small teams",
+        title: "Vektordatenbanken für kleine Teams vergleichen",
         updatedAt: minutes(60, now),
         pinnedAt: minutes(30, now),
       },
       {
         id: "7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e",
-        title: "Landing page for the bakery",
+        title: "Landingpage für die Bäckerei",
         updatedAt: minutes(180, now),
         pinnedAt: null,
       },
       {
         id: "8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f",
-        title: "Projectile range with drag",
+        title: "Wurfweite mit Luftwiderstand",
         updatedAt: minutes(1440, now),
         pinnedAt: null,
       },
       {
         id: "9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a",
         title:
-          "Quarterly usage analysis for the ops review, including cost per run and failure causes",
+          "Quartalsauswertung der Nutzung für das Ops-Review, mit Kosten pro Lauf und Fehlerursachen",
         updatedAt: minutes(2880, now),
         pinnedAt: null,
       },
@@ -110,7 +110,7 @@ function stage(
 }
 
 const CODING_OBJECTIVE =
-  "Fix the median bug in https://github.com/osirus-demo/stats-lib and open a pull request";
+  "Behebe den Median-Fehler in https://github.com/osirus-demo/stats-lib und öffne einen Pull Request";
 
 export function codingRunFixture(state: "active" | "done"): RunSnapshot {
   const now = Date.now();
@@ -119,7 +119,7 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
   const stages = [
     stage("s-ground", 0, "Ground the coding task", "completed", 6, 5.8, now),
     stage("s-open", 1, "Open the coding workspace", "completed", 5.8, 4.9, now),
-    stage("s-answer", 2, "Change the code", "completed", 4.9, 2.1, now),
+    stage("s-answer", 2, "Work in the repository", "completed", 4.9, 2.1, now),
     stage(
       "s-checks",
       3,
@@ -131,13 +131,13 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
       {
         verifier_status: "verified",
         verification: {
-          summary: "Tests and type checks pass on the changed code.",
+          summary: "Tests und Typprüfung bestehen mit dem geänderten Code.",
           checks: [
-            { id: "tests", status: "passed", detail: "npm test: 42 passed" },
+            { id: "tests", status: "passed", detail: "npm test: 42 bestanden" },
             {
               id: "typecheck",
               status: "passed",
-              detail: "tsc --noEmit: no errors",
+              detail: "tsc --noEmit: keine Fehler",
             },
           ],
         },
@@ -166,95 +166,93 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
             verifier_status: "verified",
             verification: {
               summary:
-                "The fix is covered by a new test and the pull request is open.",
+                "Der Fix ist durch einen neuen Test abgedeckt, der Pull Request ist offen.",
               checks: [
                 {
                   id: "change-evidence",
                   status: "passed",
-                  detail: "src/median.ts changed; test added",
+                  detail: "src/median.ts geändert, Test ergänzt",
                 },
                 {
                   id: "claims-match-evidence",
                   status: "passed",
-                  detail: "Answer matches the diff and the check results",
+                  detail: "Antwort passt zum Diff und zu den Prüfergebnissen",
                 },
               ],
             },
           },
     ),
   ];
+  // Production's records: routing, skills and memory are kept from the
+  // person by the run view; the rest is written in German at the source.
   const events = [
-    event(run, 1, "capability.selected", "Routed to Coding", minutes(6, now)),
+    event(
+      run,
+      1,
+      "capability.selected",
+      "Selected capabilities",
+      minutes(6, now),
+    ),
     event(
       run,
       2,
       "workspace.opened",
-      "Opened a sandbox and cloned osirus-demo/stats-lib",
+      "Arbeitsumgebung bereit: osirus-demo/stats-lib",
       minutes(5.5, now),
     ),
-    event(run, 3, "skill.selected", "Selected 2 skills", minutes(5.4, now), {
+    event(run, 3, "skill.selected", "Selected skills", minutes(5.4, now), {
       skills: [
         { id: "k1", name: "Test-first bug fixing", version: "1.2" },
         { id: "k2", name: "Repository conventions", version: "1.0" },
       ],
     }),
-    event(run, 4, "agent.step", "Read src/median.ts", minutes(4.6, now), {
+    event(run, 4, "agent.step", "src/median.ts gelesen", minutes(4.6, now), {
       toolId: "workspace.read",
     }),
-    event(run, 5, "agent.step", "Edited src/median.ts", minutes(3.2, now), {
-      toolId: "workspace.replace",
-    }),
+    event(
+      run,
+      5,
+      "agent.step",
+      "Median für gerade Längen in src/median.ts korrigiert",
+      minutes(3.2, now),
+      { toolId: "workspace.replace" },
+    ),
     event(
       run,
       6,
       "agent.step",
-      "Added a failing test for even-length input",
+      "Fehlenden Test für gerade Längen geschrieben",
       minutes(2.8, now),
       { toolId: "workspace.write" },
     ),
     event(
       run,
       7,
-      "workspace.checks",
-      "Tests passed (42) and types check",
+      "workspace.checks_passed",
+      "Tests, Typprüfung bestanden",
       minutes(1.3, now),
     ),
-    event(
-      run,
-      8,
-      "memory.retrieved",
-      "Used 1 item from earlier work",
-      minutes(5.9, now),
-      {
-        count: 1,
-        items: [
-          {
-            id: "m1",
-            verification: "verified",
-            excerpt:
-              "stats-lib uses vitest and requires a test for every bug fix.",
-          },
-        ],
-      },
-    ),
+    event(run, 8, "memory.retrieved", "Searched memory", minutes(5.9, now), {
+      count: 1,
+      items: [
+        {
+          id: "m1",
+          verification: "verified",
+          excerpt:
+            "stats-lib uses vitest and requires a test for every bug fix.",
+        },
+      ],
+    }),
     ...(active
-      ? [
+      ? []
+      : [
           event(
             run,
             9,
-            "approval.requested",
-            "Waiting for approval to push branch osirus/fix-median",
-            minutes(1.1, now),
-          ),
-        ]
-      : [
-          event(run, 9, "approval.decided", "Push approved", minutes(0.9, now)),
-          event(
-            run,
-            10,
-            "workspace.delivered",
-            "Opened pull request #14",
+            "agent.step",
+            "Branch osirus/fix-median gepusht und Pull Request #14 geöffnet",
             minutes(0.4, now),
+            { toolId: "git.deliver" },
           ),
         ]),
   ];
@@ -267,16 +265,16 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
       status: active ? "requested" : "approved",
       request: {
         toolId: "git.deliver",
-        title: "Deliver branch",
+        title: "Branch liefern",
         effect: "external",
         summary:
-          "Push the fix to a new branch and open a pull request for review.",
+          "Den Fix auf einen neuen Branch pushen und einen Pull Request zur Prüfung öffnen.",
         fingerprint: JSON.stringify({
           toolId: "git.deliver",
           input: {
             repository: "https://github.com/osirus-demo/stats-lib",
             branch: "osirus/fix-median",
-            title: "Fix median for even-length arrays",
+            title: "Median für Arrays gerader Länge korrigieren",
             base: "main",
           },
         }),
@@ -301,14 +299,14 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
             role: "assistant" as const,
             createdAt: minutes(0.1, now),
             content: [
-              "Fixed. `median()` returned the upper middle value for even-length arrays; it now averages the two middle values.",
+              "Behoben. `median()` gab bei Arrays gerader Länge den oberen mittleren Wert zurück; jetzt wird der Mittelwert der beiden mittleren Werte gebildet.",
               "",
-              "## Changes",
+              "## Änderungen",
               "",
-              "| File | Change |",
+              "| Datei | Änderung |",
               "| --- | --- |",
-              "| `src/median.ts` | Average the two middle elements when the length is even |",
-              "| `test/median.test.ts` | New test for `[1, 2, 3, 4]` → `2.5` |",
+              "| `src/median.ts` | Bei gerader Länge den Mittelwert der beiden mittleren Elemente nehmen |",
+              "| `test/median.test.ts` | Neuer Test für `[1, 2, 3, 4]` → `2.5` |",
               "",
               "```ts",
               "const mid = Math.floor(sorted.length / 2);",
@@ -317,7 +315,7 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
               "  : sorted[mid];",
               "```",
               "",
-              "All 42 tests pass and `tsc --noEmit` reports no errors. Pull request: [osirus-demo/stats-lib#14](https://github.com/osirus-demo/stats-lib/pull/14).",
+              "Alle 42 Tests bestehen, `tsc --noEmit` meldet keine Fehler. Pull Request: [osirus-demo/stats-lib#14](https://github.com/osirus-demo/stats-lib/pull/14).",
             ].join("\n"),
           },
         ]),
@@ -788,7 +786,7 @@ export function inboxFixture() {
       id: "i1",
       kind: "approval_pending" as const,
       title: "Freigabe: Branch zu GitHub pushen",
-      body: "Für „Fix the median bug in stats-lib and open a pull request“",
+      body: "Für „Median-Fehler in stats-lib beheben und Pull Request öffnen“",
       href: "/app/approvals",
       read: false,
       createdAt: minutes(1, now),
@@ -1265,7 +1263,7 @@ export function liveRunFixture(kind: "agent" | "coding"): RunSnapshot {
           ["capability.selected", "Selected capabilities", 3.2],
           [
             "workspace.opened",
-            "Workspace ready with osirus-demo/stats-lib",
+            "Arbeitsumgebung bereit: osirus-demo/stats-lib",
             2.6,
           ],
           ["agent.step", "Repository-Struktur erkundet", 2.1],

@@ -4,7 +4,15 @@
 // and the word shown while the model thinks between steps.
 
 export type StepKind =
-  "read" | "write" | "run" | "test" | "search" | "git" | "setup" | "step";
+  | "read"
+  | "write"
+  | "run"
+  | "test"
+  | "search"
+  | "git"
+  | "setup"
+  | "step"
+  | "note";
 
 /** The label a person reads in front of a step. */
 export const STEP_KIND_LABEL: Record<StepKind, string> = {
@@ -16,6 +24,7 @@ export const STEP_KIND_LABEL: Record<StepKind, string> = {
   git: "Git",
   setup: "Vorbereitung",
   step: "Schritt",
+  note: "Du",
 };
 
 // Order matters: "Test geschrieben" is writing a test, "Tests ausgeführt"
@@ -61,7 +70,13 @@ export type ConsoleStep = {
 
 /** The run's activity as console rows, each with the time it took. */
 export function consoleSteps(
-  evidence: ReadonlyArray<{ id: string; label: string; at: string }>,
+  evidence: ReadonlyArray<{
+    id: string;
+    label: string;
+    at: string;
+    /** A message the person sent to the run: shown as theirs, not a step. */
+    note?: true;
+  }>,
 ): ConsoleStep[] {
   return evidence.map((item, index) => {
     const next = evidence[index + 1];
@@ -71,7 +86,13 @@ export function consoleSteps(
       Number.isFinite(started) && Number.isFinite(ended)
         ? Math.max(0, ended - started)
         : null;
-    return { ...item, kind: stepKind(item.label), durationMs };
+    return {
+      id: item.id,
+      label: item.label,
+      at: item.at,
+      kind: item.note ? "note" : stepKind(item.label),
+      durationMs,
+    };
   });
 }
 
