@@ -10,6 +10,16 @@ import {
 } from "./provider-credit";
 import { tierOf, type ModelTier } from "./routing";
 import {
+  dailyLimitText,
+  escalatedWaitMs,
+  MAX_REPORTED_WAIT_MS,
+  readLimitWindows,
+  refusalSpentGroup,
+  sharedLimitGroup,
+  spentForMs,
+  untilUtcMidnight,
+} from "./limits";
+import {
   configuredProviders,
   formatModelRef,
   isOwnProviderId,
@@ -51,10 +61,10 @@ const HIDE_MS = 60 * 60 * 1000;
 export const CONSENT_HIDE_MS = 24 * 60 * 60 * 1000;
 
 const NON_CHAT =
-  /(embed|rerank|whisper|\btts\b|text-to-speech|speech|\basr\b|audio|transcri|stable-diffusion|sdxl|\bsd3|flux|dall-?e|imagen|image-gen|\bclip\b|nvclip|moderation|guard|safety|parakeet|canary|riva|fastpitch|paligemma|kosmos|deplot|\bocr\b|bge-|\be5-|gte-|retriever|reward|cosmos|video|segment|detect|depth|upscal|inpaint|controlnet|nv-yolox|grounding-dino|ai-synthetic|tokenizer|voyage|lyria|music|[-/]parse\b|nemotron-parse|\bvila\b|\bneva\b|fuyu|diffusion|calibration|apnea|router\b|-router|auto-router|gpt-image|text-to-image|image-to-image)/i;
+  /(embed|rerank|whisper|\btts\b|text-to-speech|speech|\basr\b|audio|transcri|stable-diffusion|sdxl|\bsd3|flux|dall-?e|imagen|image-gen|\bclip\b|nvclip|moderation|guard|safety|parakeet|canary|riva|fastpitch|paligemma|kosmos|deplot|\bocr\b|bge-|\be5-|gte-|retriever|reward|cosmos|video|segment|detect|depth|upscal|inpaint|controlnet|nv-yolox|grounding-dino|ai-synthetic|tokenizer|voyage|lyria|music|groq\/compound|[-/]parse\b|nemotron-parse|\bvila\b|\bneva\b|fuyu|diffusion|calibration|apnea|router\b|-router|auto-router|gpt-image|text-to-image|image-to-image)/i;
 
 const REASONING =
-  /(\br1\b|-r1|reasoner|thinking|\bo1\b|\bo3\b|\bo4\b|qwq|grok-([4-9]|\d{2})|gpt-([5-9]|\d{2})|-think|magistral|nemotron-ultra|nemotron-super|deepseek-v3\.1|kimi-k2-thinking|qwen3-235b|phi-4-reasoning)/i;
+  /(\br1\b|-r1|reasoner|thinking|\bo1\b|\bo3\b|\bo4\b|qwq|grok-([4-9]|\d{2})|gpt-([5-9]|\d{2})|-think|magistral|nemotron-ultra|nemotron-super|deepseek-v3\.1|kimi-k2-thinking|qwen-?3-235b|phi-4-reasoning)/i;
 
 /**
  * Ordered families: earlier is ranked higher in pickers and defaults.
@@ -70,7 +80,7 @@ const FAMILY_RANK: Array<[RegExp, number]> = [
   [/grok-([4-9]|\d{2})(?!\d)/i, 16],
   [/\bo3\b|\bo4\b/i, 18],
   [/deepseek[-.]?(v3|v4|r1|chat|reasoner)/i, 20],
-  [/qwen3/i, 22],
+  [/qwen-?3(?!\d)/i, 22],
   [/kimi[-.]?k2/i, 24],
   // NVIDIA's frontier MoE (Nemotron 3 Ultra 550B and the older Ultra 253B).
   [/nemotron[-.](\d+(\.\d+)?[-.])?ultra/i, 25],
@@ -342,35 +352,70 @@ export function noteModelResult(
   );
   list.push({ at: now, ok: result.ok, ms: result.firstTokenMs });
   health.set(ref, list.slice(-12));
+  // An answer ends a run of refusals: the next one waits the base time.
+  if (result.ok) {
+    strikes.delete(ref);
+    const group = sharedLimitGroup(ref);
+    if (group !== undefined) strikes.delete(group);
+  }
 }
 
-// A rate-limited model waits out the time its service asked for (Retry-After)
-// behind every other candidate; without one, a UnoRouter free model waits its
-// documented one-minute window and others half of that.
-const COOLING_MAX_MS = 10 * 60 * 1000;
+// A rate-limited model waits out the time its service asked for behind every
+// other candidate: Retry-After, or the reset of the window it spent (up to a
+// day for a daily allowance). A refusal that names no time waits a base time
+// (a UnoRouter free model its documented minute, others half of that),
+// doubled for each refusal in a row; one for a spent daily allowance waits
+// for the UTC midnight such allowances reset at. A limit several models
+// share (OpenRouter's free models) cools all of them at once.
 const COOLING_PENALTY = 100;
 const cooling = new Map<string, number>();
+const strikes = new Map<string, number>();
+
+function coolUntil(key: string, until: number) {
+  cooling.set(key, Math.max(cooling.get(key) ?? 0, until));
+}
 
 export function noteRateLimit(
   ref: string,
   waitMs: number | undefined,
   now = Date.now(),
+  refusal = "",
 ) {
-  const fallback = /^unorouter:.+:free$/.test(ref) ? 60_000 : 30_000;
-  const wait = Math.min(
-    Math.max(waitMs && Number.isFinite(waitMs) ? waitMs : fallback, 1_000),
-    COOLING_MAX_MS,
-  );
-  cooling.set(ref, Math.max(cooling.get(ref) ?? 0, now + wait));
+  const key = (refusalSpentGroup(ref, refusal) && sharedLimitGroup(ref)) || ref;
+  const row = strikes.get(key) ?? 0;
+  strikes.set(key, row + 1);
+  const reported =
+    waitMs !== undefined && Number.isFinite(waitMs) && waitMs > 0;
+  const base = /^unorouter:.+:free$/.test(ref) ? 60_000 : 30_000;
+  const wait = reported
+    ? Math.min(waitMs, MAX_REPORTED_WAIT_MS)
+    : dailyLimitText(refusal)
+      ? untilUtcMidnight(now)
+      : escalatedWaitMs(base, row);
+  coolUntil(key, now + Math.max(wait, 1_000));
+}
+
+/**
+ * The limit headers of a successful answer: a window it spent cools the
+ * model until the reset, before the next request collects the refusal.
+ */
+export function noteLimits(ref: string, headers: Headers, now = Date.now()) {
+  const wait = spentForMs(readLimitWindows(headers, now));
+  if (wait !== undefined && wait > 0) coolUntil(ref, now + wait);
+}
+
+function coolingFor(key: string | undefined, now: number) {
+  if (key === undefined) return false;
+  const until = cooling.get(key);
+  if (until === undefined) return false;
+  if (until > now) return true;
+  cooling.delete(key);
+  return false;
 }
 
 /** Whether a model is inside the wait its last rate limit asked for. */
 export function coolingDown(ref: string, now = Date.now()) {
-  const until = cooling.get(ref);
-  if (until === undefined) return false;
-  if (until > now) return true;
-  cooling.delete(ref);
-  return false;
+  return coolingFor(ref, now) || coolingFor(sharedLimitGroup(ref), now);
 }
 
 /** Rank penalty for a model that failed or answered slowly in the last minutes. */
@@ -729,6 +774,7 @@ export function resetGatewayModelCache() {
   rejected.clear();
   health.clear();
   cooling.clear();
+  strikes.clear();
   unfunded.clear();
   resetProviderCredit();
 }

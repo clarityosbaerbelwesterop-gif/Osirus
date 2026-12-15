@@ -493,9 +493,10 @@ export default function PrivacyPage() {
           <strong>Modellanbieter:</strong> Inhalte, die zur Beantwortung oder
           Prüfung nötig sind (Nachrichten, Dateiauszüge, Webquellen,
           Werkzeugergebnisse), werden über die Schnittstellen von UNOROUTER,
-          OpenRouter, Inc., NVIDIA Corporation (NIM), Bytez, Inc., Lightning AI,
-          Inc., Kunya AI, B.AI, AIHubMix und ShortAPI verarbeitet, je nachdem,
-          welches Modell eine Anfrage beantwortet.
+          OpenRouter, Inc., NVIDIA Corporation (NIM), Groq, Inc., Cerebras
+          Systems Inc., Bytez, Inc., Lightning AI, Inc., Kunya AI, B.AI,
+          AIHubMix und ShortAPI verarbeitet, je nachdem, welches Modell eine
+          Anfrage beantwortet.
         </li>
         <li>
           <strong>Hersteller der Modelle:</strong> UNOROUTER, OpenRouter, Kunya
@@ -668,7 +669,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>26. Stand und Änderungen</h2>
-      <p>Stand: 7. Dezember 2026.</p>
+      <p>Stand: 15. Dezember 2026.</p>
       <p>
         Ändert sich die Verarbeitung, passen wir diese Erklärung an. Bei
         wesentlichen Änderungen bitten wir dich in der Anwendung, die neue
