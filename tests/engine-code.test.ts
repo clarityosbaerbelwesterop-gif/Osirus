@@ -12,16 +12,26 @@ import {
 } from "@/lib/engine/coding-engine";
 import {
   ENGINE_PROMPT,
+  ENGINE_VERSION,
   engineConfig,
   engineEnvironment,
   engineRules,
 } from "@/lib/engine/config";
 import { codeEngineMode } from "@/lib/engine/flag";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   END_ENGINE_SCRIPT,
+  PREPARE_ENGINE_SCRIPT,
+  engineConfigFolder,
+  engineFolderManifest,
   engineProcessPattern,
   enginePaths,
+  startEngine,
 } from "@/lib/engine/host";
+import type { SandboxHandle } from "@/lib/sandbox/driver";
 import { resetGatewayModelCache } from "@/lib/gateway/models";
 import { GatewayProvider } from "@/lib/gateway/provider";
 import type { ModelProvider } from "@/lib/models/provider";
@@ -105,6 +115,100 @@ describe("the engine's process", () => {
 
     expect(found(pattern, "/srv/a.b/x+y serve")).toBe(true);
     expect(found(pattern, "/srv/aXb/xxy serve")).toBe(false);
+  });
+});
+
+describe("the engine's configuration folder", () => {
+  // Without it, the engine's first request installed a helper package and
+  // checked every published version against security advisories: about a
+  // minute at full CPU in which it answered nothing.
+  const PLUGIN = `@${U}-ai/plugin`;
+
+  function fakeSandbox() {
+    const steps: string[][] = [];
+    const handle: SandboxHandle = {
+      sandboxId: "sbx",
+      writeFiles: async () => undefined,
+      readFile: async () => null,
+      listFiles: async () => [],
+      previewUrl: () => "https://engine.example",
+      stop: async () => undefined,
+      runCommand: async ({ cmd, args = [] }) => {
+        steps.push([cmd, ...args]);
+        const stdout =
+          cmd === "pwd"
+            ? "/vercel/sandbox/repo\n"
+            : args[0] === "--version"
+              ? `${ENGINE_VERSION}\n`
+              : "";
+        return { command: cmd, exitCode: 0, stdout, stderr: "", durationMs: 1 };
+      },
+      startBackground: async ({ cmd, args = [] }) => {
+        steps.push(["start", cmd, ...args]);
+      },
+    };
+    return { handle, steps };
+  }
+
+  const healthy = (async () =>
+    Response.json({ healthy: true, version: ENGINE_VERSION })) as typeof fetch;
+
+  it("is prepared before the engine starts, in the engine's own data folder", async () => {
+    const { handle, steps } = fakeSandbox();
+
+    await startEngine({
+      handle,
+      password: "pw",
+      restart: true,
+      config: () =>
+        engineConfig({ relayBaseUrl: "https://relay.test/v1", token: "t" }),
+      allowHosts: [],
+      fetchImpl: healthy,
+      sleep: async () => undefined,
+    });
+
+    const folder = engineConfigFolder(enginePaths("/vercel/sandbox/repo").data);
+    const prepare = steps.findIndex(
+      (step) => step[2] === PREPARE_ENGINE_SCRIPT && step[4] === folder,
+    );
+    const start = steps.findIndex((step) => step[0] === "start");
+    expect(prepare).toBeGreaterThanOrEqual(0);
+    expect(prepare).toBeLessThan(start);
+  });
+
+  it("declares the helper package installed, as the engine checks before installing", () => {
+    const root = mkdtempSync(join(tmpdir(), "engine-folder-"));
+    try {
+      const folder = engineConfigFolder(root);
+      const { packageJson, packageLock } = engineFolderManifest();
+
+      execFileSync("sh", [
+        "-c",
+        PREPARE_ENGINE_SCRIPT,
+        "sh",
+        folder,
+        packageJson,
+        packageLock,
+      ]);
+
+      const declared = JSON.parse(
+        readFileSync(join(folder, "package.json"), "utf8"),
+      );
+      const locked = JSON.parse(
+        readFileSync(join(folder, "package-lock.json"), "utf8"),
+      );
+      expect(declared.dependencies).toEqual({ [PLUGIN]: ENGINE_VERSION });
+      expect(locked.packages[""].dependencies).toEqual({
+        [PLUGIN]: ENGINE_VERSION,
+      });
+      expect(statSync(join(folder, "node_modules")).isDirectory()).toBe(true);
+      expect(readFileSync(join(folder, ".npmrc"), "utf8")).toContain(
+        "audit=false",
+      );
+      expect(folder).toBe(`${root}/config/${U}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
