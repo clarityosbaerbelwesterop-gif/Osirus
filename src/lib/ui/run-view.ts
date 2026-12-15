@@ -50,7 +50,14 @@ export type RunView = {
   current: StageView | null;
   currentStep: string | null;
   /** The run's steps; `note` marks a message the person sent to the run. */
-  evidence: Array<{ id: string; label: string; at: string; note?: true }>;
+  evidence: Array<{
+    id: string;
+    label: string;
+    at: string;
+    note?: true;
+    /** The step opens to its command, output or diff (fetched on open). */
+    traced?: true;
+  }>;
   pendingApprovals: ApprovalView[];
   approvals: ApprovalView[];
   failure: { stage: string | null; message: string } | null;
@@ -169,6 +176,7 @@ export function deriveRunView(
     label: event.summary,
     at: event.at,
     ...(event.type === "user.note" ? { note: true as const } : {}),
+    ...(event.traced ? { traced: true as const } : {}),
   }));
 
   const approvals = snapshot.approvals.map((row) =>

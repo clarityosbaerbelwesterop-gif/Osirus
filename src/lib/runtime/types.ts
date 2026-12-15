@@ -43,6 +43,8 @@ export type RuntimeEvent = {
   data: Record<string, unknown>;
   parentEventId?: string | null;
   correlationId?: string | null;
+  /** The step has a trace the person can open (fetched on demand). */
+  traced?: true;
 };
 
 export type Checkpoint = {

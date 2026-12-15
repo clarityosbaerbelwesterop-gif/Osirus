@@ -3,6 +3,11 @@ import type { ShellData } from "@/components/shell/shell-context";
 import type { RoleStatus } from "@/lib/product/model-status";
 import type { LabView } from "@/lib/intelligence/lab/view";
 import { DEFAULT_SETTINGS } from "@/lib/intelligence/types";
+import {
+  replacementDiff,
+  writtenDiff,
+  type StepTrace,
+} from "@/lib/agent/step-trace";
 
 // Deterministic data for the UI fixture surfaces used by visual, responsive,
 // accessibility and journey tests. Nothing here touches a database: the
@@ -83,6 +88,66 @@ function event(
     summary,
     at,
     data,
+  };
+}
+
+/** A step the person can open: the snapshot marks it, the trace waits. */
+function traced(row: RuntimeEvent): RuntimeEvent {
+  return { ...row, traced: true };
+}
+
+const MEDIAN_TEST = `import { describe, expect, it } from "vitest";
+import { median } from "../src/median";
+
+describe("median", () => {
+  it("averages the two middle values of an even-length list", () => {
+    expect(median([1, 2, 3, 4])).toBe(2.5);
+  });
+});
+`;
+
+/**
+ * What the fixtures' traced steps did, by event id, as the step-trace route
+ * answers it. Built by the same functions a real run uses.
+ */
+export function fixtureStepTraces(): Record<string, StepTrace> {
+  const id = (sequence: number) =>
+    `${FIXTURE_IDS.codingRun.slice(0, 8)}-e${sequence}`;
+  const wroteTest = {
+    path: "test/median.test.ts",
+    diff: writtenDiff(MEDIAN_TEST),
+  };
+  return {
+    [id(5)]: {
+      path: "src/median.ts",
+      diff: replacementDiff(
+        "  const mid = Math.floor(sorted.length / 2);\n  return sorted[mid];\n}",
+        "  const mid = Math.floor(sorted.length / 2);\n  return sorted.length % 2 === 0\n    ? (sorted[mid - 1] + sorted[mid]) / 2\n    : sorted[mid];\n}",
+        9,
+      ),
+    },
+    [id(6)]: wroteTest,
+    [id(10)]: {
+      command: "npm test",
+      exitCode: 0,
+      // The same run as the workspace's terminal shows.
+      output: [
+        "> stats-lib@1.4.0 test",
+        "> vitest run",
+        "",
+        " ✓ test/median.test.ts (4 tests) 4ms",
+        " ✓ test/mean.test.ts (8 tests) 3ms",
+        " ✓ test/mode.test.ts (6 tests) 3ms",
+        " ✓ test/quantile.test.ts (10 tests) 6ms",
+        " ✓ test/variance.test.ts (8 tests) 5ms",
+        " ✓ test/range.test.ts (6 tests) 2ms",
+        "",
+        " Test Files  6 passed (6)",
+        "      Tests  42 passed (42)",
+      ].join("\n"),
+    },
+    // The live console's step (liveRunFixture numbers its events from 101).
+    [id(105)]: wroteTest,
   };
 }
 
@@ -209,21 +274,35 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
     event(run, 4, "agent.step", "src/median.ts gelesen", minutes(4.6, now), {
       toolId: "workspace.read",
     }),
-    event(
-      run,
-      5,
-      "agent.step",
-      "Median für gerade Längen in src/median.ts korrigiert",
-      minutes(3.2, now),
-      { toolId: "workspace.replace" },
+    traced(
+      event(
+        run,
+        5,
+        "agent.step",
+        "Median für gerade Längen in src/median.ts korrigiert",
+        minutes(3.2, now),
+        { toolId: "workspace.replace" },
+      ),
     ),
-    event(
-      run,
-      6,
-      "agent.step",
-      "Fehlenden Test für gerade Längen geschrieben",
-      minutes(2.8, now),
-      { toolId: "workspace.write" },
+    traced(
+      event(
+        run,
+        6,
+        "agent.step",
+        "Fehlenden Test für gerade Längen geschrieben",
+        minutes(2.8, now),
+        { toolId: "workspace.write" },
+      ),
+    ),
+    traced(
+      event(
+        run,
+        10,
+        "agent.step",
+        "Tests ausgeführt: 42 bestanden",
+        minutes(2.2, now),
+        { toolId: "workspace.run" },
+      ),
     ),
     event(
       run,
@@ -1291,10 +1370,10 @@ export function liveRunFixture(kind: "agent" | "coding"): RunSnapshot {
     stages: base.stages.map((row) =>
       row.id === "s-deliver" ? { ...row, status: "running" } : row,
     ),
-    events: steps.map(([type, summary, min], index) =>
-      event(
+    events: steps.map(([type, summary, min], index) => {
+      const row = event(
         run,
-        index + 1,
+        101 + index,
         type,
         summary,
         minutes(min, now),
@@ -1310,7 +1389,11 @@ export function liveRunFixture(kind: "agent" | "coding"): RunSnapshot {
               ],
             }
           : {},
-      ),
-    ),
+      );
+      // The step just written opens to the test it wrote.
+      return kind === "coding" && index === steps.length - 1
+        ? traced(row)
+        : row;
+    }),
   };
 }

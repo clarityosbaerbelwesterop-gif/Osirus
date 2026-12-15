@@ -27,6 +27,7 @@ import { ApprovalCard } from "../../approvals/approval-card";
 import { Badge } from "../../ui/badge";
 import { EmptyState } from "../../ui/empty-state";
 import { StatusIcon } from "../../ui/status-icon";
+import { TraceChevron, TracedStep } from "../../run-status/step-trace";
 
 // Workbench views read from the run snapshot. Each shows recorded runtime
 // state in plain words; where there is nothing, it says so.
@@ -43,7 +44,16 @@ export function ActivityPanel({ view }: { view: RunView }) {
       {[...view.evidence].reverse().map((item) => (
         <li key={item.id}>
           <span className="timeline-dot" aria-hidden="true" />
-          <span className="timeline-label">{activityLabel(item.label)}</span>
+          {item.traced ? (
+            <TracedStep runId={view.runId} eventId={item.id}>
+              <span className="timeline-label">
+                {activityLabel(item.label)}
+                <TraceChevron />
+              </span>
+            </TracedStep>
+          ) : (
+            <span className="timeline-label">{activityLabel(item.label)}</span>
+          )}
           <time className="subtle tabular" dateTime={item.at}>
             {relativeTime(item.at)}
           </time>

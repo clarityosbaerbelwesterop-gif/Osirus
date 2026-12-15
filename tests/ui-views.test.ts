@@ -389,6 +389,35 @@ describe("run view", () => {
     expect(view.failure?.message).toContain("drosselt gerade die Anfragen");
   });
 
+  it("marks the steps a person can open to their command, output or diff", () => {
+    // Arrange
+    const step = (id: string, traced: boolean) => ({
+      id,
+      runId: "run-1",
+      sequence: Number(id.slice(1)),
+      type: "agent.step",
+      visibility: "user" as const,
+      summary: `Schritt ${id}`,
+      at: at(1),
+      data: {},
+      ...(traced ? { traced: true as const } : {}),
+    });
+
+    // Act
+    const view = deriveRunView(
+      snapshot({ events: [step("e1", true), step("e2", false)] }),
+      NOW,
+    );
+
+    // Assert
+    expect(
+      view.evidence.map((item) => [item.id, item.traced ?? false]),
+    ).toEqual([
+      ["e1", true],
+      ["e2", false],
+    ]);
+  });
+
   it("says a live run waits for the person's decision, and names its last step once decided", () => {
     // Arrange
     const events = [

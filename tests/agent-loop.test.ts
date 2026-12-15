@@ -316,6 +316,54 @@ describe("agent loop", () => {
     expect(result.state.steps).toHaveLength(2);
   });
 
+  it("hands a command step's trace to the step hook, never into the loop's state", async () => {
+    // Arrange
+    const tools = registry().register({
+      id: "workspace.run",
+      title: "Run",
+      summary: "Run a project command.",
+      trust: "builtin",
+      effect: "write",
+      risk: "low",
+      arms: ["research"],
+      inputSchema: z.object({ commandId: z.string() }),
+      run: async () => ({
+        command: "npm test",
+        exitCode: 0,
+        stdout: "12 passed",
+        stderr: "",
+      }),
+    });
+    const { decide } = scripted([
+      {
+        action: "USE_TOOL",
+        summary: "Tests ausgeführt",
+        toolId: "workspace.run",
+        toolInput: { commandId: "test" },
+      },
+      { action: "FINISH", summary: "Fertig", answer: "Alle Tests grün." },
+    ]);
+    const traces: unknown[] = [];
+
+    // Act
+    const result = await runAgentLoop({
+      objective: "Run the tests",
+      directives: [],
+      context: [],
+      tools,
+      toolContext: context,
+      decide,
+      hooks: { onStep: (_step, trace) => void traces.push(trace) },
+    });
+
+    // Assert
+    expect(traces).toEqual([
+      { command: "npm test", exitCode: 0, output: "12 passed" },
+      undefined,
+    ]);
+    expect(JSON.stringify(result.state.steps)).not.toContain("12 passed");
+  });
+
   it("records steps without any field that could carry reasoning", async () => {
     const recorded: object[] = [];
     const { decide } = scripted([

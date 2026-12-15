@@ -66,6 +66,8 @@ export type ConsoleStep = {
   kind: StepKind;
   /** Time until the next step began; null for the step still running. */
   durationMs: number | null;
+  /** It opens to its command, output or diff. */
+  traced?: true;
 };
 
 /** The run's activity as console rows, each with the time it took. */
@@ -76,6 +78,7 @@ export function consoleSteps(
     at: string;
     /** A message the person sent to the run: shown as theirs, not a step. */
     note?: true;
+    traced?: true;
   }>,
 ): ConsoleStep[] {
   return evidence.map((item, index) => {
@@ -92,6 +95,7 @@ export function consoleSteps(
       at: item.at,
       kind: item.note ? "note" : stepKind(item.label),
       durationMs,
+      ...(item.traced ? { traced: true as const } : {}),
     };
   });
 }
