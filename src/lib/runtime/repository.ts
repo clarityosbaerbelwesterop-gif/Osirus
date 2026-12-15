@@ -42,6 +42,8 @@ type EventRow = {
   created_at: string | Date;
   parent_event_id: string | null;
   correlation_id: string | null;
+  /** Set by the snapshot query, which leaves the trace itself out. */
+  traced?: boolean;
 };
 
 type CheckpointRow = {
@@ -82,6 +84,7 @@ function mapEvent(row: EventRow): RuntimeEvent {
     at: new Date(row.created_at).toISOString(),
     parentEventId: row.parent_event_id,
     correlationId: row.correlation_id,
+    ...(row.traced ? { traced: true } : {}),
   };
 }
 
@@ -1070,6 +1073,21 @@ export class RuntimeRepository {
     }));
   }
 
+  /**
+   * One step's trace for the person who opened it. Row-level security
+   * scopes it to runs the caller may read; internal events have none.
+   */
+  async stepTrace(runId: string, eventId: string): Promise<unknown> {
+    const rows = await queryAs<{ trace: unknown }>(
+      this.actorId,
+      `select data -> 'trace' as trace
+         from osirus.run_events
+        where run_id = $1::uuid and id = $2::uuid and visibility = 'user'`,
+      [runId, eventId],
+    );
+    return rows[0]?.trace ?? null;
+  }
+
   async getSnapshot(runId: string): Promise<RunSnapshot> {
     const run = await this.getRun(runId);
     if (!run) throw new Error("run_not_found");
@@ -1097,7 +1115,16 @@ export class RuntimeRepository {
       ),
       queryAs<EventRow>(
         this.actorId,
-        "select * from osirus.run_events where run_id = $1::uuid order by sequence",
+        // Polled every two seconds while a run works: a step's trace
+        // (command output, diff) stays in the database until a person
+        // opens that step (stepTrace below).
+        `select id, run_id, stage_id, sequence, type, visibility, summary,
+                data - 'trace' as data,
+                (data -> 'trace') is not null as traced,
+                created_at, parent_event_id, correlation_id
+           from osirus.run_events
+          where run_id = $1::uuid
+          order by sequence`,
         [runId],
       ),
       queryAs<CheckpointRow>(

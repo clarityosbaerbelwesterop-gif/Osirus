@@ -41,6 +41,7 @@ import {
   type TaskSeed,
   type TaskState,
 } from "./task-state";
+import { stepTrace, type StepTrace } from "./step-trace";
 
 // The agent loop.
 //
@@ -309,7 +310,12 @@ export type Decider = (input: {
 }) => Promise<AgentDecision>;
 
 export type LoopHooks = {
-  onStep?: (step: AgentStep) => Promise<void> | void;
+  /**
+   * Every recorded step. A tool step that changed or ran something also
+   * gets its trace (command, output, diff) for the person; it rides on the
+   * step's event only, never in the loop's state.
+   */
+  onStep?: (step: AgentStep, trace?: StepTrace) => Promise<void> | void;
   /**
    * Every tool result, as structured data, for the arm's own verifier. The
    * model sees results only through asPromptContext; the verifier reads them
@@ -585,6 +591,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
   const record = async (
     step: Omit<AgentStep, "index" | "latencyMs">,
     stepStartedAt: number,
+    trace?: StepTrace,
   ) => {
     const full: AgentStep = {
       ...step,
@@ -599,7 +606,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
     const kernel = ensureKernel(state, input);
     recordStepEvidence(kernel, full);
     applyVerificationStep(kernel, full);
-    await input.hooks?.onStep?.(full);
+    await input.hooks?.onStep?.(full, trace);
     return full;
   };
 
@@ -1134,6 +1141,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
             hypothesisIds: decision.hypothesisIds,
           },
           stepStartedAt,
+          stepTrace(decision.toolId!, decision.toolInput ?? {}, result),
         );
         continue;
       }

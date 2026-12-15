@@ -12,6 +12,7 @@ import {
 } from "@/lib/ui/code-console";
 import { activityLabel } from "@/lib/ui/labels";
 import type { RunView } from "@/lib/ui/run-view";
+import { TraceChevron, TracedStep } from "./step-trace";
 
 // The live console of a Code run (owner's request 2026-11-30: Osirus Code
 // with the feel of a coding harness). One line per step with its kind, a
@@ -129,6 +130,12 @@ export function CodeConsole({ view, line }: { view: RunView; line: string }) {
           {shown.map((step, index) => {
             const last = index === shown.length - 1;
             const running = last && !waiting && !thinking && !view.failure;
+            const took =
+              step.durationMs !== null ? (
+                <span className="cc-took tabular">
+                  {shortDuration(step.durationMs)}
+                </span>
+              ) : null;
             return (
               <li
                 key={step.id}
@@ -137,13 +144,32 @@ export function CodeConsole({ view, line }: { view: RunView; line: string }) {
                 data-state={running ? "running" : "done"}
               >
                 <span className="cc-dot" aria-hidden="true" />
-                <span className="cc-kind">{STEP_KIND_LABEL[step.kind]}</span>
-                <span className="cc-label">{step.label}</span>
-                {step.durationMs !== null ? (
-                  <span className="cc-took tabular">
-                    {shortDuration(step.durationMs)}
-                  </span>
-                ) : null}
+                {step.traced ? (
+                  // Opened, its trace spans the whole row, not the label's
+                  // column: a diff stays readable on a phone.
+                  <TracedStep
+                    runId={view.runId}
+                    eventId={step.id}
+                    className="cc-trace"
+                  >
+                    <span className="cc-kind">
+                      {STEP_KIND_LABEL[step.kind]}
+                    </span>
+                    <span className="cc-label">
+                      {step.label}
+                      <TraceChevron />
+                    </span>
+                    {took}
+                  </TracedStep>
+                ) : (
+                  <>
+                    <span className="cc-kind">
+                      {STEP_KIND_LABEL[step.kind]}
+                    </span>
+                    <span className="cc-label">{step.label}</span>
+                    {took}
+                  </>
+                )}
               </li>
             );
           })}

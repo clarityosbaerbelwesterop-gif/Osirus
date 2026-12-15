@@ -10,6 +10,7 @@ import { Badge } from "../ui/badge";
 import { StatusIcon } from "../ui/status-icon";
 import { CodeConsole } from "./code-console";
 import { LiveRun, liveKindOf } from "./live-run";
+import { TraceChevron, TracedStep } from "./step-trace";
 
 /**
  * The run, inline in the conversation. While it is in progress the chat
@@ -228,7 +229,16 @@ export function RunCard({
           <ol className="run-evidence">
             {view.evidence.map((item) => (
               <li key={item.id}>
-                <span>{activityLabel(item.label)}</span>
+                {item.traced ? (
+                  <TracedStep runId={view.runId} eventId={item.id}>
+                    <span>
+                      {activityLabel(item.label)}
+                      <TraceChevron />
+                    </span>
+                  </TracedStep>
+                ) : (
+                  <span>{activityLabel(item.label)}</span>
+                )}
                 <time className="subtle tabular" dateTime={item.at}>
                   {relativeTime(item.at)}
                 </time>

@@ -1154,6 +1154,59 @@ test("agents: a chat is shared as a read-only link and can be turned off", async
   ).toBeVisible();
 });
 
+test("code: a step opens to the change it made, and a command to its output", async ({
+  page,
+}) => {
+  // Arrange
+  await mockApis(page);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes("/steps/")) reads.push(path);
+  });
+
+  // Act: the live console's last step, then a command in the run details.
+  await page.goto("/ui-fixtures/live-runs");
+  const code = page.locator(".live-run").nth(1);
+  const wrote = code
+    .getByRole("list", { name: "Schritte von Code" })
+    .getByText("Fehlenden Test für gerade Längen geschrieben");
+  await wrote.click();
+
+  // Assert: the written test as added lines, read once, kept on reopening.
+  const change = code.getByRole("group", { name: "Änderung" });
+  await expect(change).toContainText(
+    "+    expect(median([1, 2, 3, 4])).toBe(2.5);",
+  );
+  await expect(change.locator('[data-kind="add"]').first()).toBeVisible();
+  await wrote.click();
+  await expect(change).toBeHidden();
+  await wrote.click();
+  await expect(change).toBeVisible();
+  expect(reads).toEqual([
+    `/api/runtime/${FIXTURE_IDS.codingRun}/steps/${FIXTURE_IDS.codingRun.slice(0, 8)}-e105`,
+  ]);
+
+  // Act: a finished run's activity, opened to its test command.
+  await openSurface(page, "chat-coding");
+  const toggle = page.getByRole("button", { name: "Laufdetails anzeigen" });
+  if (await toggle.isVisible()) await toggle.click();
+  const details = page.getByRole("complementary", { name: "Laufdetails" });
+  await details.getByRole("tab", { name: "Lauf" }).click();
+  await details.getByText("Tests ausgeführt: 42 bestanden").click();
+
+  // Assert: the command, how it ended and the end of what it printed.
+  await expect(details.locator(".trace-command code")).toHaveText("$ npm test");
+  await expect(details.getByText("Exit 0")).toBeVisible();
+  await expect(details.getByRole("group", { name: "Ausgabe" })).toContainText(
+    /Tests\s+42 passed \(42\)/,
+  );
+  // A step without a trace stays a plain line.
+  await expect(
+    details.locator("summary").filter({ hasText: "src/median.ts gelesen" }),
+  ).toHaveCount(0);
+});
+
 test("live runs: a task shows its orb; Code shows its console with steps, timing and task list", async ({
   page,
 }) => {

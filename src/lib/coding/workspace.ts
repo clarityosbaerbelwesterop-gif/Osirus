@@ -485,7 +485,12 @@ export class CodingWorkspace {
         replacement +
         content.slice(first + search.length),
     );
-    return { path, replacedAt: first };
+    // The line the change starts on: the step's diff names it.
+    return {
+      path,
+      replacedAt: first,
+      line: content.slice(0, first).split("\n").length,
+    };
   }
 
   async remove(path: string) {

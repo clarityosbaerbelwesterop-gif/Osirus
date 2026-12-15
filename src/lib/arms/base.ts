@@ -975,7 +975,7 @@ export abstract class BaseArm implements AgentArm {
               () => null,
             );
           },
-          onStep: async (step) => {
+          onStep: async (step, trace) => {
             await runtime.activity(
               "agent.step",
               step.summary,
@@ -987,6 +987,7 @@ export abstract class BaseArm implements AgentArm {
                 evidenceRefs: step.evidenceRefs ?? [],
                 ...(step.todos ? { todos: step.todos } : {}),
                 ...failureDetail(step),
+                ...(trace ? { trace } : {}),
               },
               "user",
             );
@@ -1438,7 +1439,7 @@ export abstract class BaseArm implements AgentArm {
     }) => void,
   ): import("../agent/loop").LoopHooks {
     return {
-      onStep: async (step) => {
+      onStep: async (step, trace) => {
         await context.runtime.activity(
           "agent.step",
           step.summary,
@@ -1450,6 +1451,7 @@ export abstract class BaseArm implements AgentArm {
             evidenceRefs: step.evidenceRefs ?? [],
             ...(step.todos ? { todos: step.todos } : {}),
             ...failureDetail(step),
+            ...(trace ? { trace } : {}),
           },
           "user",
         );

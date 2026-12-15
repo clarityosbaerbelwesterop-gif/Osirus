@@ -3,6 +3,7 @@ import type { RunSnapshot } from "../src/lib/runtime/types";
 import {
   FIXTURE_IDS,
   codingRunFixture,
+  fixtureStepTraces,
   researchFixture,
   workspaceFixture,
 } from "../src/app/ui-fixtures/fixtures";
@@ -236,6 +237,14 @@ export async function mockApis(
   await page.route("**/api/runtime/**", (route) => {
     record(route);
     const request = route.request();
+    // A step's trace, read when the person opens the step.
+    const step = /\/api\/runtime\/[^/]+\/steps\/([^/?]+)/.exec(request.url());
+    if (request.method() === "GET" && step) {
+      const trace = fixtureStepTraces()[decodeURIComponent(step[1]!)];
+      return trace
+        ? json(route, { trace })
+        : json(route, { error: "not_found" }, 404);
+    }
     if (request.method() === "GET") {
       const snapshot = options.runSnapshot?.() ?? codingRunFixture("done");
       return snapshot
