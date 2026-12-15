@@ -52,6 +52,14 @@ const schema = z.object({
   AIHUBMIX_API_KEY: z.string().min(1).optional(),
   SHORTAPI_BASE_URL: z.string().url().optional(),
   SHORTAPI_API_KEY: z.string().min(1).optional(),
+  // Free allowances that allow serving an application's users (one account
+  // each): Groq and Cerebras. Free per call unless named in
+  // OSIRUS_PAID_PROVIDERS ("groq,cerebras") because the key is on a paid plan.
+  GROQ_BASE_URL: z.string().url().optional(),
+  GROQ_API_KEY: z.string().min(1).optional(),
+  CEREBRAS_BASE_URL: z.string().url().optional(),
+  CEREBRAS_API_KEY: z.string().min(1).optional(),
+  OSIRUS_PAID_PROVIDERS: z.string().max(200).optional(),
   OSIRUS_SERVED_MODELS: z.string().min(1).max(8000).optional(),
   // Model gateway default for Agents chat: "provider:model". Unset: the best
   // listed model of the configured providers.

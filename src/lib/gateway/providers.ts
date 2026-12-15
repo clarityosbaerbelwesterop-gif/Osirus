@@ -34,6 +34,8 @@ export const PROVIDER_IDS = [
   "bai",
   "aihubmix",
   "shortapi",
+  "groq",
+  "cerebras",
   ...OWN_PROVIDER_IDS,
 ] as const;
 
@@ -69,6 +71,8 @@ const DEFAULTS: Record<ProviderId, string> = {
   bai: "https://api.b.ai/v1/chat/completions",
   aihubmix: "https://aihubmix.com/v1/chat/completions",
   shortapi: "https://api.shortapi.ai/v1/chat/completions",
+  groq: "https://api.groq.com/openai/v1/chat/completions",
+  cerebras: "https://api.cerebras.ai/v1/chat/completions",
   "own-openrouter": "https://openrouter.ai/api/v1/chat/completions",
   "own-openai": "https://api.openai.com/v1/chat/completions",
   "own-anthropic": "https://api.anthropic.com/v1/chat/completions",
@@ -87,6 +91,8 @@ const LABELS: Record<ProviderId, string> = {
   bai: "B.AI",
   aihubmix: "AIHubMix",
   shortapi: "ShortAPI",
+  groq: "Groq",
+  cerebras: "Cerebras",
   "own-openrouter": "OpenRouter (eigener Schlüssel)",
   "own-openai": "OpenAI (eigener Schlüssel)",
   "own-anthropic": "Anthropic (eigener Schlüssel)",
@@ -196,6 +202,19 @@ function siteUrl() {
   );
 }
 
+/**
+ * Whether the owner pays per call on a provider that is free by default
+ * (OSIRUS_PAID_PROVIDERS, comma-separated ids): its models are then billed
+ * like any paid model.
+ */
+function paidProvider(id: ProviderId) {
+  const list = env.OSIRUS_PAID_PROVIDERS ?? process.env.OSIRUS_PAID_PROVIDERS;
+  return (list ?? "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .includes(id);
+}
+
 function spec(
   id: ProviderId,
   base: string | undefined,
@@ -287,6 +306,23 @@ export function configuredProviders(): ProviderSpec[] {
         gated: true,
         modelsUrl: "https://api.shortapi.ai/v1/model/list",
       },
+    ),
+    // Free allowances whose terms allow serving an application's users
+    // (one account each, no key rotation): requests per day and tokens per
+    // minute per model, reported in every answer's headers (limits.ts).
+    // A paid plan on the same key costs money: the owner sets
+    // OSIRUS_PAID_PROVIDERS for it.
+    spec(
+      "groq",
+      env.GROQ_BASE_URL ?? process.env.GROQ_BASE_URL,
+      unique([env.GROQ_API_KEY, process.env.GROQ_API_KEY]),
+      { freeByDefault: !paidProvider("groq") },
+    ),
+    spec(
+      "cerebras",
+      env.CEREBRAS_BASE_URL ?? process.env.CEREBRAS_BASE_URL,
+      unique([env.CEREBRAS_API_KEY, process.env.CEREBRAS_API_KEY]),
+      { freeByDefault: !paidProvider("cerebras") },
     ),
   ];
   return all.filter((provider): provider is ProviderSpec => provider !== null);

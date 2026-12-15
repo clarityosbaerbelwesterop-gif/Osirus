@@ -117,7 +117,7 @@ export function botWantsCoding(bot: BotLike) {
 }
 
 const CODING_MODEL =
-  /(coder|codestral|devstral|claude|gpt-5|qwen3|kimi|glm-(4\.[5-9]|5)|deepseek-(v3|r1|chat)|grok-(4|code))/i;
+  /(coder|codestral|devstral|claude|gpt-5|qwen-?3|kimi|glm-(4\.[5-9]|5)|deepseek-(v3|r1|chat)|grok-(4|code))/i;
 
 /**
  * The models to try for a class, best first: `lead` (measured or already in

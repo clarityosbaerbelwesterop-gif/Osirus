@@ -74,6 +74,13 @@ export const MODEL_SUBPROCESSORS: readonly Subprocessor[] = [
     safeguard: "Art. 49 Abs. 1 lit. b DSGVO",
   },
   {
+    name: "Groq, Inc., Cerebras Systems Inc.",
+    purpose: "Betrieb von Sprachmodellen",
+    data: "wie oben, nur wenn ein Modell dieses Dienstes antwortet",
+    location: "USA",
+    safeguard: "Standardvertragsklauseln oder Art. 49 Abs. 1 lit. b DSGVO",
+  },
+  {
     name: "Kunya AI, B.AI, AIHubMix, ShortAPI, Bytez, Inc., Lightning AI, Inc.",
     purpose: "Zugang zu Sprachmodellen, je nach gewähltem Modell",
     data: "wie oben, nur wenn ein Modell dieses Dienstes antwortet",
@@ -88,4 +95,4 @@ export const MODEL_MAKERS =
   "Anthropic, PBC, OpenAI, L.L.C., Google LLC, xAI Corp., Alibaba Cloud (Qwen), Moonshot AI und DeepSeek";
 
 /** Last change of the list; also on the page and in the PDF. */
-export const SUBPROCESSORS_UPDATED = "30. November 2026";
+export const SUBPROCESSORS_UPDATED = "15. Dezember 2026";

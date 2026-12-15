@@ -8,6 +8,7 @@ import {
   hideModel,
   noteCredentialRejected,
   noteNoCredit,
+  noteLimits,
   noteRateLimit,
 } from "./models";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
@@ -309,6 +310,10 @@ async function openStream(
       }
       if (response.ok) {
         if (droppedLongCache) noteLongCacheRefused();
+        noteLimits(
+          formatModelRef({ provider: provider.id, model }),
+          response.headers,
+        );
         return response;
       }
       const failure = await classifyFailure(response);
@@ -346,6 +351,8 @@ async function openStream(
         noteRateLimit(
           formatModelRef({ provider: provider.id, model }),
           failure.retryAfterMs,
+          Date.now(),
+          failure.message,
         );
       }
       if (failure.code === "credential_rejected" && last) {

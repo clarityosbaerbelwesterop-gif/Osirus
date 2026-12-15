@@ -1,6 +1,7 @@
 import { isNvidiaTopModelId } from "../../config/recommendations";
 import { bytezKeys, env, nvidiaKeys, openRouterKeys, serverKeys } from "../env";
 import type { CapacityPriority } from "./capacity";
+import { reportedWaitMs } from "../gateway/limits";
 import { unoRouterNeedsConsent } from "./catalog";
 import { FailureReportBuilder, type FailureReport } from "./failure-report";
 import { FREE_MODELS } from "./free";
@@ -55,10 +56,14 @@ export class ProviderError extends Error {
   }
 }
 
-/** The wait a 429 asks for: Retry-After, or "retry in Ns" in the body. */
+/**
+ * The wait a 429 asks for: Retry-After (seconds or a date), the reset of the
+ * limit window it spent (x-ratelimit-* headers), or "retry in Ns" in the
+ * body.
+ */
 export function rateLimitWaitMs(headers: Headers, body: string) {
-  const header = Number(headers.get("retry-after"));
-  if (Number.isFinite(header) && header > 0) return header * 1000;
+  const reported = reportedWaitMs(headers);
+  if (reported !== undefined) return reported;
   const match = body.match(/retry in (\d+(?:\.\d+)?)\s*s/i);
   return match ? Math.ceil(Number(match[1]) * 1000) : undefined;
 }

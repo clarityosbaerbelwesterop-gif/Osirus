@@ -5,6 +5,7 @@ import {
   noteCredentialRejected,
   noteModelResult,
   noteNoCredit,
+  noteLimits,
   noteRateLimit,
   resolveGatewayModel,
   type GatewayModel,
@@ -212,7 +213,10 @@ export async function openUpstream(
       );
       continue;
     }
-    if (response.ok) return response;
+    if (response.ok) {
+      noteLimits(ref, response.headers);
+      return response;
+    }
     const failure = await classifyFailure(response);
     if (toolsRefused(failure.status, failure.message)) {
       throw new ProviderError(
@@ -224,7 +228,7 @@ export async function openUpstream(
     if (failure.code === "model_not_configured") hideModel(ref);
     if (failure.code === "insufficient_credit") noteNoCredit(ref);
     if (failure.code === "rate_limited")
-      noteRateLimit(ref, failure.retryAfterMs);
+      noteRateLimit(ref, failure.retryAfterMs, Date.now(), failure.message);
     if (failure.code === "credential_rejected" && last) {
       // As gateway/stream.ts: a 403 on every key is about the model, a 401
       // about the key.
