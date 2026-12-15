@@ -22,6 +22,9 @@ import {
 // the other steps. Every stage (resumed ones too) keeps the run's mode.
 // Until the services' balances are known to pay, and on the free plan, a
 // Code task starts exactly as before.
+// Owner's decision 2026-12-15: the picker offers Auto (which runs Hybrid
+// where it can) and Osirus Standard, one model for the whole run; Hybrid has
+// no entry of its own.
 
 const state = vi.hoisted(() => ({
   user: null as { id: string; email: string; name: string } | null,
@@ -52,7 +55,8 @@ vi.mock("@/lib/auth/bootstrap", () => ({
 
 const { POST } = await import("../src/app/api/runtime/route");
 const { GET: codeModels } = await import("../src/app/api/models/code/route");
-const { codeModePublicId } = await import("../src/lib/gateway/code-modes");
+const { codeModePublicId, codeStandardPublicId } =
+  await import("../src/lib/gateway/code-modes");
 const { resetGatewayModelCache } = await import("../src/lib/gateway/models");
 const { UNOROUTER_QUOTA_PER_USD } =
   await import("../src/lib/gateway/provider-credit");
@@ -312,10 +316,10 @@ describe("a paid plan's Code task without a chosen model", () => {
     expect(run?.mode).toBeNull();
     expect(run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
     expect(stages.every((stage) => stage.mode === null)).toBe(true);
-    expect(picker.names).toEqual([]);
+    expect(picker.names).toEqual(["Osirus Standard"]);
   });
 
-  it("offers Hybrid first in the picker, and not Ultra", async () => {
+  it("offers Osirus Standard first in the picker, and neither Hybrid nor Ultra", async () => {
     // Arrange
     await paidPlan();
     openRouterOn();
@@ -324,7 +328,7 @@ describe("a paid plan's Code task without a chosen model", () => {
     const picker = await pickerModes();
 
     // Assert
-    expect(picker.names).toEqual(["Hybrid · Astra + Sol"]);
+    expect(picker.names).toEqual(["Osirus Standard"]);
     expect(picker.lead).toEqual(picker.ids);
   });
 
@@ -347,8 +351,34 @@ describe("a paid plan's Code task without a chosen model", () => {
   });
 });
 
+describe("a paid plan's Code task in Osirus Standard", () => {
+  it("runs on one model for the whole run, never in Hybrid", async () => {
+    // Arrange: everything Hybrid needs is there
+    await paidPlan();
+    openRouterOn();
+
+    // Act
+    const { run, stages, calls, fallback } = await startCodeTask(
+      codeStandardPublicId(),
+    );
+
+    // Assert
+    expect(fallback).toBeNull();
+    expect(run?.mode).toBeNull();
+    expect(run?.pinned).toBeTruthy();
+    // The task analysis went to the run's model, not to Hybrid's planner.
+    expect(`${asked[0]?.host}`).not.toBe("");
+    expect(run?.pinned?.endsWith(`:${asked[0]?.model}`)).toBe(true);
+    expect(stages.length).toBeGreaterThan(0);
+    expect(stages.every((stage) => stage.mode === null)).toBe(true);
+    expect(stages.every((stage) => stage.pinned === run?.pinned)).toBe(true);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((call) => call.model === run?.pinned)).toBe(true);
+  });
+});
+
 describe("an Ultra plan's Code task in Ultra", () => {
-  it("is offered next to Hybrid in the picker", async () => {
+  it("is offered after Osirus Standard in the picker", async () => {
     // Arrange
     await paidPlan("ultra_100");
     openRouterOn();
@@ -358,7 +388,7 @@ describe("an Ultra plan's Code task in Ultra", () => {
 
     // Assert
     expect(picker.names).toEqual([
-      "Hybrid · Astra + Sol",
+      "Osirus Standard",
       "Ultra · Fable, Astra, Opus, Grok, Sol",
     ]);
     expect(picker.lead).toEqual(picker.ids);
@@ -442,7 +472,7 @@ describe("an Ultra plan's Code task in Ultra", () => {
     ]);
   });
 
-  it("runs in Hybrid while OpenRouter's balance is unknown, and offers only Hybrid", async () => {
+  it("runs in Hybrid while OpenRouter's balance is unknown, and is not offered", async () => {
     // Arrange: OpenRouter's inference key only, no management key
     await paidPlan("ultra_100");
     openRouterOn();
@@ -453,14 +483,14 @@ describe("an Ultra plan's Code task in Ultra", () => {
     const { run, fallback } = await startCodeTask(codeModePublicId("ultra"));
 
     // Assert
-    expect(picker.names).toEqual(["Hybrid · Astra + Sol"]);
+    expect(picker.names).toEqual(["Osirus Standard"]);
     expect(fallback).toBe("unavailable");
     expect(run?.mode?.id).toBe("hybrid");
   });
 });
 
 describe("a free plan's Code task", () => {
-  it("never runs in a mode and is offered none, even with the balances known", async () => {
+  it("never runs in a mode and is offered only Osirus Standard, even with the balances known", async () => {
     // Arrange
     openRouterOn();
 
@@ -469,7 +499,7 @@ describe("a free plan's Code task", () => {
     const { run } = await startCodeTask(codeModePublicId("ultra"));
 
     // Assert
-    expect(picker.names).toEqual([]);
+    expect(picker.names).toEqual(["Osirus Standard"]);
     expect(run?.mode).toBeNull();
     expect(run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
   });

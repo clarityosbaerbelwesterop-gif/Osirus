@@ -196,9 +196,16 @@ describe("model picker short list", () => {
       featured: ["c", "a"],
       selected: "d",
     });
-    expect(groups).toHaveLength(1);
-    expect(groups[0]!.label).toBe("Empfohlen");
-    expect(groups[0]!.models.map((entry) => entry.id)).toEqual(["c", "a", "d"]);
+    // The choice from the full list keeps its own line, not "Empfohlen".
+    expect(
+      groups.map((group) => [
+        group.label,
+        group.models.map((entry) => entry.id),
+      ]),
+    ).toEqual([
+      ["Empfohlen", ["c", "a"]],
+      ["Deine Wahl", ["d"]],
+    ]);
   });
 
   it("shows every model by class when asked, and searches all of them", () => {

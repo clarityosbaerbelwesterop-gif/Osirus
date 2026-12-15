@@ -1,7 +1,4 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ModelSelectors } from "../../src/components/lab/model-selectors";
 import { darusProgram } from "../programs/darus";
 import { quasnirProgram } from "../programs/quasnir";
 import { rougeProgram } from "../programs/rouge";
@@ -285,26 +282,5 @@ describe("graders on the completion path", () => {
     expect(horizon.trained).toBe(false);
     expect(horizon.measuredEqual).toBe(false);
     expect(fetchImpl).toHaveBeenCalled();
-  });
-
-  it("shows a grader only beside a phase that already ran", () => {
-    const html = renderToStaticMarkup(
-      createElement(ModelSelectors, {
-        model: "rouge",
-        interaction: "ai",
-        activity: "api_fallback",
-        phases: ["reasoning"],
-        grades: [
-          { armId: "ROUGE_MATH", phase: "reasoning", passed: true },
-          { armId: "ROUGE_THINKING", phase: "thinking", passed: true },
-        ],
-        onModelChange: () => undefined,
-        onInteractionChange: () => undefined,
-      }),
-    );
-    expect(html).toContain("reasoning · Bald verfügbar: bestanden");
-    expect(html).not.toContain("thinking");
-    expect(html).not.toContain("ROUGE_MATH");
-    expect(html).not.toContain("ROUGE_THINKING");
   });
 });

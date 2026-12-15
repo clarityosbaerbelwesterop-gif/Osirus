@@ -53,13 +53,14 @@ export function groupModels(
     );
     return found.length ? [{ label: "Treffer", models: found }] : [];
   }
-  // Code's modes first, in their own group, whatever else is shown.
+  // Code's own choices (Osirus Standard, a plan's modes) right under Auto,
+  // without a heading, whatever else is shown.
   const modes = models.filter((model) => model.mode);
   const groups = groupSingles(
     models.filter((model) => !model.mode),
     options,
   );
-  return modes.length ? [{ label: "Modi", models: modes }, ...groups] : groups;
+  return modes.length ? [{ label: "", models: modes }, ...groups] : groups;
 }
 
 function groupSingles(
@@ -72,20 +73,20 @@ function groupSingles(
 ): Group[] {
   const featured = options.featured ?? [];
   if (!options.showAll && featured.length > 0) {
-    const short = models.filter(
-      (model) => featured.includes(model.id) || model.id === options.selected,
+    // The short list: the person's own-key models, the recommended ones,
+    // and the current choice. Nothing else until "all" or a search.
+    const order = (model: PickerModel) => featured.indexOf(model.id);
+    const listed = models
+      .filter((model) => featured.includes(model.id))
+      .sort((a, b) => order(a) - order(b));
+    const chosen = models.filter(
+      (model) => model.id === options.selected && !featured.includes(model.id),
     );
-    const order = (model: PickerModel) => {
-      const at = featured.indexOf(model.id);
-      return at < 0 ? featured.length : at;
-    };
-    if (short.length > 0)
-      return [
-        {
-          label: "Empfohlen",
-          models: short.sort((a, b) => order(a) - order(b)),
-        },
-      ];
+    return [
+      { label: "Deine Schlüssel", models: listed.filter((m) => m.own) },
+      { label: "Empfohlen", models: listed.filter((m) => !m.own) },
+      { label: "Deine Wahl", models: chosen },
+    ].filter((group) => group.models.length > 0);
   }
   return TIER_LABELS.map(([tier, label]) => ({
     label,
@@ -242,7 +243,7 @@ export function ModelPicker(props: {
             >
               <span className="mp-item-main">
                 <span className="mp-item-name">Auto</span>
-                <span className="mp-item-meta">Osirus wählt</span>
+                <span className="mp-item-meta">Osirus wählt pro Aufgabe</span>
               </span>
               {!props.value ? <Check size={14} aria-hidden="true" /> : null}
             </button>
@@ -258,12 +259,14 @@ export function ModelPicker(props: {
             ) : (
               groups.map((group) => (
                 <div
-                  key={group.label}
+                  key={group.label || "osirus"}
                   className="mp-group"
                   role="group"
-                  aria-label={group.label}
+                  aria-label={group.label || "Osirus"}
                 >
-                  <p className="mp-group-label">{group.label}</p>
+                  {group.label ? (
+                    <p className="mp-group-label">{group.label}</p>
+                  ) : null}
                   {group.models.map((model) => {
                     index += 1;
                     const position = index;
@@ -297,11 +300,7 @@ export function ModelPicker(props: {
                           ) : null}
                         </span>
                         <span className="mp-badges">
-                          {model.mode ? (
-                            <span className="mp-badge mp-badge-mode">
-                              Modus
-                            </span>
-                          ) : model.reasoning ? (
+                          {!model.mode && model.reasoning ? (
                             <span className="mp-badge mp-badge-think">
                               Denkt
                             </span>

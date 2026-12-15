@@ -49,7 +49,8 @@ export type RunView = {
   progress: number;
   current: StageView | null;
   currentStep: string | null;
-  evidence: Array<{ id: string; label: string; at: string }>;
+  /** The run's steps; `note` marks a message the person sent to the run. */
+  evidence: Array<{ id: string; label: string; at: string; note?: true }>;
   pendingApprovals: ApprovalView[];
   approvals: ApprovalView[];
   failure: { stage: string | null; message: string } | null;
@@ -159,13 +160,12 @@ export function deriveRunView(
     stages.find((stage) => stage.state === "waiting") ??
     (live ? (stages.find((stage) => stage.state === "pending") ?? null) : null);
 
-  const userEvents = snapshot.events.filter(
-    (event) => event.visibility === "user",
-  );
+  const userEvents = snapshot.events.filter(shownToPerson);
   const evidence = userEvents.slice(-40).map((event) => ({
     id: event.id,
     label: event.summary,
     at: event.at,
+    ...(event.type === "user.note" ? { note: true as const } : {}),
   }));
 
   const approvals = snapshot.approvals.map((row) =>
@@ -219,6 +219,41 @@ export function deriveRunView(
       .map((event) => ({ id: event.id, text: event.summary, at: event.at })),
     results: runResults(snapshot.artifacts),
   };
+}
+
+/**
+ * The run's own work, as the person reads it in the timeline, the code
+ * console and the status line: tool steps, the workspace and its checks,
+ * research, attachments, the result. How the run was routed, the skills,
+ * memory and strategy it was given, plan revisions, critics' and
+ * verifiers' verdicts are bookkeeping: the workbench's views and the
+ * operators' logs show them, never as a step (owner's review 2026-12-15:
+ * "Routed to Coding", "Selected 2 skills" read as jargon). A new event
+ * type stays off the timeline until it is listed here.
+ */
+const PERSON_EVENTS = new Set([
+  "agent.step",
+  "attachments.retrieved",
+  "planning",
+  "plan.persisted",
+  "analysis.completed",
+  "model.completed",
+  "team.critic",
+  "team.revised",
+  "user.note",
+  "completed",
+  "failed",
+  "cancelled",
+  "run.abandoned",
+]);
+const PERSON_PREFIXES = ["workspace.", "sandbox.", "research.", "qa."];
+
+export function shownToPerson(event: { type: string; visibility: string }) {
+  if (event.visibility !== "user") return false;
+  return (
+    PERSON_EVENTS.has(event.type) ||
+    PERSON_PREFIXES.some((prefix) => event.type.startsWith(prefix))
+  );
 }
 
 export type ResumeSummary = {

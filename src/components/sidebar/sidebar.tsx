@@ -27,6 +27,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { workspaceLabel } from "@/lib/ui/labels";
 import { SIDEBAR_COOKIE, writePreference } from "@/lib/ui/preferences";
 import { OsirusMark } from "../shell/osirus-mark";
 import {
@@ -434,7 +435,7 @@ export function SidebarContent({
             <span className="brand-text">
               <span className="brand-name">Osirus</span>
               <span className="brand-workspace truncate">
-                {shell.workspaceName}
+                {workspaceLabel(shell.workspaceName)}
               </span>
             </span>
           )}

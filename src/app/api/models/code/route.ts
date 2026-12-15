@@ -1,10 +1,9 @@
 import { json } from "@/lib/product/api";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
-import { codeModeEntries } from "@/lib/gateway/code-modes";
+import { codeModeEntries, codeStandardEntry } from "@/lib/gateway/code-modes";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
 import {
-  curatedModels,
   listGatewayModels,
   publicCodeModel,
   publicModelId,
@@ -43,8 +42,10 @@ export async function GET() {
     : [];
   const models = uniqueByName([...ownModels, ...allowed]);
   const best = candidatesFor(models, "top", { coding: true, limit: 1 })[0];
-  const featured = curatedModels(models, { keep: best ? [best.ref] : [] });
-  // Code's modes this plan can run now (code-modes.ts), listed first.
+  // Auto (the picker's own entry), Osirus Standard, and the modes this plan
+  // can run now (code-modes.ts). The short list adds the person's own-key
+  // models; every other model is one search or "all models" away.
+  const standard = codeStandardEntry(access);
   const modes = access.freeOnly
     ? []
     : codeModeEntries(
@@ -52,11 +53,15 @@ export async function GET() {
         await measuredModelStats().catch(() => new Map()),
         access,
       );
+  const ownIds = new Set(ownModels.map((model) => model.ref));
   return json({
-    models: [...modes, ...models.map(publicCodeModel)],
+    models: [standard, ...modes, ...models.map(publicCodeModel)],
     featuredIds: [
+      standard.id,
       ...modes.map((mode) => mode.id),
-      ...featured.map((model) => publicModelId(model.ref)),
+      ...models
+        .filter((model) => ownIds.has(model.ref))
+        .map((model) => publicModelId(model.ref)),
     ],
     defaultId: best ? publicModelId(best.ref) : null,
     freeOnly: access.freeOnly,

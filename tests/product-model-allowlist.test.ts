@@ -50,8 +50,10 @@ describe("product model allowlist", () => {
     );
     expect(turns).toContain("isAllowedProductModel");
     expect(turns).not.toContain('z.enum(["rouge"');
-    expect(hub).toContain("DEFAULT_PRODUCT_MODEL_ID");
-    expect(hub).not.toContain('return "rouge"');
+    // Chat and Agents name no model of their own (owner's review
+    // 2026-12-15 removed the composer's model and mode selectors).
+    expect(hub).not.toContain("DEFAULT_PRODUCT_MODEL_ID");
+    expect(hub).not.toContain('"rouge"');
     // Code picks from the named catalog. Bot cards do not.
     expect(coding).toContain("useGatewayModels");
     expect(coding).toContain("/api/models/code");

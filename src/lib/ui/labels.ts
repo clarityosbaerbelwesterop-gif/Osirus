@@ -89,6 +89,9 @@ const STAGE_LABEL: Record<string, string> = {
   "Ground the coding task": "Code-Aufgabe verstehen",
   "Ground coding task": "Code-Aufgabe verstehen",
   "Open the coding workspace": "Arbeitsumgebung öffnen",
+  "Work in the repository": "Im Repository arbeiten",
+  "Push the branch and open a pull request":
+    "Branch pushen und Pull Request öffnen",
   "Produce the answer": "Antwort erarbeiten",
   "Execute response": "Antwort erarbeiten",
   "Verify the result": "Ergebnis prüfen",
@@ -121,7 +124,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   "Searched memory": "Gedächtnis durchsucht",
   "Task analysed": "Aufgabe analysiert",
   "Calling model": "Fragt das Modell",
-  "Model response received": "Antwort des Modells erhalten",
+  "Model response received": "Antwort steht",
   "Answer ready": "Antwort steht",
   "A critic reviewed the answer": "Ein Prüfer hat die Antwort gegengelesen",
   Completed: "Fertig",
@@ -133,7 +136,37 @@ const ACTIVITY_LABEL: Record<string, string> = {
     "Dieser Schritt konnte nicht abgeschlossen werden",
   "No readable part of the attached files matched":
     "Keine passende Stelle in den Anhängen gefunden",
+  // Stored on runs before 2026-12-15; newer ones are written in German.
+  "Workspace ready with a new repository":
+    "Arbeitsumgebung bereit: neues Repository",
+  "The repository declares no checks to run":
+    "Das Repository hat keine Prüfungen hinterlegt",
+  "The coding workspace could not be opened":
+    "Die Arbeitsumgebung konnte nicht geöffnet werden",
+  "No coding workspace: hosted execution is not configured here":
+    "Keine Arbeitsumgebung verfügbar",
+  "Generated code was not executed": "Erzeugter Code wurde nicht ausgeführt",
+  "Verified the research claims": "Aussagen der Recherche geprüft",
 };
+
+const CHECK_PHASE: Record<string, string> = {
+  install: "Installation",
+  build: "Build",
+  test: "Tests",
+  typecheck: "Typprüfung",
+  lint: "Lint",
+  format: "Formatierung",
+};
+
+/** A repository check's phase (install, test, typecheck ...) in words. */
+export function checkPhaseLabel(phase: string) {
+  return CHECK_PHASE[phase] ?? phase;
+}
+
+/** "n Dinge", with the singular for one. */
+export function counted(count: number, one: string, many: string) {
+  return count === 1 ? `1 ${one}` : `${count} ${many}`;
+}
 
 /** A runtime activity line in the person's language; free text stays. */
 export function activityLabel(summary: string) {
@@ -141,6 +174,32 @@ export function activityLabel(summary: string) {
   if (known) return known;
   const workspace = summary.match(/^Workspace ready with (.+)$/);
   if (workspace) return `Arbeitsumgebung bereit: ${workspace[1]}`;
+  const passed = summary.match(/^([a-z]+(?:, [a-z]+)*) passed$/);
+  if (passed)
+    return `${passed[1].split(", ").map(checkPhaseLabel).join(", ")} bestanden`;
+  const failed = summary.match(/^([a-z]+) failed \([^)]*\)$/);
+  if (failed) return `${checkPhaseLabel(failed[1])} fehlgeschlagen`;
+  const syntax = summary.match(
+    /^(\d+) generated file\(s\) (failed a syntax check|parse)$/,
+  );
+  if (syntax)
+    return syntax[2] === "parse"
+      ? `${counted(Number(syntax[1]), "erzeugte Datei", "erzeugte Dateien")} ohne Syntaxfehler`
+      : `${counted(Number(syntax[1]), "erzeugte Datei", "erzeugte Dateien")} mit Syntaxfehlern`;
+  const fetched = summary.match(/^\w+: fetched (\d+) document\(s\)/);
+  if (fetched)
+    return `${counted(Number(fetched[1]), "Quelle", "Quellen")} gelesen`;
+  const qa = summary.match(
+    /^(Browser|HTTP-only|No) QA: (\d+)\/(\d+) checks passed$/,
+  );
+  if (qa)
+    return qaLabel(
+      qa[1] === "Browser" ? "browser" : qa[1] === "HTTP-only" ? "http" : "none",
+      Number(qa[2]),
+      Number(qa[3]),
+    );
+  const revised = summary.match(/^Revised the answer for (\d+) issue\(s\)$/);
+  if (revised) return revisedLabel(Number(revised[1]));
   const files = summary.match(
     /^Read (\d+) relevant part\(s\) of the attached files$/,
   );
@@ -149,6 +208,30 @@ export function activityLabel(summary: string) {
       ? "1 passende Stelle der Anhänge gelesen"
       : `${files[1]} passende Stellen der Anhänge gelesen`;
   return summary;
+}
+
+/** A browser test's result line (building runs). */
+export function qaLabel(mode: string, passed: number, total: number) {
+  const kind =
+    mode === "browser"
+      ? "Browser-Test"
+      : mode === "http"
+        ? "Seitentest"
+        : "Test";
+  return `${kind}: ${passed} von ${counted(total, "Prüfung", "Prüfungen")} bestanden`;
+}
+
+/** A critic's revision of the answer. */
+export function revisedLabel(issues: number) {
+  return `Antwort an ${counted(issues, "Stelle", "Stellen")} überarbeitet`;
+}
+
+/**
+ * The workspace's name as a person reads it. New accounts get a workspace
+ * stored as "Personal" (bootstrap); a name the person gave stays as written.
+ */
+export function workspaceLabel(name: string) {
+  return name === "Personal" ? "Persönlich" : name;
 }
 
 /** A stage name as a person reads it; unknown names stay as written. */

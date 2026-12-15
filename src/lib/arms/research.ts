@@ -25,6 +25,7 @@ import type {
   RoutingInput,
   StageOutcome,
 } from "./types";
+import { counted } from "../ui/labels";
 
 export type RetrievedDocument = {
   url: string;
@@ -268,8 +269,8 @@ export class ResearchArm extends BaseArm {
       const fetched = fetchedCount();
       await context.runtime.activity(
         "research.gathered",
-        `${worker}: fetched ${fetched} document(s)${
-          automatic ? ` (${automatic} automatically from search results)` : ""
+        `${counted(fetched, "Quelle", "Quellen")} gelesen${
+          automatic ? ` (${automatic} direkt aus der Suche)` : ""
         }`,
         {
           worker,
@@ -379,7 +380,7 @@ export class ResearchArm extends BaseArm {
     }));
     await context.runtime.activity(
       "research.synthesised",
-      "Verified the research claims",
+      "Aussagen der Recherche geprüft",
       {
         ...outcome.coverage,
         ledgerClaims: ledger.claims.length,

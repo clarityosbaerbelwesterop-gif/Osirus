@@ -23,7 +23,8 @@ export function EffortField(props: {
           props.onChoose(value ? (value as EffortId) : null);
         }}
       >
-        {props.chosen || suggested ? null : <option value="" />}
+        {/* Never an empty select, and a chosen level can go back to auto. */}
+        <option value="">Automatisch</option>
         {EFFORTS.map((item) => (
           <option key={item} value={item}>
             {EFFORT_LABEL[item]}

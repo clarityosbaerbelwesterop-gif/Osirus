@@ -11,6 +11,7 @@ import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import { automaticPick } from "@/lib/gateway/auto-pick";
 import {
   codeModeOfPublicId,
+  isCodeStandard,
   resolveCodeMode,
   type ResolvedCodeMode,
 } from "@/lib/gateway/code-modes";
@@ -170,7 +171,11 @@ export async function startProductRun(input: {
   let modelAuto = false;
   let codeMode: ResolvedCodeMode | undefined;
   let modelFallback: "unavailable" | "not_in_plan" | null = null;
-  const requestedModel = data.coding?.model ?? data.modelId ?? "";
+  const named = data.coding?.model ?? data.modelId ?? "";
+  // Osirus Standard (Code's picker) names no model: the run gets the plan's
+  // strongest coding model for the whole run, never a mode's team.
+  const standard = isCodeStandard(named);
+  const requestedModel = standard ? "" : named;
   if (
     requestedModel &&
     (requestedModel.startsWith("m_") || isGatewayRef(requestedModel))
@@ -272,7 +277,7 @@ export async function startProductRun(input: {
     // service's balance is known to pay; else one model, as before. The
     // plan decides: the free plan includes neither.
     const hybrid =
-      listing && measured && surface === "coding"
+      listing && measured && surface === "coding" && !standard
         ? resolveCodeMode(
             "hybrid",
             listing.models.filter((model) => modelAllowed(model, access)),

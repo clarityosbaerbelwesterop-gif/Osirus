@@ -21,6 +21,7 @@ import type {
   RoutingInput,
   StageOutcome,
 } from "./types";
+import { qaLabel } from "../ui/labels";
 
 /**
  * Building: products and deliverables.
@@ -309,7 +310,11 @@ export class BuildingArm extends CodingArm {
       failed.length || report.consoleErrors.length
         ? "qa.failed"
         : "qa.completed",
-      `${report.mode === "browser" ? "Browser" : report.mode === "http" ? "HTTP-only" : "No"} QA: ${report.checks.length - failed.length}/${report.checks.length} checks passed`,
+      qaLabel(
+        report.mode,
+        report.checks.length - failed.length,
+        report.checks.length,
+      ),
       {
         mode: report.mode,
         failed: failed.map((check) => check.id),

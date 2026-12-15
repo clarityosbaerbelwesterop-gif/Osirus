@@ -7,6 +7,9 @@ import {
   codeModeOfPublicId,
   codeModeProviderOptions,
   codeModePublicId,
+  codeStandardEntry,
+  codeStandardPublicId,
+  isCodeStandard,
   resolveCodeMode,
 } from "@/lib/gateway/code-modes";
 import type { MeasuredStat } from "@/lib/gateway/measured";
@@ -409,7 +412,7 @@ describe("Ultra", () => {
 });
 
 describe("the picker's modes", () => {
-  it("lists Hybrid on Pro, and Hybrid and Ultra on Ultra 100, under ids that name no model", async () => {
+  it("lists Ultra on Ultra 100 under an id that names no model, and never Hybrid, which runs behind Auto", async () => {
     // Arrange
     await fundUnoRouter(20);
     await fundOpenRouter(20);
@@ -419,13 +422,11 @@ describe("the picker's modes", () => {
     const ultra = codeModeEntries(ULTRA_POOL, NONE, on("ultra_100"));
 
     // Assert
-    expect(pro.map((entry) => entry.name)).toEqual(["Hybrid · Astra + Sol"]);
+    expect(pro).toEqual([]);
     expect(ultra.map((entry) => entry.name)).toEqual([
-      "Hybrid · Astra + Sol",
       "Ultra · Fable, Astra, Opus, Grok, Sol",
     ]);
     expect(ultra.map((entry) => codeModeOfPublicId(entry.id))).toEqual([
-      "hybrid",
       "ultra",
     ]);
     expect(ultra.every((entry) => entry.mode && !entry.free)).toBe(true);
@@ -450,6 +451,42 @@ describe("the picker's modes", () => {
 
     // Assert
     expect(found).toEqual(["ultra", null, null]);
+  });
+});
+
+describe("Osirus Standard", () => {
+  it("is offered on every plan under an id that names no model, free with the free plan", () => {
+    // Arrange
+    const paid = { freeOnly: false } as ModelAccess;
+    const free = { freeOnly: true } as ModelAccess;
+
+    // Act
+    const entries = [codeStandardEntry(paid), codeStandardEntry(free)];
+
+    // Assert
+    expect(
+      entries.map((entry) => [entry.name, entry.mode, entry.free]),
+    ).toEqual([
+      ["Osirus Standard", true, false],
+      ["Osirus Standard", true, true],
+    ]);
+    expect(entries[0]!.id).toBe(codeStandardPublicId());
+    expect(entries[0]!.id).toMatch(/^m_/);
+    expect(JSON.stringify(entries)).not.toMatch(/mode:|standard/);
+  });
+
+  it("is known by its own id only, never by a mode's, a model's or an empty one", () => {
+    // Act
+    const known = [
+      isCodeStandard(codeStandardPublicId()),
+      isCodeStandard(codeModePublicId("ultra")),
+      isCodeStandard("m_0000000000000000"),
+      isCodeStandard(""),
+    ];
+
+    // Assert
+    expect(known).toEqual([true, false, false, false]);
+    expect(codeModeOfPublicId(codeStandardPublicId())).toBeNull();
   });
 });
 
@@ -722,38 +759,63 @@ describe("the picker", () => {
     mode: true,
     description: "Fable 5.2 und Astra 6.2 planen und prüfen",
   });
-  const hybrid = entry("hybrid", { name: "Hybrid · Astra + Sol", mode: true });
-  const models = [hybrid, ultra, entry("a"), entry("b", { tier: "fast" })];
+  const standard = entry("standard", { name: "Osirus Standard", mode: true });
+  const models = [standard, ultra, entry("a"), entry("b", { tier: "fast" })];
+  const shape = (groups: ReturnType<typeof groupModels>) =>
+    groups.map((group) => [group.label, group.models.map((model) => model.id)]);
 
-  it("shows the modes first in their own group, above the recommended models", () => {
+  it("shows Osirus Standard and the modes first, without a heading, above the recommended models", () => {
     // Act
     const groups = groupModels(models, "", {
-      featured: ["hybrid", "ultra", "a"],
+      featured: ["standard", "ultra", "a"],
     });
 
     // Assert
-    expect(
-      groups.map((group) => [
-        group.label,
-        group.models.map((model) => model.id),
-      ]),
-    ).toEqual([
-      ["Modi", ["hybrid", "ultra"]],
+    expect(shape(groups)).toEqual([
+      ["", ["standard", "ultra"]],
       ["Empfohlen", ["a"]],
     ]);
   });
 
-  it("keeps the modes first when every model is shown by class", () => {
+  it("keeps Osirus Standard and the modes first when every model is shown by class", () => {
     // Act
     const groups = groupModels(models, "", { showAll: true });
 
     // Assert
-    expect(groups.map((group) => group.label)).toEqual([
-      "Modi",
-      "Top",
-      "Schnell",
-    ]);
+    expect(groups.map((group) => group.label)).toEqual(["", "Top", "Schnell"]);
     expect(groups[1]!.models.map((model) => model.id)).toEqual(["a"]);
+  });
+
+  it("lists nothing past Osirus Standard and the modes while no single model is featured", () => {
+    // Arrange: Code's short list without own keys holds only its own choices
+    const featured = ["standard", "ultra"];
+
+    // Act
+    const groups = groupModels(models, "", { featured });
+
+    // Assert: the whole catalogue waits behind "all" or a search
+    expect(shape(groups)).toEqual([["", ["standard", "ultra"]]]);
+  });
+
+  it("puts the person's own keys first, then the recommended models, then a choice from the full list", () => {
+    // Arrange
+    const own = entry("own", { own: true });
+    const picked = entry("picked", { tier: "fast" });
+    const all = [...models, own, picked];
+
+    // Act
+    const groups = groupModels(all, "", {
+      featured: ["standard", "a", "own"],
+      selected: "picked",
+    });
+
+    // Assert
+    expect(shape(groups)).toEqual([
+      ["", ["standard", "ultra"]],
+      ["Deine Schlüssel", ["own"]],
+      ["Empfohlen", ["a"]],
+      ["Deine Wahl", ["picked"]],
+    ]);
   });
 
   it("finds a mode by name", () => {

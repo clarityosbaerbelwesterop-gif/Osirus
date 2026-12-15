@@ -30,12 +30,15 @@ import { useShell } from "../shell/shell-context";
 import { TopBar } from "../shell/top-bar";
 import { Badge } from "../ui/badge";
 import { EffortField } from "./effort-field";
+import { PermissionSwitch } from "./permission-switch";
 import {
+  ArrowUp,
   Code2,
   FileText,
   GitBranch,
   Paperclip,
   ShieldCheck,
+  Square,
   Wand2,
   X,
 } from "lucide-react";
@@ -187,6 +190,13 @@ export function CodingSurface(props: {
   const [running, setRunning] = useState(
     Boolean(props.initialRunId) && !props.initialPaused,
   );
+  // While a run works (or is paused) the box is for a message to it, which
+  // it reads before its next step, never for a second task. Only "Stopp"
+  // ends the run (owner's review 2026-12-15: during a run the composer is
+  // the message and Stopp, not disabled pickers).
+  const [note, setNote] = useState("");
+  const [sendingNote, setSendingNote] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [, setActiveEffort] = useState<EffortId | null>(
     props.initialRunId ? props.initialEffort : null,
   );
@@ -302,7 +312,10 @@ export function CodingSurface(props: {
     const nextPaused = Boolean(next.run.pausedAt) && !finished;
     setPaused(nextPaused);
     setRunning(!finished && !nextPaused);
-    if (finished) setActiveEffort(null);
+    if (finished) {
+      setActiveEffort(null);
+      setCancelling(false);
+    }
     setMessages(next.messages);
     setSessionId(next.run.sessionId);
   }, []);
@@ -467,6 +480,7 @@ export function CodingSurface(props: {
   // stop it.
   const blocking =
     failure ?? (repoKey === DEMO_REPOSITORY ? null : reposFailure);
+  const active = running || paused;
   const canStart = Boolean(
     repoKey &&
     branch &&
@@ -496,6 +510,48 @@ export function CodingSurface(props: {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ decision: "approved" }),
     }).catch(() => null);
+    void refresh(runId);
+  };
+
+  const cancel = async () => {
+    if (!runId || cancelling) return;
+    setCancelling(true);
+    const response = await fetch(`/api/runtime/${runId}/cancel`, {
+      method: "POST",
+    }).catch(() => null);
+    if (!response?.ok) {
+      setCancelling(false);
+      setStartFailure(
+        "Der Lauf konnte nicht gestoppt werden. Bitte noch einmal versuchen.",
+      );
+      return;
+    }
+    setStartFailure(null);
+    setNotice(null);
+    void refresh(runId);
+  };
+
+  const sendNote = async () => {
+    const text = note.trim();
+    if (!runId || !text || sendingNote) return;
+    setSendingNote(true);
+    const response = await fetch(`/api/runtime/${runId}/notes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    }).catch(() => null);
+    setSendingNote(false);
+    if (!response?.ok) {
+      setStartFailure(
+        response?.status === 409
+          ? "Der Lauf ist schon beendet."
+          : "Die Nachricht konnte nicht gesendet werden.",
+      );
+      return;
+    }
+    setNote("");
+    setStartFailure(null);
+    setNotice("Osirus liest deine Nachricht vor dem nächsten Schritt.");
     void refresh(runId);
   };
 
@@ -595,7 +651,7 @@ export function CodingSurface(props: {
             className="code-composer"
             onSubmit={(event) => {
               event.preventDefault();
-              const slash = codingSlash(task);
+              const slash = codingSlash(active ? note : task);
               if (slash) {
                 if (slash === "pause") void control("pause");
                 else if (slash === "resume") void control("resume");
@@ -606,10 +662,12 @@ export function CodingSurface(props: {
                 else if (slash === "ask") void setPermission("ask");
                 else setFailure("Diesen Befehl gibt es nicht.");
                 if (slash !== "unknown") setFailure(null);
-                setTask("");
+                if (active) setNote("");
+                else setTask("");
                 return;
               }
-              void start();
+              if (active) void sendNote();
+              else void start();
             }}
           >
             {blocking || startFailure ? (
@@ -629,83 +687,81 @@ export function CodingSurface(props: {
                 {notice}
               </p>
             ) : null}
-            <div className="coding-picks">
-              <label>
-                Repository
-                <select
-                  aria-label="Repository"
-                  value={repoKey}
-                  disabled={running || paused}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    if (next === DEMO_REPOSITORY) {
-                      // Try Code without GitHub: one branch, a real task.
+            {active ? null : (
+              <div className="coding-picks">
+                <label>
+                  Repository
+                  <select
+                    aria-label="Repository"
+                    value={repoKey}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (next === DEMO_REPOSITORY) {
+                        // Try Code without GitHub: one branch, a real task.
+                        setFailure(null);
+                        setBranches(["main"]);
+                        setBranch("main");
+                        setRepoKey(next);
+                        if (!task.trim()) setTask(DEMO_TASK);
+                        return;
+                      }
                       setFailure(null);
-                      setBranches(["main"]);
-                      setBranch("main");
+                      setBranches(null);
+                      setBranch("");
                       setRepoKey(next);
-                      if (!task.trim()) setTask(DEMO_TASK);
-                      return;
-                    }
-                    setFailure(null);
-                    setBranches(null);
-                    setBranch("");
-                    setRepoKey(next);
-                  }}
-                >
-                  <option value="">Repository wählen</option>
-                  <option value={DEMO_REPOSITORY}>{DEMO_LABEL}</option>
-                  {repos?.map((repo) => (
-                    <option
-                      key={`${repo.owner}/${repo.name}`}
-                      value={`${repo.owner}/${repo.name}`}
-                    >
-                      {repo.owner}/{repo.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Branch
-                <select
-                  aria-label="Branch"
-                  value={branch}
-                  disabled={running || paused || !branches?.length}
-                  onChange={(event) => {
-                    setFailure(null);
-                    setBranch(event.target.value);
-                  }}
-                >
-                  <option value="">Branch wählen</option>
-                  {branches?.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="coding-model">
-                <span className="coding-model-label">Modell</span>
-                <ModelPicker
-                  models={gatewayModels}
-                  featured={featuredModels}
-                  value={model}
-                  onChange={setModel}
-                  disabled={running || paused}
-                  freeOnly={freeOnly}
-                  error={modelsError}
-                  allowAuto
-                />
-              </div>
-              {running || paused ? null : (
+                    }}
+                  >
+                    <option value="">Repository wählen</option>
+                    <option value={DEMO_REPOSITORY}>{DEMO_LABEL}</option>
+                    {repos?.map((repo) => (
+                      <option
+                        key={`${repo.owner}/${repo.name}`}
+                        value={`${repo.owner}/${repo.name}`}
+                      >
+                        {repo.owner}/{repo.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Branch
+                  <select
+                    aria-label="Branch"
+                    value={branch}
+                    disabled={!branches?.length}
+                    onChange={(event) => {
+                      setFailure(null);
+                      setBranch(event.target.value);
+                    }}
+                  >
+                    <option value="">Branch wählen</option>
+                    {branches?.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="coding-model">
+                  <span className="coding-model-label">Modell</span>
+                  <ModelPicker
+                    models={gatewayModels}
+                    featured={featuredModels}
+                    value={model}
+                    onChange={setModel}
+                    freeOnly={freeOnly}
+                    error={modelsError}
+                    allowAuto
+                  />
+                </div>
                 <EffortField
                   chosen={chosen}
                   suggestion={task.trim() ? suggestion : null}
                   onChoose={setChosen}
                 />
-              )}
-            </div>
-            {files.length ? (
+              </div>
+            )}
+            {!active && files.length ? (
               <ul className="composer-files" aria-label="Angehängte Dateien">
                 {files.map((file) => (
                   <li
@@ -735,93 +791,113 @@ export function CodingSurface(props: {
               </ul>
             ) : null}
             <label className="sr-only" htmlFor="coding-task">
-              Aufgabe
+              {active ? "Nachricht an Osirus" : "Aufgabe"}
             </label>
             <textarea
               id="coding-task"
               className="composer-input"
-              value={task}
-              rows={2}
-              placeholder="Was soll sich ändern?"
-              onChange={(event) => setTask(event.target.value)}
+              value={active ? note : task}
+              rows={active ? 1 : 2}
+              maxLength={active ? 1000 : undefined}
+              placeholder={
+                active ? "Nachricht an Osirus …" : "Was soll sich ändern?"
+              }
+              onChange={(event) =>
+                active
+                  ? setNote(event.target.value)
+                  : setTask(event.target.value)
+              }
+              onKeyDown={(event) => {
+                // A message to a working run is one line: Enter sends it.
+                if (
+                  active &&
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
             />
             <div className="composer-bar">
-              <input
-                ref={picker}
-                type="file"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden="true"
-                accept={`${IMAGE_ACCEPT},.pdf,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.py,.go,.rs,.java,.sql,.yaml,.yml,.html,.css`}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) void attach(file);
-                }}
+              {active ? null : (
+                <>
+                  <input
+                    ref={picker}
+                    type="file"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    accept={`${IMAGE_ACCEPT},.pdf,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.py,.go,.rs,.java,.sql,.yaml,.yml,.html,.css`}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void attach(file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    aria-label={
+                      uploading
+                        ? "Wird hochgeladen…"
+                        : "Foto oder Datei anhängen"
+                    }
+                    title="Foto oder Datei anhängen"
+                    disabled={uploading}
+                    onClick={() => picker.current?.click()}
+                  >
+                    <Paperclip size={14} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+              <PermissionSwitch
+                value={permission}
+                onChange={(next) => void setPermission(next)}
               />
-              <button
-                type="button"
-                className="btn btn-sm"
-                aria-label={
-                  uploading ? "Wird hochgeladen…" : "Foto oder Datei anhängen"
-                }
-                title="Foto oder Datei anhängen"
-                disabled={uploading}
-                onClick={() => picker.current?.click()}
-              >
-                <Paperclip size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                aria-pressed={permission === "accept-edits"}
-                onClick={() =>
-                  void setPermission(
-                    permission === "accept-edits" ? "ask" : "accept-edits",
-                  )
-                }
-              >
-                Änderungen ohne Rückfrage
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                aria-pressed={permission === "autonomous"}
-                title="Arbeitet ohne Rückfragen in seiner Sandbox, auch wenn du die Seite verlässt, und liefert am Ende einen Pull Request auf einem neuen Branch, nie direkt auf main."
-                onClick={() =>
-                  void setPermission(
-                    permission === "autonomous" ? "ask" : "autonomous",
-                  )
-                }
-              >
-                Autonom
-              </button>
-              {running ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => void control("pause")}
-                >
-                  Pausieren
-                </button>
-              ) : null}
-              {paused ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => void control("resume")}
-                >
-                  Fortsetzen
-                </button>
-              ) : null}
-              <button
-                type="submit"
-                className="btn btn-sm btn-primary"
-                disabled={!canStart}
-                aria-busy={starting}
-              >
-                {starting ? "Startet…" : "Starten"}
-              </button>
+              <div className="code-actions">
+                {paused ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void control("resume")}
+                  >
+                    Fortsetzen
+                  </button>
+                ) : null}
+                {active ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger-quiet"
+                      onClick={() => void cancel()}
+                      disabled={cancelling}
+                    >
+                      <Square size={12} aria-hidden="true" />
+                      {cancelling ? "Wird gestoppt…" : "Stopp"}
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-sm btn-primary"
+                      aria-label="Nachricht senden"
+                      title="Nachricht senden"
+                      disabled={!note.trim() || sendingNote}
+                    >
+                      <ArrowUp size={14} aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="submit"
+                    className="btn btn-sm btn-primary"
+                    disabled={!canStart}
+                    aria-busy={starting}
+                  >
+                    {starting ? "Startet…" : "Starten"}
+                  </button>
+                )}
+              </div>
             </div>
           </form>
         </div>

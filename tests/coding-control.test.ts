@@ -94,6 +94,24 @@ describe("coding effort router", () => {
     );
     expect(motion).toBe("");
   });
+
+  it("names the automatic choice instead of showing an empty select", () => {
+    // Arrange: no task typed yet, so no suggestion, and nothing chosen.
+    const props = { suggestion: null, onChoose: () => undefined };
+
+    // Act
+    const idle = renderToStaticMarkup(
+      createElement(EffortField, { ...props, chosen: null }),
+    );
+    const chosen = renderToStaticMarkup(
+      createElement(EffortField, { ...props, chosen: "hoch" }),
+    );
+
+    // Assert: the shown option has a name, and a chosen level can go back.
+    expect(idle).toContain('<option value="" selected="">Automatisch</option>');
+    expect(idle).not.toContain('<option value=""></option>');
+    expect(chosen).toContain('<option value="">Automatisch</option>');
+  });
 });
 
 describe("coding run stops when an action leaves the task", () => {
