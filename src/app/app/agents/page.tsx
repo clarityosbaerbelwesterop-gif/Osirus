@@ -1,33 +1,58 @@
 import { BotsHub } from "@/components/bots/bots-hub";
 import { PageFrame } from "@/components/shell/page-frame";
+import { weeklyUsage } from "@/lib/agents/hub";
 import { botRole } from "@/lib/agents/role";
-import { listAgents, listGroupChats } from "@/lib/agents/store";
-import { botTier } from "@/lib/gateway/routing";
+import {
+  listAgents,
+  listBotLastMessages,
+  listGroupChats,
+} from "@/lib/agents/store";
+import { quotaStatusFor } from "@/lib/billing/enforce";
+import { isOwnerUser } from "@/lib/gateway/owners";
 import { requireProductSession } from "@/lib/product/session";
 
 export const dynamic = "force-dynamic";
 
-/** Bots: the team, each bot's own room, and the group chats that stay. */
-export default async function BotsPage() {
+async function loadHub() {
   const { identity } = await requireProductSession();
-  const [agents, groups] = await Promise.all([
+  const now = new Date();
+  const [agents, groups, last, quota, owner] = await Promise.all([
     listAgents(identity),
-    listGroupChats(identity).catch(() => []),
+    listGroupChats(identity).catch(() => null),
+    listBotLastMessages(identity).catch(() => null),
+    quotaStatusFor(identity.userId, now).catch(() => null),
+    isOwnerUser(identity.userId),
   ]);
+  return {
+    agents,
+    groups,
+    last,
+    usage: weeklyUsage(quota, owner),
+    now: now.getTime(),
+  };
+}
+
+export default async function BotsPage() {
+  const { agents, groups, last, usage, now } = await loadHub();
   return (
-    <PageFrame
-      title="Bots"
-      lede="Dein Team aus Spezialisten. Jeder Bot hat seinen eigenen Raum und erinnert sich an eure Unterhaltungen; im Gruppenchat arbeiten mehrere zusammen."
-    >
+    <PageFrame title="Bots" narrow>
+      {(!groups || !last) && (
+        <p className="form-error" role="alert">
+          Einige Chats oder Nachrichten fehlen. Lade die Seite neu.
+        </p>
+      )}
       <BotsHub
+        now={now}
+        usage={usage}
         bots={agents.map((agent) => ({
           id: agent.id,
           name: agent.name,
           status: agent.status,
           role: botRole(agent.system_prompt),
-          tier: botTier(agent),
+          createdAt: new Date(agent.created_at).toISOString(),
+          last: last?.get(agent.id),
         }))}
-        groups={groups}
+        groups={groups ?? []}
       />
     </PageFrame>
   );

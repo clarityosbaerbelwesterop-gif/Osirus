@@ -27,6 +27,8 @@ export const SURFACES = [
   "work",
   "agents",
   "agents-empty",
+  "agents-chat-empty",
+  "agents-usage",
   "agents-thread",
   "agents-room",
   "agents-group",

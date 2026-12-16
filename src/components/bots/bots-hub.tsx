@@ -1,52 +1,56 @@
 "use client";
 
-import { MessageSquare, Plus, Users } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import {
+  Ellipsis,
+  Pause,
+  Pencil,
+  Phone,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   BOT_NAME_FALLBACK,
+  MAX_GROUP_BOTS,
   defaultGroupBotIds,
   displayBotName,
 } from "@/lib/agents/bot-name";
+import {
+  hubThreads,
+  type HubBot,
+  type HubGroup,
+  type HubUsage,
+} from "@/lib/agents/hub";
+import { relativeTime } from "@/lib/ui/labels";
 import { BOT_ROLES, type BotRoleId } from "@/lib/agents/roles";
 import { cx } from "../ui/cx";
 import { BotOrb } from "./bot-orb";
-
-/** A bot as the browser sees it: its role and class, never its model. */
-export type HubBot = {
-  id: string;
-  name: string;
-  status: "active" | "paused";
-  role: string | null;
-  tier?: "top" | "balanced" | "fast";
-};
-
-export type HubGroup = {
-  id: string;
-  title: string;
-  updatedAt: string;
-  members: { id: string; name: string }[];
-  messageCount: number;
-  last: {
-    role: "user" | "agent";
-    agentId: string | null;
-    content: string;
-  } | null;
-};
 
 async function readError(response: Response, fallback: string) {
   const body = (await response.json().catch(() => ({}))) as {
     message?: string;
   };
-  return body.message ?? fallback;
+  return body?.message ?? fallback;
 }
 
-function CreateBot({ onCancel }: { onCancel: () => void }) {
+function CreateBot({
+  initialRole,
+  onCancel,
+}: {
+  initialRole: BotRoleId;
+  onCancel: () => void;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [role, setRole] = useState<BotRoleId>("software");
+  const [role, setRole] = useState<BotRoleId>(initialRole);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +79,12 @@ function CreateBot({ onCancel }: { onCancel: () => void }) {
         return;
       }
       const body = (await response.json()) as { agent?: { id: string } };
-      if (body.agent) router.push(`/app/agents/${body.agent.id}` as Route);
+      if (body.agent?.id) router.push(`/app/agents/${body.agent.id}` as Route);
+      else setError("Der Bot konnte nicht angelegt werden.");
+    } catch {
+      setError(
+        "Verbindung unterbrochen. Prüfe, ob dein Bot schon in der Liste steht.",
+      );
     } finally {
       setBusy(false);
     }
@@ -101,6 +110,7 @@ function CreateBot({ onCancel }: { onCancel: () => void }) {
         <span className="field-label">Name</span>
         <input
           className="input"
+          autoFocus
           aria-label="Name des Bots"
           value={name}
           maxLength={80}
@@ -141,7 +151,6 @@ function CreateBot({ onCancel }: { onCancel: () => void }) {
           onChange={(event) => setPrompt(event.target.value)}
         />
       </label>
-      <p className="field-hint">Osirus wählt die Stärke passend zur Rolle.</p>
       {error ? (
         <p className="form-error" role="alert">
           {error}
@@ -175,9 +184,10 @@ function CreateGroup({
   const router = useRouter();
   const active = bots.filter((bot) => bot.status === "active");
   const [title, setTitle] = useState("Team");
-  const [picked, setPicked] = useState<string[]>(() =>
+  const [selected, setPicked] = useState<string[]>(() =>
     defaultGroupBotIds(bots),
   );
+  const picked = selected.filter((id) => active.some((bot) => bot.id === id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -198,7 +208,13 @@ function CreateGroup({
         return;
       }
       const body = (await response.json()) as { chat?: { id: string } };
-      if (body.chat) router.push(`/app/agents/groups/${body.chat.id}` as Route);
+      if (body.chat?.id)
+        router.push(`/app/agents/groups/${body.chat.id}` as Route);
+      else setError("Der Gruppenchat wurde nicht angelegt.");
+    } catch {
+      setError(
+        "Verbindung unterbrochen. Prüfe, ob dein Gruppenchat schon in der Liste steht.",
+      );
     } finally {
       setBusy(false);
     }
@@ -217,6 +233,7 @@ function CreateGroup({
         <span className="field-label">Titel</span>
         <input
           className="input"
+          autoFocus
           aria-label="Titel des Gruppenchats"
           value={title}
           maxLength={120}
@@ -224,7 +241,11 @@ function CreateGroup({
         />
       </label>
       <fieldset className="hub-pick">
-        <legend>Wer ist dabei?</legend>
+        <legend>
+          Wer ist dabei?
+          {active.length > MAX_GROUP_BOTS &&
+            ` Wähle bis zu ${MAX_GROUP_BOTS} Bots aus.`}
+        </legend>
         {active.map((bot) => {
           const on = picked.includes(bot.id);
           return (
@@ -233,6 +254,7 @@ function CreateGroup({
               type="button"
               className={cx("hub-pick-bot", on && "hub-pick-bot-on")}
               aria-pressed={on}
+              disabled={!on && picked.length >= MAX_GROUP_BOTS}
               onClick={() =>
                 setPicked((current) =>
                   on
@@ -268,276 +290,425 @@ function CreateGroup({
   );
 }
 
-const timeFormat = new Intl.DateTimeFormat("de-DE", {
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const dismissalKey = "osirus:bot-weekly-usage";
 const subscribeNever = () => () => undefined;
-const onClient = () => true;
-const onServer = () => false;
+function dismissedInTab() {
+  try {
+    return sessionStorage.getItem(dismissalKey) === "1";
+  } catch {
+    return false;
+  }
+}
 
-/** A time in the reader's zone, known only after hydration. */
-function LocalTime({ iso }: { iso: string }) {
-  const client = useSyncExternalStore(subscribeNever, onClient, onServer);
+function UsageNotice({ usage }: { usage: HubUsage }) {
+  const [closed, setClosed] = useState(false);
+  const dismissed = useSyncExternalStore(
+    subscribeNever,
+    dismissedInTab,
+    () => false,
+  );
+  if (closed || dismissed) return null;
+  const fullAt = new Date(usage.fullAt).toLocaleString("de-DE", {
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Berlin",
+  });
   return (
-    <time dateTime={iso}>{client ? timeFormat.format(new Date(iso)) : ""}</time>
+    <section className="hub-usage" aria-label="Wochenlimit">
+      <div>
+        <strong>Du hast {usage.percent} % deines Wochenlimits genutzt.</strong>
+        <p>
+          Ohne weitere Nutzung hast du am{" "}
+          <time dateTime={usage.fullAt}>{fullAt} Uhr</time> wieder das volle
+          Limit.
+        </p>
+      </div>
+      {usage.upgradeAvailable && (
+        <Link
+          className="btn btn-secondary"
+          href={"/app/settings#plan-heading" as Route}
+        >
+          Upgrade
+        </Link>
+      )}
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label="Hinweis schließen"
+        onClick={() => {
+          setClosed(true);
+          try {
+            sessionStorage.setItem(dismissalKey, "1");
+          } catch {
+            // The notice remains closed on this page even when storage is disabled.
+          }
+        }}
+      >
+        <X size={18} />
+      </button>
+    </section>
   );
 }
 
-/**
- * Bots: the team. Every bot has its own room (its orb, its conversations);
- * group chats bring several bots into one thread that stays.
- */
-export function BotsHub(props: { bots: HubBot[]; groups: HubGroup[] }) {
-  const [bots, setBots] = useState(props.bots);
-  const [creating, setCreating] = useState(props.bots.length === 0);
-  const [grouping, setGrouping] = useState(false);
+function BotActions({
+  bot,
+  onChange,
+  onDelete,
+}: {
+  bot: HubBot;
+  onChange: (bot: HubBot) => void;
+  onDelete: () => void;
+}) {
+  const name = displayBotName(bot.name);
+  const paused = bot.status === "paused";
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const names = new Map(bots.map((bot) => [bot.id, displayBotName(bot.name)]));
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-
-  const toggle = async (bot: HubBot) => {
-    const status = bot.status === "active" ? "paused" : "active";
-    setError(null);
-    const response = await fetch(`/api/agents/${bot.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setError("Der Bot konnte nicht geändert werden.");
-      return;
-    }
-    setBots((current) =>
-      current.map((item) => (item.id === bot.id ? { ...item, status } : item)),
-    );
-  };
-
-  const remove = async (bot: HubBot) => {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLInputElement>(null);
+  const save = async (
+    change: { name: string } | { status: HubBot["status"] } | null,
+  ) => {
+    if (busy) return;
     if (
+      !change &&
       !window.confirm(
-        `${displayBotName(bot.name)} entfernen? Seine Unterhaltungen bleiben im Verlauf.`,
+        `${name} und die Dateien auf dem Bot-Computer löschen? Die Chats bleiben im Verlauf.`,
       )
     )
       return;
+    setBusy(true);
     setError(null);
-    const response = await fetch(`/api/agents/${bot.id}`, {
-      method: "DELETE",
-    }).catch(() => null);
+    const response = await fetch(
+      `/api/agents/${bot.id}`,
+      change
+        ? {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(change),
+          }
+        : { method: "DELETE" },
+    ).catch(() => null);
     if (!response?.ok) {
-      setError("Der Bot konnte nicht entfernt werden.");
+      const fallback = change
+        ? "Die Änderung wurde nicht gespeichert."
+        : "Der Bot konnte nicht gelöscht werden.";
+      setError(response ? await readError(response, fallback) : fallback);
+      setBusy(false);
       return;
     }
-    setBots((current) => current.filter((item) => item.id !== bot.id));
-  };
-
-  const rename = async (bot: HubBot) => {
-    const name = draft.trim();
-    if (!name) return;
-    setError(null);
-    const response = await fetch(`/api/agents/${bot.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      setError(
-        response
-          ? await readError(
-              response,
-              "Der Name konnte nicht gespeichert werden.",
-            )
-          : "Der Name konnte nicht gespeichert werden.",
-      );
+    if (!change) {
+      onDelete();
       return;
     }
-    const body = (await response.json().catch(() => ({}))) as {
+    const body = (await response.json().catch(() => null)) as {
       agent?: { name?: string };
-    };
-    const stored = body.agent?.name ?? name;
-    setBots((current) =>
-      current.map((item) =>
-        item.id === bot.id ? { ...item, name: stored } : item,
-      ),
-    );
-    setRenaming(null);
+    } | null;
+    onChange({
+      ...bot,
+      ...change,
+      name: body?.agent?.name ?? ("name" in change ? change.name : bot.name),
+    });
+    setDraft(null);
+    setBusy(false);
+    requestAnimationFrame(() => trigger.current?.focus());
   };
 
+  const cancel = () => {
+    setDraft(null);
+    setError(null);
+    trigger.current?.focus();
+  };
+  return (
+    <>
+      <div className="hub-actions">
+        {!paused && (
+          <Link
+            className="icon-btn hub-call"
+            href={`/app/agents/${bot.id}?voice=1` as Route}
+            aria-label={`${name} anrufen`}
+            title="Anrufen"
+          >
+            <Phone size={17} aria-hidden="true" />
+          </Link>
+        )}
+        <Menu.Root>
+          <Menu.Trigger
+            ref={trigger}
+            className="icon-btn"
+            aria-label={`Aktionen für ${name}`}
+            disabled={busy}
+          >
+            <Ellipsis size={20} aria-hidden="true" />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner
+              className="menu-positioner"
+              sideOffset={4}
+              align="end"
+            >
+              <Menu.Popup
+                className="menu hub-menu"
+                finalFocus={() => editor.current ?? trigger.current}
+              >
+                <Menu.Item
+                  className="menu-item"
+                  onClick={() => {
+                    setError(null);
+                    setDraft(name === BOT_NAME_FALLBACK ? "" : name);
+                  }}
+                >
+                  <Pencil size={16} />
+                  Umbenennen
+                </Menu.Item>
+                <Menu.Item
+                  className="menu-item"
+                  onClick={() =>
+                    void save({ status: paused ? "active" : "paused" })
+                  }
+                >
+                  {paused ? <Play size={16} /> : <Pause size={16} />}
+                  {paused ? "Fortsetzen" : "Pausieren"}
+                </Menu.Item>
+                <Menu.Item
+                  className="menu-item hub-delete"
+                  onClick={() => void save(null)}
+                >
+                  <Trash2 size={16} />
+                  Löschen
+                </Menu.Item>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+      </div>
+      {draft !== null && (
+        <form
+          className="hub-rename"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft.trim()) void save({ name: draft.trim() });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !busy) cancel();
+          }}
+        >
+          <input
+            ref={editor}
+            autoFocus
+            className="input"
+            aria-label={`Neuer Name für ${name}`}
+            value={draft}
+            maxLength={80}
+            onChange={(event) => setDraft(event.target.value)}
+            disabled={busy}
+          />
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={busy || !draft.trim()}
+          >
+            Speichern
+          </button>
+          <button
+            className="icon-btn"
+            type="button"
+            disabled={busy}
+            onClick={cancel}
+            aria-label="Umbenennen abbrechen"
+          >
+            <X size={18} />
+          </button>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function GroupOrbs({ group }: { group: HubGroup }) {
+  return (
+    <span className="hub-orbs" aria-hidden="true">
+      {group.members.length ? (
+        group.members
+          .slice(0, 3)
+          .map((member) => (
+            <BotOrb key={member.id} seed={member.id} size={30} />
+          ))
+      ) : (
+        <Users size={24} />
+      )}
+    </span>
+  );
+}
+
+export function BotsHub(props: {
+  bots: HubBot[];
+  groups: HubGroup[];
+  usage?: HubUsage | null;
+  now?: number;
+}) {
+  const [bots, setBots] = useState(props.bots);
+  const [query, setQuery] = useState("");
+  const [form, setForm] = useState<BotRoleId | "group" | null>(null);
+  const [now, setNow] = useState(props.now);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const rows = hubThreads(bots, props.groups, query);
+  const creating = form !== null && form !== "group";
+  const empty = !bots.length && !props.groups.length;
   return (
     <div className="hub">
-      <section className="hub-section" aria-labelledby="team-heading">
-        <div className="hub-head">
-          <h2 id="team-heading">Dein Team</h2>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setCreating((value) => !value)}
-            aria-expanded={creating}
-          >
-            <Plus size={16} aria-hidden="true" /> Neuer Bot
-          </button>
-        </div>
-        {creating ? <CreateBot onCancel={() => setCreating(false)} /> : null}
-        {bots.length ? (
-          <ul className="hub-grid">
-            {bots.map((bot) => (
-              <li
-                key={bot.id}
-                className={cx(
-                  "bot-card",
-                  bot.status === "paused" && "bot-card-paused",
-                )}
+      <div className="hub-head">
+        {!empty && (
+          <div className="hub-search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              ref={search}
+              type="search"
+              aria-label="Bots und Gruppen suchen"
+              placeholder="Bots und Gruppen suchen"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label="Suche löschen"
+                onClick={() => {
+                  setQuery("");
+                  search.current?.focus();
+                }}
               >
-                <Link
-                  href={`/app/agents/${bot.id}` as Route}
-                  className="bot-card-main"
-                >
-                  <BotOrb seed={bot.id} size={56} />
-                  {/* The visible name leads the accessible name (WCAG 2.5.3),
-                      so "Ada" spoken by voice control hits this link. */}
-                  <span className="bot-card-name">
-                    {displayBotName(bot.name)}
-                  </span>
-                  <span className="sr-only">: Chat öffnen, </span>
-                  <span className="bot-card-role">
-                    {bot.role ?? "Eigene Rolle"}
-                  </span>
-                </Link>
-                {bot.status === "paused" ? (
-                  <div className="bot-card-meta">
-                    <span className="badge">pausiert</span>
-                  </div>
-                ) : null}
-                <div className="bot-card-actions">
-                  <Link
-                    href={`/app/agents/${bot.id}` as Route}
-                    className="btn btn-sm"
-                  >
-                    <MessageSquare size={14} aria-hidden="true" /> Chatten
-                  </Link>
-                  {renaming === bot.id ? (
-                    <form
-                      className="bot-card-rename"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void rename(bot);
-                      }}
-                    >
-                      <input
-                        className="input"
-                        aria-label={`Neuer Name für ${displayBotName(bot.name)}`}
-                        value={draft}
-                        maxLength={80}
-                        placeholder="Neuer Name"
-                        onChange={(event) => setDraft(event.target.value)}
-                      />
-                      <button type="submit" className="btn btn-sm btn-primary">
-                        Speichern
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        setRenaming(bot.id);
-                        setDraft(
-                          displayBotName(bot.name) === BOT_NAME_FALLBACK
-                            ? ""
-                            : displayBotName(bot.name),
-                        );
-                      }}
-                    >
-                      Umbenennen
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => void toggle(bot)}
-                  >
-                    {bot.status === "active" ? "Pausieren" : "Aktivieren"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => void remove(bot)}
-                    aria-label={`${displayBotName(bot.name)} entfernen`}
-                  >
-                    Entfernen
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : creating ? null : (
-          <p className="subtle">Noch kein Bot. Leg deinen ersten an.</p>
+                <X size={16} />
+              </button>
+            )}
+          </div>
         )}
-      </section>
-
-      <section className="hub-section" aria-labelledby="groups-heading">
-        <div className="hub-head">
-          <h2 id="groups-heading">Gruppenchats</h2>
+        <button
+          type="button"
+          className="btn btn-primary"
+          aria-expanded={creating}
+          onClick={() => setForm(creating ? null : "software")}
+        >
+          <Plus size={16} aria-hidden="true" /> Neuer Bot
+        </button>
+        {!empty && (
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={() => setGrouping((value) => !value)}
-            aria-expanded={grouping}
+            aria-expanded={form === "group"}
             disabled={!bots.some((bot) => bot.status === "active")}
+            onClick={() => setForm(form === "group" ? null : "group")}
           >
             <Users size={16} aria-hidden="true" /> Neuer Gruppenchat
           </button>
-        </div>
-        {grouping ? (
-          <CreateGroup bots={bots} onCancel={() => setGrouping(false)} />
-        ) : null}
-        {props.groups.length ? (
-          <ul className="hub-groups">
-            {props.groups.map((group) => (
-              <li key={group.id}>
-                <Link
-                  href={`/app/agents/groups/${group.id}` as Route}
-                  className="group-card"
+        )}
+      </div>
+      {props.usage && <UsageNotice usage={props.usage} />}
+      {form === "group" ? (
+        <CreateGroup bots={bots} onCancel={() => setForm(null)} />
+      ) : (
+        form && <CreateBot initialRole={form} onCancel={() => setForm(null)} />
+      )}
+      {empty ? (
+        !form && (
+          <section className="hub-empty">
+            <BotOrb seed="Willkommen" size={76} />
+            <h2>Wobei soll dein erster Bot helfen?</h2>
+            <p>
+              Wähle eine Rolle oder beschreibe selbst, was dein Bot tun soll.
+            </p>
+            <div>
+              {BOT_ROLES.filter((role) =>
+                ["software", "writer", "support", "custom"].includes(role.id),
+              ).map((role) => (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  key={role.id}
+                  onClick={() => setForm(role.id)}
                 >
-                  <span className="group-card-orbs" aria-hidden="true">
-                    {group.members.slice(0, 4).map((member) => (
-                      <BotOrb key={member.id} seed={member.id} size={26} />
-                    ))}
-                  </span>
-                  <span className="group-card-text">
-                    <span className="group-card-title">{group.title}</span>
-                    <span className="group-card-last">
-                      {group.last
-                        ? `${
-                            group.last.role === "user"
-                              ? "Du"
-                              : (names.get(group.last.agentId ?? "") ?? "Bot")
-                          }: ${group.last.content}`
-                        : group.members.map((member) => member.name).join(", ")}
+                  {role.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )
+      ) : !rows.length ? (
+        <p role="status" className="hub-empty">
+          Keine Treffer
+        </p>
+      ) : (
+        <ul className="hub-list" aria-label="Bots und Gruppenchats">
+          {rows.map((row) => {
+            const bot = "bot" in row ? row.bot : null;
+            return (
+              <li
+                className="hub-thread"
+                key={`${bot ? "bot" : "group"}:${row.id}`}
+              >
+                <Link
+                  href={
+                    (bot
+                      ? `/app/agents/${row.id}`
+                      : `/app/agents/groups/${row.id}`) as Route
+                  }
+                  className="hub-link"
+                >
+                  {"group" in row ? (
+                    <GroupOrbs group={row.group} />
+                  ) : (
+                    <BotOrb seed={row.id} size={48} />
+                  )}
+                  <span className="hub-info">
+                    <span className="hub-name">
+                      <strong>{row.name}</strong>
+                      {bot && <span className="sr-only">: Chat öffnen, </span>}
+                      <span className="hub-role">{row.role}</span>
+                      {bot?.status === "paused" && (
+                        <span className="badge">Pausiert</span>
+                      )}
                     </span>
-                  </span>
-                  <span className="group-card-time">
-                    <LocalTime iso={group.updatedAt} />
+                    <span className="hub-preview">{row.preview}</span>
+                    {row.at && (
+                      <time dateTime={row.at}>{relativeTime(row.at, now)}</time>
+                    )}
                   </span>
                 </Link>
+                {bot && (
+                  <BotActions
+                    bot={bot}
+                    onChange={(updated) =>
+                      setBots((current) =>
+                        current.map((item) =>
+                          item.id === updated.id ? updated : item,
+                        ),
+                      )
+                    }
+                    onDelete={() => {
+                      setBots((current) =>
+                        current.filter((item) => item.id !== bot.id),
+                      );
+                      setForm(null);
+                    }}
+                  />
+                )}
               </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="subtle">
-            Noch kein Gruppenchat. Hol mehrere Bots in einen Chat und sprich sie
-            mit @Name an.
-          </p>
-        )}
-      </section>
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

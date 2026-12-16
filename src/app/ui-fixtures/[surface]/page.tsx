@@ -81,6 +81,14 @@ export default async function FixturePage({
     case "agents-empty":
       return (
         <AppShell data={shell}>
+          <PageFrame title="Bots" narrow>
+            <BotsHub bots={[]} groups={[]} />
+          </PageFrame>
+        </AppShell>
+      );
+    case "agents-chat-empty":
+      return (
+        <AppShell data={shell}>
           <AgentsChat initialThread={null} bots={bots} greetingName="Bärbel" />
         </AppShell>
       );
@@ -156,35 +164,56 @@ export default async function FixturePage({
           </PageFrame>
         </AppShell>
       );
+    case "agents-usage":
     case "agents":
       return (
         <AppShell data={shell}>
-          <PageFrame
-            title="Bots"
-            lede="Dein Team aus Spezialisten. Jeder Bot hat seinen eigenen Raum."
-          >
+          <PageFrame title="Bots" narrow>
             <BotsHub
+              now={Date.parse(ago(0))}
+              usage={
+                surface === "agents-usage"
+                  ? {
+                      percent: 90,
+                      upgradeAvailable: true,
+                      fullAt: ago(-172_800_000),
+                    }
+                  : null
+              }
               bots={[
                 {
                   id: bots[0].id,
                   name: "Ada",
                   status: "active",
                   role: "Software Engineer",
-                  tier: "top",
+                  last: {
+                    role: "assistant",
+                    content:
+                      "Die Tests laufen. Soll ich den Pull Request vorbereiten?",
+                    at: ago(240_000),
+                  },
                 },
                 {
                   id: bots[1].id,
                   name: "Bea",
                   status: "active",
                   role: "Research Analyst",
-                  tier: "top",
+                  last: {
+                    role: "user",
+                    content: "Vergleiche bitte die Preise der drei Anbieter.",
+                    at: ago(7_200_000),
+                  },
                 },
                 {
                   id: "99999999-9999-4999-8999-999999999999",
-                  name: "7:€&:€;&;€;&",
-                  status: "active",
-                  role: null,
-                  tier: "balanced",
+                  name: "Noah",
+                  status: "paused",
+                  role: "Texter",
+                  last: {
+                    role: "assistant",
+                    content: "Hier ist der neue Einstieg für den Newsletter.",
+                    at: ago(172_800_000),
+                  },
                 },
               ]}
               groups={[
