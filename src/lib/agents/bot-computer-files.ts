@@ -40,7 +40,7 @@ export function databaseComputerFiles(
       return rows[0]?.archive?.replace(/\s+/g, "") || null;
     },
     async save(base64) {
-      const bytes = Math.floor((base64.length * 3) / 4);
+      const bytes = Buffer.byteLength(base64, "base64");
       if (!base64 || bytes > COMPUTER_FILES_MAX_BYTES) return false;
       // The workspace's other folders plus this one must fit. Check and write
       // are one statement; saves of two bots at the same moment can overshoot

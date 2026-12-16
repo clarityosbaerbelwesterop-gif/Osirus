@@ -17,6 +17,7 @@ import {
 import { isSmallTalk } from "@/lib/runtime/small-talk";
 import {
   computerMaterial,
+  computerFallback,
   computerWorthwhile,
   publicArtifact,
   publicStep,
@@ -626,6 +627,7 @@ async function answerChat({
       send({ type: "sources", sources: material.sources });
 
     let computerSteps: ComputerStep[] = [];
+    let folderSaved: Promise<boolean> | undefined;
     let computerFiles: Array<{ path: string; size: number | null }> = [];
     if (computerWanted && bot) {
       try {
@@ -683,12 +685,9 @@ async function answerChat({
             error: run.error,
           }),
         );
-        // The machine stops (files kept) after the answer, not before it.
-        try {
-          after(() => run.release());
-        } catch {
-          void run.release();
-        }
+        // Save while the provider writes. A new turn after done must not
+        // attach to a machine that is about to disappear.
+        folderSaved = run.release().catch(() => false);
         if (run.steps.length) {
           turnContext.push({
             label: "computer",
@@ -706,6 +705,7 @@ async function answerChat({
 
     let status: "completed" | "failed" | "cancelled" = "completed";
     let errorCode: string | null = null;
+    let fallback = false;
     try {
       if (hit) {
         reasoning = hit.reasoning;
@@ -825,7 +825,11 @@ async function answerChat({
         : work.signal.aborted || errorCode === "cancelled"
           ? "cancelled"
           : "failed";
-      if (status === "failed") {
+      fallback =
+        computerWanted &&
+        status === "failed" &&
+        (timedOut || FALLBACK_CODES.has(errorCode));
+      if (status === "failed" && !fallback) {
         send({
           type: "error",
           code: errorCode,
@@ -850,6 +854,21 @@ async function answerChat({
       outputTokens: usage.outputTokens ?? estimateTokens(text + reasoning),
       costUsd: usage.costUsd,
     };
+    // Keep local text out of provider usage and the answer cache. A failed
+    // request stays failed for billing even when the user gets a local reply.
+    if (fallback) {
+      if (text || reasoning) send({ type: "reset" });
+      reasoning = "";
+      text = computerFallback(computerSteps);
+      send({ type: "text", text });
+    }
+    if (folderSaved && !(await folderSaved)) {
+      send({ type: "computer", phase: "failed" });
+      const notice =
+        "\n\nIch konnte die Dateien nicht sichern. Lade sie jetzt herunter, bevor sich der Computer ausschaltet.";
+      text += notice;
+      send({ type: "text", text: notice });
+    }
     const latencyMs = Date.now() - started;
     // Operator log (Vercel only, never sent to the browser): which models
     // were tried and how long each took, to tune routing from evidence.
@@ -902,7 +921,7 @@ async function answerChat({
             tier: tierOf(chosen),
             botId: bot?.id ?? null,
             reasoning: reasoning ? reasoning.slice(0, 60_000) : null,
-            partial: status !== "completed",
+            partial: status !== "completed" && !fallback,
             latencyMs,
             cached: Boolean(hit),
             sources: shownSources.length ? shownSources : undefined,
@@ -926,7 +945,7 @@ async function answerChat({
         error instanceof Error ? error.name : "unknown",
       );
     }
-    if (status === "completed") {
+    if (status === "completed" || fallback) {
       send({
         type: "done",
         messageId,

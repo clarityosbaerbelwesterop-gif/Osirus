@@ -64,6 +64,11 @@ describe("a bot computer's kept folder", () => {
     expect(await files.load()).toBeNull();
     expect(await files.save(packed(1_000))).toBe(true);
     expect(await files.load()).toBe(packed(1_000));
+    const sizes = await db.raw<{ size_bytes: number }>(
+      "select size_bytes from osirus.bot_computer_files where agent_id = $1",
+      [botId],
+    );
+    expect(sizes).toEqual([{ size_bytes: 1_000 }]);
     expect(await files.save(packed(2_000))).toBe(true);
     expect(await files.load()).toBe(packed(2_000));
 

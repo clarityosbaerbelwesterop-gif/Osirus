@@ -13,6 +13,9 @@ import {
 } from "../src/lib/agents/bot-computer-plan";
 import {
   runComputer,
+  restoreFolder,
+  saveFolder,
+  openComputer,
   type ComputerPlanner,
 } from "../src/lib/agents/bot-computer";
 import {
@@ -184,6 +187,117 @@ describe("a bot's cloud computer", () => {
     });
     expect(other.steps[0]!.exitCode).not.toBe(0);
     await other.release();
+  });
+
+  it.each(["missing", "damaged"])(
+    "does not mark a %s archive restored when loading fails",
+    async (mode) => {
+      const driver = new LocalWorkspaceDriver();
+      const machine = await driver.create();
+      try {
+        const files = {
+          load: async () => {
+            if (mode === "missing") throw new Error("storage_unavailable");
+            return Buffer.from("broken").toString("base64");
+          },
+          save: vi.fn(async () => true),
+        };
+        await expect(restoreFolder(machine, files)).rejects.toThrow();
+        expect(await machine.readFile(".osirus/restored")).toBeNull();
+        await restoreFolder(machine, { ...files, load: async () => null });
+        expect(await machine.readFile(".osirus/restored")).toBeTruthy();
+      } finally {
+        await machine.stop();
+      }
+    },
+  );
+
+  it("preserves a file larger than command output on a new machine", async () => {
+    const driver = new LocalWorkspaceDriver();
+    const first = await driver.create();
+    const second = await driver.create();
+    let data: string | null = null;
+    const files = {
+      load: async () => data,
+      save: async (encoded: string) => {
+        data = encoded;
+        return true;
+      },
+    };
+    try {
+      const original = await first.runCommand({
+        cmd: "bash",
+        args: [
+          "-c",
+          "mkdir work && head -c 420000 /dev/urandom > work/data && sha256sum work/data",
+        ],
+      });
+      expect(original.exitCode).toBe(0);
+      expect(await saveFolder(first, files)).toBe(true);
+      await restoreFolder(second, files);
+      const restored = await second.runCommand({
+        cmd: "sha256sum",
+        args: ["work/data"],
+      });
+      expect(restored.stdout).toEqual(original.stdout);
+    } finally {
+      await first.stop();
+      await second.stop();
+    }
+  });
+
+  it("leaves the live files intact if a save fails", async () => {
+    const driver = new LocalWorkspaceDriver();
+    const name = computerName("ws", "recovery");
+    const run = await runComputer({
+      driver,
+      workspaceId: "ws",
+      botId: "recovery",
+      files: { load: async () => null, save: async () => false },
+      plan: scripted(["printf test > result.txt"]),
+    });
+    const saved = await run.release();
+    const machine = await driver.reattach(name);
+    try {
+      expect(await machine?.readFile("work/result.txt")).toBe("test");
+      expect(saved).toBe(false);
+    } finally {
+      await machine?.destroy?.();
+    }
+  });
+
+  it("releases a reattached machine after persisting its working directory", async () => {
+    const driver = new LocalWorkspaceDriver();
+    const name = computerName("ws", "resumed");
+    const machine = await driver.create({ name });
+    let data: string | null = null;
+    const files = {
+      load: async () => data,
+      save: async (encoded: string) => {
+        data = encoded;
+        return true;
+      },
+    };
+    await machine.writeFiles([
+      { path: "work/reused.txt", content: "kept" },
+      { path: "marker", content: "temporary" },
+    ]);
+    const run = await runComputer({
+      driver,
+      workspaceId: "ws",
+      botId: "resumed",
+      files,
+      plan: scripted(["cat reused.txt"]),
+    });
+    expect(run.steps[0]?.output).toBe("kept");
+    await run.release();
+    const next = await openComputer(driver, name, undefined, files);
+    try {
+      expect(await next.readFile("work/reused.txt")).toBe("kept");
+      expect(await next.readFile("marker")).toBeNull();
+    } finally {
+      await next.destroy?.();
+    }
   });
 
   it("works through several steps, each seeing the earlier output", async () => {
