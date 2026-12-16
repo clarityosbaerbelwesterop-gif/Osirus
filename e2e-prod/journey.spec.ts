@@ -112,54 +112,7 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
   page,
 }) => {
   test.setTimeout(10 * 60_000);
-  await test.step("create an account", async () => {
-    await page.goto("/auth/sign-up");
-    await page.locator('input[name="name"]').fill("Journey Prüfung");
-    await page.locator('input[name="email"]').fill(email);
-    await page.locator('input[name="password"]').fill(password);
-    // Age verification (2026-11-30): 18 or over, only the confirmation is kept.
-    await page.locator('input[name="birthDate"]').fill("1990-05-17");
-    await page.locator("#accept-terms").check();
-    await page.locator("#accept-privacy").check();
-    await page.getByRole("button", { name: "Konto erstellen" }).click();
-    await page.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
-    signedUp = true;
-    console.log(`Signed up as ${email} and landed in /app`);
-  });
-
-  await test.step("a new account gets the introduction, once", async () => {
-    const tour = page.getByRole("dialog");
-    await expect(
-      tour.getByRole("heading", { name: "Willkommen bei Osirus, Journey" }),
-    ).toBeVisible({ timeout: 30_000 });
-    await tour.getByRole("button", { name: "Los geht's" }).click();
-    // Through to the last step, however many the tour has: it lost one
-    // with the Rouge Agent (2026-11-30), and a fixed count then waited ten
-    // minutes for a "Weiter" button that the last step does not have.
-    const counter = tour.locator(".tour-count");
-    await expect(counter).toHaveText(/^Schritt 2 von \d+$/);
-    const total = Number(
-      /von (\d+)$/.exec((await counter.innerText()).trim())?.[1],
-    );
-    expect(total).toBeGreaterThan(2);
-    for (let step = 2; step < total; step++)
-      await tour.getByRole("button", { name: "Weiter" }).click();
-    await expect(tour.getByRole("heading", { name: "Leg los" })).toBeVisible();
-    // The server action that records it on the account.
-    const recorded = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        Boolean(response.request().headers()["next-action"]),
-    );
-    await tour.getByRole("button", { name: "Fertig" }).click();
-    await expect(tour).toBeHidden();
-    expect((await recorded).ok()).toBe(true);
-    // Recorded on the account: a reload does not open it again.
-    await page.reload();
-    await expect(page.locator(".ac-hero-title")).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    console.log("Introduction shown once and recorded");
-  });
+  await startSession(page, true);
 
   await test.step("the greeting and the account use the account's name", async () => {
     await expect(page.locator(".ac-hero-title")).toContainText("Journey");
@@ -214,24 +167,8 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     expect(week?.spentUsd ?? 0).toBeGreaterThan(0);
   });
 
-  const streamFrames = async (body: unknown) => {
-    const response = await send(page, "/api/chat/stream", body);
-    expect(response.status()).toBe(200);
-    const frames = (await response.text())
-      .split("\n\n")
-      .filter((chunk) => chunk.startsWith("data: "))
-      .map((chunk) => JSON.parse(chunk.slice(6)) as Record<string, unknown>);
-    // The cause of a failed answer, in the log of the run that saw it.
-    const last = frames.at(-1);
-    if (last?.type === "error")
-      console.log(
-        `Stream error: ${String(last.code)} ${String(last.message ?? "").slice(0, 200)}`,
-      );
-    return frames;
-  };
-
+  const streamFrames = (body: unknown) => readStream(page, body);
   let fileSession = "";
-  let computerBotId: string | null = null;
   await test.step("an attached file is read for the answer", async () => {
     const upload = await page.request.post("/api/attachments", {
       headers: { origin: base },
@@ -489,117 +426,7 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     expect(body.trialDays).toBe(7);
   });
 
-  await test.step("a bot runs code on its own cloud computer", async () => {
-    const created = await send(page, "/api/agents", {
-      name: `Rechner ${runId}`.slice(0, 80),
-      systemPrompt: "Du rechnest exakt und nutzt dafür deinen Computer.",
-    });
-    expect(created.status()).toBe(201);
-    const bot = ((await created.json()) as { agent: { id: string } }).agent;
-    const started = Date.now();
-    const events = await streamFrames({
-      message:
-        "Rechne mit Python auf deinem Computer 2 hoch 64 aus und nenne nur die Zahl.",
-      botId: bot.id,
-    });
-    const steps = events
-      .filter((frame) => frame.type === "computer" && "step" in frame)
-      .map(
-        (frame) =>
-          frame.step as {
-            command: string;
-            exitCode: number | null;
-            output: string;
-          },
-      );
-    const text = events
-      .filter((frame) => frame.type === "text")
-      .map((frame) => frame.text)
-      .join("");
-    console.log(
-      `Bot computer: ${steps.length} step(s), exit ${steps.map((step) => step.exitCode).join(",")}, ${Math.round((Date.now() - started) / 1000)} s`,
-    );
-    expect(events.at(-1)?.type).toBe("done");
-    expect(steps.length).toBeGreaterThan(0);
-    expect(
-      steps.some((step) => step.output.includes("18446744073709551616")),
-    ).toBe(true);
-    expect(text.replace(/[.,\s]/g, "")).toContain("18446744073709551616");
-    computerBotId = bot.id;
-  });
-
-  await test.step("the bot's computer opens in Open Terminal: shell, files, processes", async () => {
-    expect(computerBotId).toBeTruthy();
-    const path = `/api/agents/${computerBotId}/computer`;
-    const started = Date.now();
-    const run = await send(page, path, {
-      action: "run",
-      // /tmp is outside the kept folder: it marks this very machine.
-      command:
-        "python3 -c 'print(6 * 7)' && echo open-terminal > ot.txt && touch /tmp/osirus-machine-b",
-    });
-    const ran = (await run.json()) as {
-      ok?: boolean;
-      error?: string;
-      result?: {
-        status?: string;
-        exit_code?: number | null;
-        output?: Array<{ data: string }>;
-      };
-    };
-    console.log(
-      `Open Terminal run: HTTP ${run.status()} ${ran.error ?? ran.result?.status ?? ""} in ${Math.round((Date.now() - started) / 1000)} s`,
-    );
-    expect(run.status()).toBe(200);
-    expect(ran.result?.exit_code).toBe(0);
-    expect(
-      (ran.result?.output ?? []).map((chunk) => chunk.data).join(""),
-    ).toContain("42");
-    const files = (await (
-      await send(page, path, { action: "files", path: "." })
-    ).json()) as { result?: { entries?: Array<{ name: string }> } };
-    expect(files.result?.entries?.map((entry) => entry.name)).toContain(
-      "ot.txt",
-    );
-    const processes = await send(page, path, { action: "processes" });
-    expect(processes.status()).toBe(200);
-    expect(await processes.text()).not.toContain("log_path");
-  });
-
-  // Machines are throwaway (no VM snapshot): only the working folder is
-  // kept. A chat answer that uses the computer ends by saving the folder and
-  // deleting the machine; the next Open Terminal action gets a fresh machine
-  // with the folder unpacked, so ot.txt is back and the /tmp mark is not.
-  await test.step("the bot's files survive a fresh machine", async () => {
-    expect(computerBotId).toBeTruthy();
-    const events = await streamFrames({
-      message:
-        "Lies mit deinem Computer die Datei ot.txt in deinem Arbeitsordner und nenne nur ihren Inhalt.",
-      botId: computerBotId!,
-    });
-    const used = events.filter(
-      (frame) => frame.type === "computer" && "step" in frame,
-    ).length;
-    expect(events.at(-1)?.type).toBe("done");
-    const path = `/api/agents/${computerBotId}/computer`;
-    const check = await send(page, path, {
-      action: "run",
-      command:
-        "cat ot.txt && if [ -e /tmp/osirus-machine-b ]; then echo same-machine; else echo fresh-machine; fi",
-    });
-    const checked = (await check.json()) as {
-      result?: { exit_code?: number | null; output?: Array<{ data: string }> };
-    };
-    const output = (checked.result?.output ?? [])
-      .map((chunk) => chunk.data)
-      .join("");
-    console.log(
-      `Files across machines: ${used} chat step(s); ${output.replace(/\s+/g, " ").trim()}`,
-    );
-    expect(check.status()).toBe(200);
-    expect(output).toContain("open-terminal");
-    expect(output).toContain("fresh-machine");
-  });
+  await verifyComputer(page);
 
   await test.step("an MCP server can be added, checked and removed", async () => {
     const added = await send(page, "/api/mcp/servers", {
@@ -781,3 +608,218 @@ test("email journey: account, chat saved, quota, MCP, sign out and in", async ({
     console.log("Data exported, account and sign-in deleted");
   });
 });
+
+async function startSession(page: Page, cleanup: boolean) {
+  await test.step("create an account", async () => {
+    await page.goto("/auth/sign-up");
+    await page.locator('input[name="name"]').fill("Journey Prüfung");
+    await page.locator('input[name="email"]').fill(email);
+    await page.locator('input[name="password"]').fill(password);
+    // Age verification (2026-11-30): 18 or over, only the confirmation is kept.
+    await page.locator('input[name="birthDate"]').fill("1990-05-17");
+    await page.locator("#accept-terms").check();
+    await page.locator("#accept-privacy").check();
+    await page.getByRole("button", { name: "Konto erstellen" }).click();
+    await page.waitForURL(/\/app(\/|$|\?)/, { timeout: 60_000 });
+    if (cleanup) signedUp = true;
+    console.log(`Signed up as ${email} and landed in /app`);
+  });
+
+  await test.step("a new account gets the introduction, once", async () => {
+    const tour = page.getByRole("dialog");
+    await expect(
+      tour.getByRole("heading", { name: "Willkommen bei Osirus, Journey" }),
+    ).toBeVisible({ timeout: 30_000 });
+    await tour.getByRole("button", { name: "Los geht's" }).click();
+    // Through to the last step, however many the tour has: it lost one
+    // with the Rouge Agent (2026-11-30), and a fixed count then waited ten
+    // minutes for a "Weiter" button that the last step does not have.
+    const counter = tour.locator(".tour-count");
+    await expect(counter).toHaveText(/^Schritt 2 von \d+$/);
+    const total = Number(
+      /von (\d+)$/.exec((await counter.innerText()).trim())?.[1],
+    );
+    expect(total).toBeGreaterThan(2);
+    for (let step = 2; step < total; step++)
+      await tour.getByRole("button", { name: "Weiter" }).click();
+    await expect(tour.getByRole("heading", { name: "Leg los" })).toBeVisible();
+    // The server action that records it on the account.
+    const recorded = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        Boolean(response.request().headers()["next-action"]),
+    );
+    await tour.getByRole("button", { name: "Fertig" }).click();
+    await expect(tour).toBeHidden();
+    expect((await recorded).ok()).toBe(true);
+    // Recorded on the account: a reload does not open it again.
+    await page.reload();
+    await expect(page.locator(".ac-hero-title")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    console.log("Introduction shown once and recorded");
+  });
+}
+
+async function readStream(page: Page, body: unknown) {
+  const response = await send(page, "/api/chat/stream", body);
+  expect(response.status()).toBe(200);
+  const frames = (await response.text())
+    .split("\n\n")
+    .filter((chunk) => chunk.startsWith("data: "))
+    .map((chunk) => JSON.parse(chunk.slice(6)) as Record<string, unknown>);
+  // The cause of a failed answer, in the log of the run that saw it.
+  const last = frames.at(-1);
+  if (last?.type === "error")
+    console.log(
+      `Stream error: ${String(last.code)} ${String(last.message ?? "").slice(0, 200)}`,
+    );
+  return frames;
+}
+
+async function verifyComputer(page: Page) {
+  const streamFrames = (body: unknown) => readStream(page, body);
+  const computerBotId =
+    await test.step("a bot runs code on its own cloud computer", async () => {
+      const created = await send(page, "/api/agents", {
+        name: `Rechner ${runId}`.slice(0, 80),
+        systemPrompt: "Du rechnest exakt und nutzt dafür deinen Computer.",
+      });
+      expect(created.status()).toBe(201);
+      const bot = ((await created.json()) as { agent: { id: string } }).agent;
+      const started = Date.now();
+      const events = await streamFrames({
+        message:
+          "Rechne mit Python auf deinem Computer 2 hoch 64 aus und nenne nur die Zahl.",
+        botId: bot.id,
+      });
+      const steps = events
+        .filter((frame) => frame.type === "computer" && "step" in frame)
+        .map(
+          (frame) =>
+            frame.step as {
+              command: string;
+              exitCode: number | null;
+              output: string;
+            },
+        );
+      const text = events
+        .filter((frame) => frame.type === "text")
+        .map((frame) => frame.text)
+        .join("");
+      console.log(
+        `Bot computer: ${steps.length} step(s), exit ${steps.map((step) => step.exitCode).join(",")}, ${Math.round((Date.now() - started) / 1000)} s`,
+      );
+      expect(events.at(-1)?.type).toBe("done");
+      expect(steps.length).toBeGreaterThan(0);
+      expect(
+        steps.some((step) => step.output.includes("18446744073709551616")),
+      ).toBe(true);
+      expect(text.replace(/[.,\s]/g, "")).toContain("18446744073709551616");
+      return bot.id;
+    });
+
+  await test.step("the bot's computer opens in Open Terminal: shell, files, processes", async () => {
+    expect(computerBotId).toBeTruthy();
+    const path = `/api/agents/${computerBotId}/computer`;
+    const started = Date.now();
+    const run = await send(page, path, {
+      action: "run",
+      // /tmp is outside the kept folder: it marks this very machine.
+      command:
+        "python3 -c 'print(6 * 7)' && echo open-terminal > ot.txt && touch /tmp/osirus-machine-b",
+    });
+    const ran = (await run.json()) as {
+      ok?: boolean;
+      error?: string;
+      result?: {
+        status?: string;
+        exit_code?: number | null;
+        output?: Array<{ data: string }>;
+      };
+    };
+    console.log(
+      `Open Terminal run: HTTP ${run.status()} ${ran.error ?? ran.result?.status ?? ""} in ${Math.round((Date.now() - started) / 1000)} s`,
+    );
+    expect(run.status()).toBe(200);
+    expect(ran.result?.exit_code).toBe(0);
+    expect(
+      (ran.result?.output ?? []).map((chunk) => chunk.data).join(""),
+    ).toContain("42");
+    const files = (await (
+      await send(page, path, { action: "files", path: "." })
+    ).json()) as { result?: { entries?: Array<{ name: string }> } };
+    expect(files.result?.entries?.map((entry) => entry.name)).toContain(
+      "ot.txt",
+    );
+    const processes = await send(page, path, { action: "processes" });
+    expect(processes.status()).toBe(200);
+    expect(await processes.text()).not.toContain("log_path");
+  });
+
+  // Machines are throwaway (no VM snapshot): only the working folder is
+  // kept. A chat answer that uses the computer ends by saving the folder and
+  // deleting the machine; the next Open Terminal action gets a fresh machine
+  // with the folder unpacked, so ot.txt is back and the /tmp mark is not.
+  await test.step("the bot's files survive a fresh machine", async () => {
+    expect(computerBotId).toBeTruthy();
+    const events = await streamFrames({
+      message:
+        "Lies mit deinem Computer die Datei ot.txt in deinem Arbeitsordner und nenne nur ihren Inhalt.",
+      botId: computerBotId,
+    });
+    const used = events.filter(
+      (frame) => frame.type === "computer" && "step" in frame,
+    ).length;
+    expect(events.at(-1)?.type).toBe("done");
+    const path = `/api/agents/${computerBotId}/computer`;
+    const check = await send(page, path, {
+      action: "run",
+      command:
+        "cat ot.txt && if [ -e /tmp/osirus-machine-b ]; then echo same-machine; else echo fresh-machine; fi",
+    });
+    const checked = (await check.json()) as {
+      result?: { exit_code?: number | null; output?: Array<{ data: string }> };
+    };
+    const output = (checked.result?.output ?? [])
+      .map((chunk) => chunk.data)
+      .join("");
+    console.log(
+      `Files across machines: ${used} chat step(s); ${output.replace(/\s+/g, " ").trim()}`,
+    );
+    expect(check.status()).toBe(200);
+    expect(output).toContain("open-terminal");
+    expect(output).toContain("fresh-machine");
+  });
+
+  return computerBotId;
+}
+
+// Opt-in only. This isolated run leaves its fresh test account in place,
+// never opens checkout and does not depend on unrelated services.
+if (process.env.ONLY === "bot workspace") {
+  test("bot workspace", async ({ page }) => {
+    test.setTimeout(12 * 60_000);
+    await startSession(page, false);
+    const id = await verifyComputer(page);
+    const file = await page.request.get(
+      `/api/agents/${id}/computer/file?path=ot.txt`,
+    );
+    expect(file.status()).toBe(200);
+    expect((await file.text()).trim()).toBe("open-terminal");
+    await page.goto("/app/agents");
+    const search = page.getByRole("searchbox", {
+      name: "Bots und Gruppen suchen",
+    });
+    await search.fill("Rechner");
+    const call = page.getByRole("link", { name: /^Rechner .* anrufen$/ });
+    await expect(call).toHaveAttribute("href", `/app/agents/${id}?voice=1`);
+    await call.click();
+    const dialog = page.getByRole("dialog", { name: /Gespräch mit Rechner/ });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Auflegen" }).click();
+    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "Computer", exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    console.log("File download, hub, voice dialog and computer drawer checked");
+  });
+}
