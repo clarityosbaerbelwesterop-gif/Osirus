@@ -40,7 +40,7 @@ import { IMAGE_ACCEPT, normalizeImage } from "@/lib/attachments/client-image";
 import { displayBotName } from "@/lib/agents/bot-name";
 import { sessionHref } from "@/lib/product/surfaces";
 import { BotOrb, type OrbState } from "../bots/bot-orb";
-import { VoiceRoom } from "../bots/voice-room";
+import dynamic from "next/dynamic";
 import { useVoice } from "../bots/use-voice";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/attachments/limits";
 import { Markdown } from "../chat/markdown";
@@ -49,14 +49,20 @@ import { notifyUsage } from "../motion/quota-bars";
 import { OsirusMark } from "../shell/osirus-mark";
 import { TopBar } from "../shell/top-bar";
 import { cx } from "../ui/cx";
-import {
-  BotComputerDrawer,
-  ComputerActivity,
-  type Activity,
-} from "./bot-computer-drawer";
+import type { Activity } from "./bot-computer-drawer";
 import { ShareDialog } from "./share-dialog";
 import { readChatStream, type ComputerStepView } from "./sse";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
+
+const VoiceRoom = dynamic(() =>
+  import("../bots/voice-room").then((m) => m.VoiceRoom),
+);
+const BotComputerDrawer = dynamic(() =>
+  import("./bot-computer-drawer").then((m) => m.BotComputerDrawer),
+);
+const ComputerActivity = dynamic(() =>
+  import("./bot-computer-drawer").then((m) => m.ComputerActivity),
+);
 
 export type AgentsChatMessage = {
   id: string;
@@ -436,7 +442,11 @@ export const MessageView = memo(function MessageView(props: {
             ) : null}
           </div>
         ) : null}
-        <ComputerActivity activity={message} />
+        {message.phase ||
+        message.computer?.length ||
+        message.computerFiles?.length ? (
+          <ComputerActivity activity={message} />
+        ) : null}
         {message.toolRequest ? (
           <ToolRequestCard
             request={message.toolRequest}
