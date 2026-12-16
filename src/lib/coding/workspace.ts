@@ -598,6 +598,10 @@ export class CodingWorkspace {
   }
 }
 
+/** What `git lfs install --local --skip-smudge` writes. */
+const LFS_SKIP_SMUDGE = "git-lfs smudge --skip -- %f";
+const LFS_SKIP_PROCESS = "git-lfs filter-process --skip";
+
 /**
  * Clone into the workspace. Public repositories need nothing; a private one
  * gets a token through the environment of this single command, read by a
@@ -620,6 +624,14 @@ export async function cloneRepository(
         ]
       : []),
     "clone",
+    // Large files kept with Git LFS stay pointer files, in this clone and in
+    // every later checkout of it: their storage host is outside the
+    // workspace's allowlist, and on 2026-12-16 a game repository's checkout
+    // waited on it until the request was cut. Code work does not need them.
+    "-c",
+    `filter.lfs.smudge=${LFS_SKIP_SMUDGE}`,
+    "-c",
+    `filter.lfs.process=${LFS_SKIP_PROCESS}`,
     "--depth",
     cloneDepth(input.depth),
     ...(branch ? ["--branch", branch] : []),
@@ -630,7 +642,10 @@ export async function cloneRepository(
   return workspace.exec("git", args, {
     cwd: ".",
     timeoutMs: 180_000,
-    env: input.token ? { GIT_TOKEN: input.token } : undefined,
+    env: {
+      GIT_LFS_SKIP_SMUDGE: "1",
+      ...(input.token ? { GIT_TOKEN: input.token } : {}),
+    },
   });
 }
 

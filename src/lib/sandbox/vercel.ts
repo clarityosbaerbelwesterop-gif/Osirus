@@ -21,6 +21,13 @@ import type {
 // access unless something explicitly asks for it and names the hosts.
 
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
+/**
+ * How long past its limit a command may take to report back. The sandbox
+ * kills it at the limit, but a child that outlives it keeps its output open:
+ * on 2026-12-16 a clone's git-lfs child did, the call never returned, and
+ * Vercel cut the whole request at 300 s, twice in a row for the same run.
+ */
+const REPORT_GRACE_MS = 10_000;
 
 /**
  * Frankfurt, like the app's functions and database: code, files and
@@ -89,25 +96,52 @@ class VercelSandboxHandle implements SandboxHandle {
   }): Promise<CommandResult> {
     const startedAt = Date.now();
     const printable = [input.cmd, ...(input.args ?? [])].join(" ");
-    const finished = await this.sandbox.runCommand({
-      cmd: input.cmd,
-      args: input.args,
-      cwd: input.cwd,
-      env: input.env,
-      timeoutMs: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      signal: input.signal,
+    const limitMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const abort = new AbortController();
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, abort.signal])
+      : abort.signal;
+    const run = (async (): Promise<CommandResult> => {
+      const finished = await this.sandbox.runCommand({
+        cmd: input.cmd,
+        args: input.args,
+        cwd: input.cwd,
+        env: input.env,
+        timeoutMs: limitMs,
+        signal,
+      });
+      const [stdout, stderr] = await Promise.all([
+        finished.stdout(),
+        finished.stderr(),
+      ]);
+      return {
+        command: printable,
+        exitCode: finished.exitCode,
+        stdout,
+        stderr,
+        durationMs: finished.durationMs ?? Date.now() - startedAt,
+      };
+    })();
+    // Settled by the deadline below, a late failure has nobody to tell.
+    run.catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<CommandResult>((resolve) => {
+      timer = setTimeout(() => {
+        abort.abort(new Error("command_deadline"));
+        resolve({
+          command: printable,
+          exitCode: null,
+          stdout: "",
+          stderr: `timed out: no result after ${Math.round(limitMs / 1000)} s`,
+          durationMs: Date.now() - startedAt,
+        });
+      }, limitMs + REPORT_GRACE_MS);
     });
-    const [stdout, stderr] = await Promise.all([
-      finished.stdout(),
-      finished.stderr(),
-    ]);
-    return {
-      command: printable,
-      exitCode: finished.exitCode,
-      stdout,
-      stderr,
-      durationMs: finished.durationMs ?? Date.now() - startedAt,
-    };
+    try {
+      return await Promise.race([run, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   previewUrl(port: number) {
