@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  ArrowDown,
+  Download,
   FileText,
+  Loader2,
   Folder,
   Play,
   RefreshCw,
@@ -9,8 +12,15 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { computerHonesty } from "@/lib/agents/computer-honesty";
+import type { ComputerStepView, ComputerArtifactView } from "./sse";
 import { cx } from "../ui/cx";
 
 // A bot's cloud computer as Open Terminal shows it: a shell, the files in
@@ -40,9 +50,10 @@ async function call<T>(botId: string, body: Record<string, unknown>) {
     result?: T;
     message?: string;
   };
-  if (!response?.ok || !data.ok)
+  if (!response?.ok || !data?.ok || data.result === undefined)
     throw new Error(
-      data.message ?? "Der Arbeitsbereich hat nicht geantwortet.",
+      data?.message ??
+        "Der Computer antwortet gerade nicht. Prüfe deine Verbindung.",
     );
   return data.result as T;
 }
@@ -57,8 +68,14 @@ export function BotComputerDrawer(props: {
   botId: string;
   botName: string;
   onClose: () => void;
+  network?: "internet" | "registries";
+  activity?: Activity;
+  retry?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("terminal");
+  const inFlight = useRef(false);
+  const retry = useRef<(() => Promise<void>) | null>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [command, setCommand] = useState("");
@@ -71,6 +88,9 @@ export function BotComputerDrawer(props: {
   const [processes, setProcesses] = useState<Run[] | null>(null);
 
   const guarded = useCallback(async (work: () => Promise<void>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    retry.current = work;
     setBusy(true);
     setError(null);
     try {
@@ -78,6 +98,7 @@ export function BotComputerDrawer(props: {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }, []);
@@ -111,12 +132,10 @@ export function BotComputerDrawer(props: {
   );
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") props.onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [props]);
+    const element = drawer.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
 
   const run = (event: FormEvent) => {
     event.preventDefault();
@@ -128,7 +147,7 @@ export function BotComputerDrawer(props: {
         command: line,
       });
       setHistory((current) => [...current, result].slice(-30));
-      setCommand("");
+      setCommand((value) => (value.trim() === line ? "" : value));
       setEntries(null);
       setProcesses(null);
     });
@@ -138,10 +157,13 @@ export function BotComputerDrawer(props: {
     dir === "." ? name : `${dir.replace(/\/$/, "")}/${name}`;
 
   return (
-    <aside
+    <dialog
       className="bc-drawer"
-      role="dialog"
-      aria-modal="false"
+      ref={drawer}
+      onCancel={(event) => {
+        event.preventDefault();
+        props.onClose();
+      }}
       aria-label={`Arbeitsbereich von ${props.botName}`}
     >
       <header className="bc-head">
@@ -168,9 +190,11 @@ export function BotComputerDrawer(props: {
             key={id}
             type="button"
             role="tab"
+            disabled={busy}
             aria-selected={tab === id}
             className={cx("bc-tab", tab === id && "bc-tab-active")}
             onClick={() => {
+              setError(null);
               setTab(id);
               // Loaded on first view of the tab.
               if (id === "files" && entries === null) void loadFiles(".");
@@ -182,10 +206,19 @@ export function BotComputerDrawer(props: {
           </button>
         ))}
       </div>
-      <p className="bc-note">{computerHonesty().summary}</p>
+      <p className="bc-note">{computerHonesty(props.network).summary}</p>
       {error ? (
         <p className="bc-error" role="alert">
           {error}
+          <button
+            type="button"
+            className="bc-link"
+            onClick={() => {
+              if (retry.current) void guarded(retry.current);
+            }}
+          >
+            Erneut versuchen
+          </button>
         </p>
       ) : null}
       {busy ? (
@@ -197,8 +230,11 @@ export function BotComputerDrawer(props: {
       {tab === "terminal" ? (
         <div className="bc-body">
           <div className="bc-history" aria-live="polite">
+            {props.activity ? (
+              <ComputerActivity activity={props.activity} retry={props.retry} />
+            ) : null}
             {history.length === 0 ? (
-              <p className="bc-note">Noch kein Befehl in diesem Gespräch.</p>
+              <p className="bc-note">Hier kannst du selbst Befehle eingeben.</p>
             ) : (
               history.map((item) => (
                 <div key={item.id} className="bc-run">
@@ -217,6 +253,7 @@ export function BotComputerDrawer(props: {
             <span aria-hidden="true">$</span>
             <input
               value={command}
+              disabled={busy}
               onChange={(event) => setCommand(event.target.value)}
               placeholder="z. B. pip install pandas && python3 skript.py"
               aria-label="Befehl"
@@ -276,7 +313,7 @@ export function BotComputerDrawer(props: {
               {(entries ?? [])
                 .filter((entry) => entry.name !== ".osirus")
                 .map((entry) => (
-                  <li key={entry.name}>
+                  <li key={entry.name} className="bc-row">
                     <button
                       type="button"
                       className="bc-entry"
@@ -302,6 +339,16 @@ export function BotComputerDrawer(props: {
                       )}
                       {entry.name}
                     </button>
+                    {entry.type !== "directory" ? (
+                      <a
+                        className="bc-icon"
+                        download
+                        href={downloadPath(props.botId, join(entry.name))}
+                        aria-label={`${entry.name} herunterladen`}
+                      >
+                        <Download size={16} aria-hidden="true" />
+                      </a>
+                    ) : null}
                   </li>
                 ))}
               {entries &&
@@ -365,6 +412,170 @@ export function BotComputerDrawer(props: {
           </ul>
         </div>
       ) : null}
-    </aside>
+    </dialog>
+  );
+}
+
+const downloadPath = (id: string, path: string) =>
+  `/api/agents/${id}/computer/file?path=${encodeURIComponent(path)}`;
+
+export type Activity = {
+  phase?: "open" | "running" | "finished" | "failed";
+  runningCommand?: string;
+  computer?: ComputerStepView[];
+  computerFiles?: ComputerArtifactView[];
+  streaming?: boolean;
+  botId?: string | null;
+};
+
+export function ComputerActivity({
+  activity,
+  retry,
+}: {
+  activity: Activity;
+  retry?: () => void;
+}) {
+  const steps = activity.computer ?? [];
+  const unfinished = activity.phase === "running" || activity.phase === "open";
+  const phase = unfinished && !activity.streaming ? "failed" : activity.phase;
+  return (
+    <>
+      {steps.length || phase ? (
+        <ComputerPanel
+          steps={steps}
+          phase={phase}
+          command={phase === "running" ? activity.runningCommand : undefined}
+          retry={retry}
+        />
+      ) : null}
+      {activity.computerFiles?.length ? (
+        <ComputerFilesPanel
+          files={activity.computerFiles}
+          botId={activity.botId}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ComputerFilesPanel(props: {
+  files: Array<{ path: string; size: number | null }>;
+  botId: string | null | undefined;
+}) {
+  return (
+    <section className="ac-computer" aria-label="Geänderte Dateien">
+      <p className="ac-computer-title">
+        <FileText size={14} aria-hidden="true" /> Geänderte Dateien
+        <span className="ac-computer-status">
+          {props.files.length} {props.files.length === 1 ? "Datei" : "Dateien"}
+        </span>
+      </p>
+      <ul className="ac-files">
+        {props.files.map((file) => (
+          <li key={file.path} className="ac-file">
+            <FileText size={13} aria-hidden="true" className="ac-file-icon" />
+            <span className="ac-file-path">{file.path}</span>
+            {file.size !== null ? (
+              <span className="ac-file-size">
+                {file.size < 1024
+                  ? `${file.size} B`
+                  : `${(file.size / 1024).toFixed(1)} KB`}
+              </span>
+            ) : null}
+            {props.botId ? (
+              <a
+                className="ac-file-download"
+                aria-label={`${file.path} herunterladen`}
+                href={downloadPath(props.botId, file.path)}
+                download
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ArrowDown size={12} aria-hidden="true" /> Herunterladen
+              </a>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The bot's own cloud computer: each command it ran, with its output. */
+function ComputerPanel(props: {
+  steps: ComputerStepView[];
+  phase?: Activity["phase"];
+  command?: string;
+  retry?: () => void;
+}) {
+  return (
+    <section className="ac-computer" aria-label="Arbeitsbereich">
+      <p className="ac-computer-title">
+        <Terminal size={14} aria-hidden="true" /> Arbeitsbereich
+        {props.phase ? (
+          <span className="ac-computer-status" role="status">
+            {props.phase === "open" || props.phase === "running" ? (
+              <Loader2
+                size={12}
+                className="ac-computer-spin"
+                aria-hidden="true"
+              />
+            ) : null}
+            {
+              {
+                open: "startet …",
+                running: "arbeitet …",
+                failed: "Fehler",
+                finished: "fertig",
+              }[props.phase]
+            }
+          </span>
+        ) : null}
+      </p>
+      {props.command ? <pre className="bc-out">$ {props.command}</pre> : null}
+      {props.phase === "failed" ? (
+        <p className="bc-error" role="alert">
+          Der Computer konnte den Auftrag nicht abschließen.{" "}
+          {props.retry ? (
+            <button type="button" className="bc-link" onClick={props.retry}>
+              Erneut versuchen
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {props.steps.map((step, index) => (
+        <details
+          key={index}
+          className="ac-computer-step"
+          open={index === props.steps.length - 1}
+        >
+          <summary>
+            <code className="ac-computer-cmd">
+              $ {step.command.split("\n")[0]}
+              {step.command.includes("\n") ? " …" : ""}
+            </code>
+            <span
+              className={cx(
+                "ac-computer-exit",
+                step.exitCode === 0 ? "ac-computer-ok" : "ac-computer-fail",
+              )}
+            >
+              {step.exitCode === null
+                ? "Zeitlimit"
+                : step.exitCode === 0
+                  ? "ok"
+                  : `Exit ${step.exitCode}`}
+            </span>
+          </summary>
+          {step.reason ? (
+            <p className="ac-computer-reason">{step.reason}</p>
+          ) : null}
+          <pre className="ac-computer-out">
+            {step.command.includes("\n") ? `$ ${step.command}\n\n` : ""}
+            {step.output || "(keine Ausgabe)"}
+          </pre>
+        </details>
+      ))}
+    </section>
   );
 }

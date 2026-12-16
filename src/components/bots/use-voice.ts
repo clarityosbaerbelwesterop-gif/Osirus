@@ -12,7 +12,7 @@ import {
 // reading answers aloud (speechSynthesis). Recognition is the browser's own
 // speech service (Chrome sends the audio to Google, Safari to Apple or the
 // device); Osirus receives only the recognised text and records no audio.
-// Absent APIs simply hide the buttons.
+// The voice room explains which browser capability is missing.
 
 type RecognitionResult = { transcript: string };
 type RecognitionEvent = {
@@ -43,7 +43,9 @@ function recognitionCtor(): RecognitionCtor | null {
 const subscribeNever = () => () => undefined;
 const canDictate = () => recognitionCtor() !== null;
 const canSpeak = () =>
-  typeof window !== "undefined" && "speechSynthesis" in window;
+  typeof window !== "undefined" &&
+  Boolean(window.speechSynthesis) &&
+  typeof SpeechSynthesisUtterance !== "undefined";
 const onServer = () => false;
 
 /** Markdown to plain speech: no symbols, no code blocks, no links. */
@@ -67,101 +69,117 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   const speech = useSyncExternalStore(subscribeNever, canSpeak, onServer);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [inCall, setInCall] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
-  const keepCall = useRef(false);
-  const listenRef = useRef<(continuous: boolean) => void>(() => undefined);
+  const currentSpeech = useRef<SpeechSynthesisUtterance | null>(null);
   const onTextRef = useRef(onText);
   useEffect(() => {
     onTextRef.current = onText;
   }, [onText]);
 
   const stopListening = useCallback(() => {
-    recognition.current?.stop();
-  }, []);
-
-  const listen = useCallback((continuous = false) => {
-    const Ctor = recognitionCtor();
-    if (!Ctor) return;
-    if (!continuous) window.speechSynthesis?.cancel();
-    const rec = new Ctor();
-    rec.lang = document.documentElement.lang || "de-DE";
-    rec.interimResults = true;
-    rec.continuous = continuous;
-    rec.onresult = (event) => {
-      let text = "";
-      let final = false;
-      for (let index = 0; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        text += result[0]?.transcript ?? "";
-        if (result.isFinal) final = true;
-      }
-      onTextRef.current(text.trim(), final);
-    };
-    rec.onend = () => {
-      if (recognition.current === rec) recognition.current = null;
-      setListening(false);
-      if (keepCall.current) listenRef.current(true);
-    };
-    rec.onerror = () => {
-      if (!keepCall.current) setListening(false);
-    };
-    recognition.current = rec;
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-      if (keepCall.current) {
-        keepCall.current = false;
-        setInCall(false);
-      }
-    }
-  }, []);
-  useEffect(() => {
-    listenRef.current = listen;
-  }, [listen]);
-
-  const beginCall = useCallback(() => {
-    keepCall.current = true;
-    setInCall(true);
-    listen(true);
-  }, [listen]);
-
-  const endCall = useCallback(() => {
-    keepCall.current = false;
-    setInCall(false);
-    recognition.current?.stop();
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
-    setSpeaking(false);
+    const rec = recognition.current;
+    recognition.current = null;
     setListening(false);
-  }, []);
-
-  const speak = useCallback((markdown: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const text = speechText(markdown);
-    if (!text) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = document.documentElement.lang || "de-DE";
-    utterance.onstart = () => setSpeaking(true);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    window.speechSynthesis.speak(utterance);
+    rec?.stop();
   }, []);
 
   const hush = useCallback(() => {
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    if (!currentSpeech.current) return;
+    currentSpeech.current = null;
+    window.speechSynthesis?.cancel();
     setSpeaking(false);
   }, []);
 
+  // A single utterance per gesture. Late results after hang-up and duplicate
+  // final transcripts must never start another turn.
+  const listen = useCallback(() => {
+    const Ctor = recognitionCtor();
+    if (!Ctor || recognition.current) return;
+    hush();
+    setError(null);
+    const failed = () => {
+      recognition.current = null;
+      setListening(false);
+      setError(
+        "Ich konnte dich nicht hören. Prüfe, ob dein Browser das Mikrofon nutzen darf.",
+      );
+    };
+    try {
+      const rec = new Ctor();
+      rec.lang = document.documentElement.lang || "de-DE";
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.onresult = (event) => {
+        if (recognition.current !== rec) return;
+        const results = Array.from(event.results);
+        const text = results
+          .map((result) => result[0]?.transcript ?? "")
+          .join(" ")
+          .trim();
+        const final =
+          results.length > 0 && results.every((result) => result.isFinal);
+        if (final) stopListening();
+        onTextRef.current(text, final);
+      };
+      rec.onend = () => {
+        if (recognition.current !== rec) return;
+        recognition.current = null;
+        setListening(false);
+      };
+      rec.onerror = () => {
+        if (recognition.current === rec) failed();
+      };
+      recognition.current = rec;
+      setListening(true);
+      rec.start();
+    } catch {
+      failed();
+    }
+  }, [hush, stopListening]);
+
+  const speak = useCallback(
+    (markdown: string) => {
+      if (!canSpeak()) return;
+      const text = speechText(markdown);
+      if (!text) return;
+      hush();
+      const utterance = new SpeechSynthesisUtterance(text);
+      currentSpeech.current = utterance;
+      utterance.lang = document.documentElement.lang || "de-DE";
+      utterance.onstart = () => {
+        if (currentSpeech.current === utterance) setSpeaking(true);
+      };
+      const finish = (failed: boolean) => {
+        if (currentSpeech.current !== utterance) return;
+        currentSpeech.current = null;
+        setSpeaking(false);
+        if (failed)
+          setError(
+            "Dein Browser konnte die Antwort nicht vorlesen. Du kannst sie im Chat lesen.",
+          );
+      };
+      utterance.onend = () => finish(false);
+      utterance.onerror = () => finish(true);
+      try {
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        finish(true);
+      }
+    },
+    [hush],
+  );
+
+  const endCall = useCallback(() => {
+    stopListening();
+    hush();
+    setError(null);
+  }, [hush, stopListening]);
   useEffect(
     () => () => {
-      keepCall.current = false;
-      recognition.current?.stop();
-      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+      endCall();
     },
-    [],
+    [endCall],
   );
 
   return {
@@ -169,10 +187,9 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     speech,
     listening,
     speaking,
-    inCall,
+    error,
     listen,
     stopListening,
-    beginCall,
     endCall,
     speak,
     hush,
