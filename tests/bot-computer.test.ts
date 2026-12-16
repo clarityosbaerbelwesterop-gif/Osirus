@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   COMPUTER_COMMAND_SECONDS,
   COMPUTER_MAX_STEPS,
+  computerFallback,
   computerMaterial,
   computerName,
   computerPlanMessages,
@@ -667,4 +668,17 @@ describe("a bot computer's network", () => {
     expect(computerWorthwhile("Hol die Daten von der API")).toBe(true);
     expect(computerWorthwhile("Wie geht es dir?")).toBe(false);
   });
+});
+it("distinguishes a timed out command from a crash in local answers", () => {
+  expect(
+    computerFallback([
+      {
+        command: "sleep 20",
+        reason: "Wartet.",
+        exitCode: null,
+        output: "timed out after 10s",
+        durationMs: 10000,
+      },
+    ]),
+  ).toContain("Zeitlimit erreicht");
 });

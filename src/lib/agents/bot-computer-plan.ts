@@ -235,7 +235,9 @@ export function computerFallback(steps: ComputerStep[]) {
   const status =
     last.exitCode === 0
       ? "Der letzte Befehl lief erfolgreich."
-      : "Der letzte Befehl ist fehlgeschlagen.";
+      : last.exitCode === null
+        ? "Zeitlimit erreicht."
+        : "Der letzte Befehl ist fehlgeschlagen.";
   const output = publicStep(last).output;
   const note = status + " Ich konnte das Ergebnis gerade nicht auswerten.";
   if (!output) return note;
