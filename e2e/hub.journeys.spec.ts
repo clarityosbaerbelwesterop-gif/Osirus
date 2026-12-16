@@ -118,7 +118,9 @@ test("bot hub: weekly usage leads to the plan and stays dismissed in the tab", a
   await banner.getByRole("button", { name: "Hinweis schließen" }).click();
   await expect(banner).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(
+    page.getByRole("searchbox", { name: "Bots und Gruppen suchen" }),
+  ).toBeVisible();
   await expect(banner).toHaveCount(0);
 });
 

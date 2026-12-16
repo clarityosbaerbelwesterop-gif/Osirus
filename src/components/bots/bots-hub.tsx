@@ -25,6 +25,7 @@ import {
 } from "@/lib/agents/bot-name";
 import {
   hubThreads,
+  // A row shows the bot and its last message, never its model.
   type HubBot,
   type HubGroup,
   type HubUsage,
