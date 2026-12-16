@@ -94,6 +94,8 @@ export function displayBotName(stored: string | null | undefined) {
   return acceptBotName(stored ?? "") ?? BOT_NAME_FALLBACK;
 }
 
+export const MAX_GROUP_BOTS = 12;
+
 /**
  * Bots a new group chat selects up front. A stored name that is not a name
  * is shown as "Unbenannter Bot" and is not included until the person picks
@@ -104,5 +106,6 @@ export function defaultGroupBotIds(
 ) {
   return bots
     .filter((bot) => bot.status === "active" && acceptBotName(bot.name ?? ""))
+    .slice(0, MAX_GROUP_BOTS)
     .map((bot) => bot.id);
 }

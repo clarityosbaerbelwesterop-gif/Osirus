@@ -365,6 +365,37 @@ export async function touchGroupChat(identity: ProductIdentity, id: string) {
   );
 }
 
+/** Bound preview size and restrict it to the reader's own open bot chats. */
+export async function listBotLastMessages(identity: ProductIdentity) {
+  const rows = await queryAs<{
+    bot_id: string;
+    role: "user" | "assistant";
+    content: string;
+    created_at: string | Date;
+  }>(
+    identity.userId,
+    `select distinct on (m.metadata->>'botId')
+            m.metadata->>'botId' as bot_id, m.role, left(m.content, 200) as content, m.created_at
+       from osirus.messages m
+       join osirus.sessions s on s.id = m.session_id and s.workspace_id = m.workspace_id
+      where s.workspace_id = $1::uuid and s.created_by = $2::uuid
+        and s.surface = 'bot' and s.archived_at is null
+        and m.metadata->>'botId' is not null and m.role in ('user', 'assistant')
+      order by m.metadata->>'botId', m.created_at desc, m.id desc`,
+    [identity.workspaceId, identity.userId],
+  );
+  return new Map(
+    rows.map((row) => [
+      row.bot_id,
+      {
+        role: row.role,
+        content: row.content,
+        at: new Date(row.created_at).toISOString(),
+      },
+    ]),
+  );
+}
+
 export type BotConversation = { id: string; title: string; updatedAt: string };
 
 /** One bot's own conversations (chat threads its answers are in). */
