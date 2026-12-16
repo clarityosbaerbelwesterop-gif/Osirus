@@ -13,8 +13,8 @@ test("owner budgets fit a phone and record the actual debit without a checkout",
   await expect(panel).toBeVisible({ timeout: 3000 });
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.getByText("Beleg für UnoRouter erfassen").click();
-  await page.getByLabel("Belegnummer").fill("A-1/02");
-  await page.getByLabel("Abbuchung").fill("5,83");
+  await page.getByRole("textbox", { name: "Belegnummer" }).fill("A-1/02");
+  await page.getByRole("textbox", { name: /Abbuchung/ }).fill("5,83");
   await page.getByRole("button", { name: "Beleg speichern" }).click();
   await expect(page.getByText("Beleg erfasst.")).toBeVisible();
   expect(receipts).toEqual([
