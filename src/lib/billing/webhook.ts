@@ -189,9 +189,10 @@ export async function handleStripeEvent(
 
 /**
  * The plan a subscription pays for: its price, mapped by the configured
- * price ids; otherwise the price's own tag, and only then the tag written
- * at checkout. The price is what is paid: after a plan change in the
- * portal the checkout tag still names the old plan.
+ * price ids; otherwise a self-provisioned Osirus price must match its
+ * lookup key, plan tag, currency, amount and monthly billing interval.
+ * Subscription metadata is never proof of payment: after a portal change
+ * it can still name the old plan.
  */
 export function planOfSubscription(
   subscription: Stripe.Subscription,
@@ -200,12 +201,19 @@ export function planOfSubscription(
   const item = subscription.items.data[0];
   const fromPrice = planForPrice(item?.price?.id ?? null);
   if (fromPrice) return fromPrice;
-  for (const tag of [
-    item?.price?.metadata?.osirus_plan,
-    subscription.metadata?.plan,
-  ])
-    if (isPaidPlan(tag)) return tag;
-  return null;
+  const price = item?.price;
+  const tag = price?.metadata?.osirus_plan;
+  if (!price?.id || !isPaidPlan(tag)) return null;
+  const config = BILLING_CONFIG.plans[tag];
+  if (
+    price.lookup_key !== `osirus_${tag}_monthly_eur` ||
+    price.currency !== BILLING_CONFIG.currency ||
+    price.unit_amount !== config.monthlyPriceEur * 100 ||
+    price.type !== "recurring" ||
+    price.recurring?.interval !== "month" ||
+    price.recurring.interval_count !== 1
+  ) return null;
+  return tag;
 }
 
 /** One subscription as Stripe has it now, stored for its Osirus user. */

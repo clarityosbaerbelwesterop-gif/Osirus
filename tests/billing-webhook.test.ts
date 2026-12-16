@@ -700,10 +700,35 @@ describe("back from Checkout", () => {
       }),
       metadata: { plan: "pro" },
     } as unknown as Stripe.Subscription;
-    (changed.items.data[0]!.price as { metadata?: unknown }).metadata = {
-      osirus_plan: "developer",
-    };
+    Object.assign(changed.items.data[0]!.price, {
+      metadata: { osirus_plan: "developer" },
+      lookup_key: "osirus_developer_monthly_eur",
+      currency: "eur",
+      unit_amount: 5000,
+      type: "recurring",
+      recurring: { interval: "month", interval_count: 1 },
+    });
     expect(planOfSubscription(changed, () => null)).toBe("developer");
     expect(planOfSubscription(changed, () => "ultra_100")).toBe("ultra_100");
+
+    // An unknown price cannot inherit the former checkout's entitlement.
+    const price = changed.items.data[0]!.price;
+    price.metadata = {};
+    expect(planOfSubscription(changed, () => null)).toBeNull();
+    price.metadata = { osirus_plan: "developer" };
+    for (const mismatch of [
+      { unit_amount: 2000 },
+      { currency: "usd" },
+      { lookup_key: "unrelated" },
+      { type: "one_time" },
+      { recurring: { interval: "year", interval_count: 1 } },
+      { recurring: { interval: "month", interval_count: 2 } },
+    ]) {
+      const original = { ...price };
+      Object.assign(price, mismatch);
+      expect(planOfSubscription(changed, () => null)).toBeNull();
+      Object.assign(price, original);
+    }
+    expect(planOfSubscription(changed, () => null)).toBe("developer");
   });
 });
