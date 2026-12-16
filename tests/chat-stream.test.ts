@@ -1247,3 +1247,26 @@ describe("an answer when the page goes away", () => {
     expect(response.status).toBe(404);
   });
 });
+it("checks quota again between a computer plan and the final reply", async () => {
+  const { createAgent } = await import("../src/lib/agents/store");
+  const bot = await createAgent({
+    identity: tenant,
+    name: "Ada",
+    systemPrompt: "Rechne.",
+    modelId: "openrouter:qwen/qwen3-235b-a22b:free",
+  });
+  const billing = await import("../src/lib/billing/store");
+  vi.spyOn(billing, "usageSince").mockImplementation(async () =>
+    chatCalls().length
+      ? [{ at: new Date(Date.now() - 1000), costUsd: 1000 }]
+      : [],
+  );
+  answer = '{"command":null}';
+  await (
+    await post({ message: "Rechne 2 hoch 10 mit Python aus", botId: bot.id })
+  ).text();
+  expect(chatCalls()).toHaveLength(1);
+  expect(JSON.stringify(chatCalls()[0]?.body)).toContain(
+    "personal Linux cloud computer",
+  );
+});

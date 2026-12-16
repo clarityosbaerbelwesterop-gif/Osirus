@@ -1,3 +1,4 @@
+import { streamBot } from "@/lib/gateway/bot-request";
 import { keepAlive } from "@/lib/runtime/sse";
 import { z } from "zod";
 import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
@@ -732,7 +733,10 @@ async function answerChat({
           // candidate gets what is left of the budget.
           const patience = last ? 45_000 : model.reasoning ? 20_000 : 12_000;
           try {
-            for await (const event of streamGateway({
+            const answerStream = bot
+              ? streamBot.bind(null, identity.userId)
+              : streamGateway;
+            for await (const event of answerStream({
               ref: model.ref,
               messages,
               signal: work.signal,

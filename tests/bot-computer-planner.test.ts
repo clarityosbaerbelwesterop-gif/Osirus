@@ -10,11 +10,14 @@ const replies = vi.hoisted(() => ({
   recorded: [] as Array<{ status?: string; errorCode?: string }>,
 }));
 
-vi.mock("../src/lib/gateway/stream", () => ({
-  completeGateway: async (call: {
-    maxTokens?: number;
-    signal?: AbortSignal;
-  }) => {
+vi.mock("../src/lib/gateway/bot-request", () => ({
+  completeBot: async (
+    _userId: string,
+    call: {
+      maxTokens?: number;
+      signal?: AbortSignal;
+    },
+  ) => {
     replies.calls.push(call);
     const next = replies.queue.shift();
     if (next instanceof Error) throw next;

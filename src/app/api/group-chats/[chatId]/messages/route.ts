@@ -1,3 +1,4 @@
+import { isOwnerUser } from "@/lib/gateway/owners";
 import { z } from "zod";
 import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
 import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
@@ -114,7 +115,7 @@ export async function POST(
         "Keine @Erwähnung: Es antwortet nur, wer mit @Name angesprochen wird.",
     });
   }
-  if (quotaEnforced()) {
+  if (quotaEnforced() && !(await isOwnerUser(guard.identity.userId))) {
     const quota = await quotaStatusFor(guard.identity.userId);
     if (!quota.allowed) {
       const noPlan = quota.reason === "no_subscription";

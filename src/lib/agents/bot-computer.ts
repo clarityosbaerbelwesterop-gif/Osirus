@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ProductIdentity } from "../auth/bootstrap";
 import type { GatewayModel } from "../gateway/models";
 import { failsWholeService } from "../gateway/routing";
-import { completeGateway } from "../gateway/stream";
+import { completeBot } from "../gateway/bot-request";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
 import type { ComputerNetwork } from "./computer-network";
@@ -78,7 +78,7 @@ export function modelPlanner(input: {
       const limit = AbortSignal.timeout(Math.min(PLAN_CALL_MS, left));
       const started = Date.now();
       try {
-        const result = await completeGateway({
+        const result = await completeBot(input.identity.userId, {
           ref: model.ref,
           messages,
           maxTokens: PLAN_MAX_TOKENS,
