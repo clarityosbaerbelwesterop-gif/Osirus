@@ -4,6 +4,7 @@ import type { GatewayModel } from "../gateway/models";
 import { failsWholeService } from "../gateway/routing";
 import { completeGateway } from "../gateway/stream";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
+import { isSafeRelativePath } from "../sandbox/driver";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
 import type { ComputerNetwork } from "./computer-network";
 import { sandboxErrorSummary } from "../sandbox/error-summary";
@@ -367,36 +368,58 @@ export type ComputerRun = {
   release: () => Promise<void>;
 };
 
-/**
- * The files the machine's working folder holds right now, as artifacts.
- * Listed from the machine itself (find, depth-limited, sizes only): what the
- * bot built is what the person gets, not what the model says it built.
- * Runs before the machine stops, so the answer can carry the artifacts.
- */
-export async function listWorkFiles(
-  machine: SandboxHandle,
-): Promise<ComputerArtifact[]> {
+/** Compare the same workspace before and after the commands. A failed
+ * listing is unknown, never evidence that all the files are new. */
+async function workFiles(machine: SandboxHandle) {
   const result = await machine
     .runCommand({
       cmd: "bash",
       args: [
         "-c",
-        `cd work 2>/dev/null && find . -type f -not -path '*/.git/*' -not -path './.osirus/*' -not -path '*/.osirus/*' -printf '%s\\t%p\\n' 2>/dev/null | head -200`,
+        "mkdir -p work && cd work && find . -type d \\( -name .git -o -name .osirus -o -name node_modules -o -name .venv \\) -prune -o -type f -printf '%i\\t%C@\\t%s\\t%P\\0' | head -z -n 1001",
       ],
-      timeoutMs: 15_000,
+      timeoutMs: 10_000,
     })
     .catch(() => null);
-  if (!result || result.exitCode !== 0) return [];
-  const files: ComputerArtifact[] = [];
-  for (const line of result.stdout.split("\n")) {
-    const [sizeRaw, ...rest] = line.split("\t");
-    const path = rest.join("\t").replace(/^\.\//, "").trim();
-    if (!path) continue;
-    const size = Number(sizeRaw);
-    files.push({ path, size: Number.isFinite(size) && size > 0 ? size : null });
-    if (files.length >= 100) break;
+  if (!result || result.exitCode !== 0) return null;
+  const files = new Map<string, { signature: string; size: number }>();
+  const entries = result.stdout.split("\0");
+  if (entries.length > 1001 || entries.pop() !== "") return null;
+  for (const entry of entries) {
+    const [inode, time, size, path] = entry.split("\t");
+    if (path && isSafeRelativePath(path))
+      files.set(path, {
+        signature: `${inode}:${time}:${size}`,
+        size: Number(size),
+      });
   }
   return files;
+}
+
+/** Read-only browser visits run in the bot's VM, under the turn deadline. */
+async function browse(
+  machine: SandboxHandle,
+  raw: string,
+  seconds: number,
+  signal?: AbortSignal,
+) {
+  const started = Date.now();
+  const limit = AbortSignal.timeout(seconds * 1000);
+  const { assertPublicUrl } = await import("../research/fetch");
+  const { SandboxBrowser } = await import("../computer/browser");
+  const url = await assertPublicUrl(raw);
+  const browser = new SandboxBrowser(machine, {
+    signal: signal ? AbortSignal.any([signal, limit]) : limit,
+  });
+  const result = await browser.session({ url: url.href });
+  const ok = !result.error && result.status !== null && result.status < 400;
+  return {
+    exitCode: ok ? 0 : 1,
+    output: ok
+      ? redact([result.title, result.visibleText].filter(Boolean).join("\n"))
+      : "Der Browser konnte die Seite nicht öffnen.",
+    durationMs: Date.now() - started,
+  };
 }
 
 /**
@@ -410,6 +433,7 @@ export async function runComputer(input: {
   plan: ComputerPlanner;
   onStep?: (step: ComputerStep) => void;
   onOpen?: () => void;
+  onCommand?: (command: string) => void;
   signal?: AbortSignal;
   /** Where the bot's working folder is kept between uses. */
   files?: ComputerFiles;
@@ -428,6 +452,7 @@ export async function runComputer(input: {
   };
   const deadline =
     Date.now() + Math.min(COMPUTER_BUDGET_MS, input.budgetMs ?? Infinity);
+  let before: Awaited<ReturnType<typeof workFiles>> = null;
   if (!input.driver.availability().configured)
     return { steps, files, error: "not_configured", release };
   try {
@@ -454,24 +479,48 @@ export async function runComputer(input: {
           input.files,
           input.network ?? "registries",
         );
+        before = await workFiles(machine);
       }
       // Planning (and starting the machine) may have used up the time: no
       // command starts that the machine could not finish before the deadline.
       const seconds = Math.floor((deadline - Date.now() - 5_000) / 1000);
       if (seconds < 3) break;
-      const ran = await runStep(
-        machine,
-        next.command,
-        input.signal,
-        Math.min(COMPUTER_COMMAND_SECONDS, seconds),
-      );
-      const step: ComputerStep = { ...next, ...ran };
+      const visit = next.command.match(/^browser\s+(https?:\/\/\S+)$/);
+      if (visit && input.network !== "internet")
+        throw new Error("browser_unavailable");
+      input.onCommand?.(redact(next.command).slice(0, 2000));
+      const ran = visit
+        ? await browse(
+            machine,
+            visit[1]!,
+            Math.min(COMPUTER_COMMAND_SECONDS, seconds),
+            input.signal,
+          )
+        : await runStep(
+            machine,
+            next.command,
+            input.signal,
+            Math.min(COMPUTER_COMMAND_SECONDS, seconds),
+          );
+      const step: ComputerStep = {
+        command: redact(next.command),
+        reason: redact(next.reason),
+        ...ran,
+      };
       steps.push(step);
       input.onStep?.(step);
     }
     // List what the run built before the machine stops, so the answer can
     // carry the artifacts. The listing is the machine's own answer.
-    if (machine) files.push(...(await listWorkFiles(machine).catch(() => [])));
+    if (machine && before && steps.length) {
+      const after = await workFiles(machine);
+      if (after)
+        for (const [path, file] of after) {
+          if (before.get(path)?.signature !== file.signature)
+            files.push({ path, size: file.size });
+          if (files.length === 100) break;
+        }
+    }
     return { steps, files, error: null, release };
   } catch (error) {
     if (input.signal?.aborted)

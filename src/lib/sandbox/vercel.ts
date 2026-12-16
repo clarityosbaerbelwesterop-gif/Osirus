@@ -72,8 +72,11 @@ class VercelSandboxHandle implements SandboxHandle {
   }
 
   async readFile(path: string) {
-    const buffer = await this.sandbox.readFileToBuffer({ path });
-    return buffer ? buffer.toString("utf8") : null;
+    return (await this.readBytes(path))?.toString("utf8") ?? null;
+  }
+
+  async readBytes(path: string) {
+    return this.sandbox.readFileToBuffer({ path });
   }
 
   async listFiles(path: string) {

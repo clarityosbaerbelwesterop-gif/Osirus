@@ -49,6 +49,7 @@ export function isSafeRelativePath(value: string) {
 export interface SandboxHandle {
   readonly sandboxId: string;
   writeFiles(files: SandboxFile[]): Promise<void>;
+  readBytes?(path: string): Promise<Uint8Array | null>;
   readFile(path: string): Promise<string | null>;
   listFiles(path: string): Promise<string[]>;
   runCommand(input: {

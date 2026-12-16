@@ -660,6 +660,8 @@ async function answerChat({
           }),
           onOpen: () => send({ type: "computer", phase: "open" }),
           files: databaseComputerFiles(identity, bot.id),
+          onCommand: (command) =>
+            send({ type: "computer", phase: "running", command }),
           onStep: (step) => send({ type: "computer", step: publicStep(step) }),
           signal: work.signal,
           budgetMs:
@@ -667,6 +669,15 @@ async function answerChat({
         });
         computerSteps = run.steps;
         computerFiles = run.files;
+        if (run.error || run.steps.length) {
+          send({
+            type: "computer",
+            phase:
+              run.error || run.steps.at(-1)?.exitCode !== 0
+                ? "failed"
+                : "finished",
+          });
+        }
         // The files the run produced are handed to the person as artifacts,
         // not only described: a bot that built files, folders or outputs
         // (Grok/OpenAI-style) offers them for download under the answer.
@@ -697,6 +708,7 @@ async function answerChat({
           messages = assemble();
         }
       } catch (error) {
+        send({ type: "computer", phase: "failed" });
         console.error(
           "chat.stream computer failed",
           JSON.stringify(sandboxErrorSummary(error)),
