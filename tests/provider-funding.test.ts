@@ -37,7 +37,7 @@ const invoice = (id: string, cents = 2000) => ({
   amountPaidCents: cents,
   currency: "EUR",
   userId: null,
-  plan: "pro",
+  plan: cents === 5000 ? "developer" : "pro",
 });
 
 describe("the models' share of a payment", () => {
@@ -105,7 +105,7 @@ describe("the models' share of a payment", () => {
     );
     expect(row).toEqual({
       status: "failed",
-      error: "balance_transfers not enabled for this account",
+      error: "transfer_unconfirmed",
     });
     const summary = await fundingSummary(30);
     expect(summary.transferredCents).toBe(modelShareCents(5000));
@@ -129,7 +129,7 @@ describe("invoice.paid", () => {
         claimed.delete(id);
       },
       userIdForCustomer: async () => "user-1",
-      planForUser: async () => "developer",
+      planForInvoicePrice: async () => "developer" as const,
       recordFunding,
     };
     const event = {
@@ -138,6 +138,20 @@ describe("invoice.paid", () => {
       data: {
         object: {
           id: "in_42",
+          billing_reason: "subscription_cycle",
+          status: "paid",
+          parent: { subscription_details: { subscription: "sub_1" } },
+          lines: {
+            data: [
+              {
+                amount: 5000,
+                parent: {
+                  subscription_item_details: { subscription: "sub_1" },
+                },
+                pricing: { price_details: { price: "price_1" } },
+              },
+            ],
+          },
           customer: "cus_1",
           amount_paid: 5000,
           currency: "eur",
@@ -171,4 +185,32 @@ describe("invoice.paid", () => {
     expect(failing).toBe("db down");
     expect(claimed.has("evt_2")).toBe(false);
   });
+});
+
+it("reconciles receipts once per provider, keeps unpaid balances and restricts access", async () => {
+  const { recordReceipt } = await import("../src/lib/billing/provider-funding");
+  const { userId } = await db.seedTenant("receipt");
+  const before = (await fundingSummary(30)).providers;
+  const input = {
+    provider: "unorouter" as const,
+    receipt: "receipt-A",
+    amountCents: 100,
+    userId,
+  };
+  await recordInvoiceFunding(invoice("in_receipt"), null);
+  expect(await recordReceipt(input)).toBe(true);
+  expect(await recordReceipt(input)).toBe(false);
+  expect(
+    await recordReceipt({
+      ...input,
+      receipt: "receipt-B",
+      amountCents: 999999,
+    }),
+  ).toBe(false);
+  const after = (await fundingSummary(30)).providers;
+  expect(after.unorouter.open).toBe(before.unorouter.open + 483);
+  expect(after.openrouter.open).toBe(before.openrouter.open + 584);
+  expect(
+    await db.queryAs(userId, "select * from osirus.provider_receipts"),
+  ).toEqual([]);
 });

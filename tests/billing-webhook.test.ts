@@ -61,6 +61,7 @@ vi.mock("../src/lib/billing/stripe", async (importOriginal) => {
     ...actual,
     stripe: () => ({
       webhooks: real.webhooks,
+      prices: { retrieve: async () => ({ lookup_key: "other" }) },
       subscriptions: {
         retrieve: async (id: string) => {
           const found = holder.subscriptions.get(id);
@@ -705,5 +706,91 @@ describe("back from Checkout", () => {
     };
     expect(planOfSubscription(changed, () => null)).toBe("developer");
     expect(planOfSubscription(changed, () => "ultra_100")).toBe("ultra_100");
+  });
+});
+
+describe("provider budgets on a shared Stripe account", () => {
+  const paid = (price = PRICES.STRIPE_PRICE_PRO) => ({
+    id: "in_" + randomUUID(),
+    status: "paid",
+    customer: "cus_budget",
+    amount_paid: 2000,
+    currency: "eur",
+    billing_reason: "subscription_create",
+    parent: {
+      type: "subscription_details",
+      subscription_details: { subscription: "sub_budget" },
+    },
+    lines: {
+      has_more: false,
+      data: [
+        {
+          amount: 2000,
+          parent: {
+            type: "subscription_item_details",
+            subscription_item_details: { subscription: "sub_budget" },
+          },
+          pricing: { price_details: { price } },
+        },
+      ],
+    },
+  });
+  it("only funds our own paid EUR subscription lines", async () => {
+    await store.saveCustomer(tenant.userId, "cus_other");
+    const sample = paid();
+    for (const other of [
+      paid("price_unrelated"),
+      { ...paid(), currency: "usd" },
+      { ...paid(), status: "void" },
+      { ...paid(), amount_paid_off_stripe: 2000 },
+      { ...paid(), parent: null },
+      { ...paid(), billing_reason: "manual" },
+      { ...paid(), lines: { ...sample.lines, has_more: true } },
+      {
+        ...paid(),
+        lines: {
+          data: [...sample.lines.data, ...paid("price_unrelated").lines.data],
+        },
+      },
+    ]) {
+      expect(
+        await (
+          await deliver(
+            event("invoice.paid", { ...other, customer: "cus_other" }),
+          )
+        ).json(),
+      ).toMatchObject({ handled: false });
+    }
+  });
+  it("reserves each plan once before subscription sync and uses what was actually paid", async () => {
+    await store.saveCustomer(tenant.userId, "cus_budget");
+    for (const [price, amount, share, uno] of [
+      [PRICES.STRIPE_PRICE_PRO, 2000, 1167, 583],
+      [PRICES.STRIPE_PRICE_DEVELOPER, 5000, 2940, 1470],
+      [PRICES.STRIPE_PRICE_ULTRA_100, 10000, 5895, 2947],
+      [PRICES.STRIPE_PRICE_ULTRA_200, 20000, 11805, 5902],
+      [PRICES.STRIPE_PRICE_PRO, 1000, 576, 288],
+    ] as const) {
+      const bill = { ...paid(price), amount_paid: amount };
+      bill.lines.data[0]!.amount = amount;
+      const result = await Promise.all(
+        [1, 2].map(async () =>
+          (await deliver(event("invoice.paid", bill))).json(),
+        ),
+      );
+      expect(result.filter((item) => item.handled)).toHaveLength(1);
+      const rows = await db.raw(
+        "select plan, model_share_cents, unorouter_cents, model_share_cents - unorouter_cents as openrouter_cents from osirus.provider_funding where stripe_invoice_id=$1",
+        [bill.id],
+      );
+      expect(rows).toEqual([
+        {
+          plan: planForPrice(price),
+          model_share_cents: share,
+          unorouter_cents: uno,
+          openrouter_cents: share - uno,
+        },
+      ]);
+    }
   });
 });

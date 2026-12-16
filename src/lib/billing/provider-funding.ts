@@ -1,7 +1,12 @@
 import "server-only";
 import type Stripe from "stripe";
 import { querySystem } from "@/lib/db/client";
-import { MODEL_SHARE_OF_NET, netRevenueEur } from "./config";
+import {
+  isPaidPlan,
+  BILLING_CONFIG,
+  MODEL_SHARE_OF_NET,
+  netRevenueEur,
+} from "./config";
 
 // Passing the models' share of every payment on to the providers (owner's
 // decision 2026-12-06). Stripe cannot pay OpenRouter directly; what it can do
@@ -57,7 +62,10 @@ export function stripeFundingDeps(client: Stripe): FundingDeps {
 }
 
 export type FundingOutcome =
-  | { recorded: false; reason: "duplicate" | "nothing_paid" }
+  | {
+      recorded: false;
+      reason: "duplicate" | "nothing_paid" | "unsupported_invoice";
+    }
   | {
       recorded: true;
       status: "owed" | "transferred" | "failed";
@@ -81,12 +89,21 @@ export async function recordInvoiceFunding(
 ): Promise<FundingOutcome> {
   if (!(invoice.amountPaidCents > 0))
     return { recorded: false, reason: "nothing_paid" };
+  if (
+    !isPaidPlan(invoice.plan) ||
+    invoice.currency.toLowerCase() !== "eur" ||
+    !invoice.id ||
+    !Number.isSafeInteger(invoice.amountPaidCents) ||
+    invoice.amountPaidCents >
+      BILLING_CONFIG.plans[invoice.plan].monthlyPriceEur * 100
+  )
+    return { recorded: false, reason: "unsupported_invoice" };
   const share = modelShareCents(invoice.amountPaidCents);
   const inserted = await querySystem<{ stripe_invoice_id: string }>(
     `insert into osirus.provider_funding
        (stripe_invoice_id, user_id, plan, amount_paid_cents, currency,
-        model_share_cents, status)
-     values ($1, $2::uuid, $3, $4, $5, $6, 'owed')
+        model_share_cents, status, unorouter_cents)
+     values ($1, $2::uuid, $3, $4, $5, $6, 'owed', $7)
      on conflict (stripe_invoice_id) do nothing
      returning stripe_invoice_id`,
     [
@@ -96,6 +113,7 @@ export async function recordInvoiceFunding(
       invoice.amountPaidCents,
       invoice.currency.toLowerCase(),
       share,
+      Math.floor(share / 2),
     ],
   );
   if (!inserted.length) return { recorded: false, reason: "duplicate" };
@@ -107,6 +125,7 @@ export async function recordInvoiceFunding(
       currency: invoice.currency.toLowerCase(),
       invoiceId: invoice.id,
     });
+    if (!transfer.id.trim()) throw new Error("Missing transfer ID");
     await querySystem(
       `update osirus.provider_funding
           set status = 'transferred', transfer_id = $2, error = null,
@@ -115,24 +134,22 @@ export async function recordInvoiceFunding(
       [invoice.id, transfer.id || null],
     );
     return { recorded: true, status: "transferred", modelShareCents: share };
-  } catch (error) {
+  } catch {
     await querySystem(
       `update osirus.provider_funding
           set status = 'failed', error = $2, updated_at = now()
         where stripe_invoice_id = $1`,
-      [
-        invoice.id,
-        (error instanceof Error ? error.message : "transfer_failed").slice(
-          0,
-          300,
-        ),
-      ],
+      [invoice.id, "transfer_unconfirmed"],
     ).catch(() => undefined);
     return { recorded: true, status: "failed", modelShareCents: share };
   }
 }
 
 export type FundingSummary = {
+  providers: Record<
+    FundingProvider,
+    { allocated: number; confirmed: number; open: number }
+  >;
   mode: FundingMode;
   shareCents: number;
   transferredCents: number;
@@ -148,7 +165,7 @@ export async function fundingSummary(days: number): Promise<FundingSummary> {
   }>(
     `select status, coalesce(sum(model_share_cents), 0) as cents
        from osirus.provider_funding
-      where created_at > now() - make_interval(days => $1::int)
+      where currency='eur' and unorouter_cents is not null and created_at > now() - make_interval(days => $1::int)
       group by status`,
     [days],
   );
@@ -158,10 +175,59 @@ export async function fundingSummary(days: number): Promise<FundingSummary> {
   const owedCents = by("owed");
   const failedCents = by("failed");
   return {
+    providers: await providerBalances(),
     mode: fundingMode(),
     shareCents: transferredCents + owedCents + failedCents,
     transferredCents,
     owedCents,
     failedCents,
   };
+}
+
+export type FundingProvider = "openrouter" | "unorouter";
+
+// Receipt totals never expire. Rolling a payment out of the 30-day view
+// must not erase a provider's outstanding budget.
+const totals = `with allocations as (
+  select coalesce(sum(unorouter_cents),0) as uno,
+         coalesce(sum(model_share_cents-unorouter_cents),0) as other
+    from osirus.provider_funding where currency='eur' and unorouter_cents is not null
+), balances as (
+  select p.provider, case when p.provider='unorouter' then uno else other end as allocated,
+         coalesce((select sum(amount_cents) from osirus.provider_receipts r where r.provider=p.provider),0) as confirmed
+    from allocations cross join (values ('openrouter'),('unorouter')) p(provider)
+)`;
+
+async function providerBalances() {
+  const rows = await querySystem<{
+    provider: FundingProvider;
+    allocated: string;
+    confirmed: string;
+  }>(totals + " select * from balances");
+  function balance(provider: FundingProvider) {
+    const row = rows.find((item) => item.provider === provider);
+    const allocated = Number(row?.allocated ?? 0),
+      confirmed = Number(row?.confirmed ?? 0);
+    return { allocated, confirmed, open: allocated - confirmed };
+  }
+  return { openrouter: balance("openrouter"), unorouter: balance("unorouter") };
+}
+
+/** Records an existing purchase. No payment is triggered by this call. */
+export async function recordReceipt(input: {
+  provider: FundingProvider;
+  receipt: string;
+  amountCents: number;
+  userId: string;
+}) {
+  const rows = await querySystem(
+    totals +
+      `
+ insert into osirus.provider_receipts(provider, receipt, amount_cents, prior_cents, recorded_by)
+ select provider, $2, $3::integer, confirmed, $4::uuid from balances
+ where provider=$1 and allocated-confirmed >= $3::integer and $3::integer > 0
+ on conflict do nothing returning provider`,
+    [input.provider, input.receipt.trim(), input.amountCents, input.userId],
+  );
+  return rows.length === 1;
 }
