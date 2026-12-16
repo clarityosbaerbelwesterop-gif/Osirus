@@ -79,10 +79,8 @@ export default async function InboxPage({
     href:
       n.kind === "connector_expired"
         ? "/app/connections"
-        : n.kind === "provider_credit_low"
-          ? "/app/settings/models"
-          : (sessionHref(n.sessionId, n.sessionSurface) ??
-            (n.automationId ? "/app/automations" : null)),
+        : (sessionHref(n.sessionId, n.sessionSurface) ??
+          (n.automationId ? "/app/automations" : null)),
     read: n.read,
     createdAt: n.createdAt,
   });
@@ -96,8 +94,7 @@ export default async function InboxPage({
             !n.read &&
             (n.kind === "run_blocked" ||
               n.kind === "connector_expired" ||
-              n.kind === "cancellation_received" ||
-              n.kind === "provider_credit_low"),
+              n.kind === "cancellation_received"),
         )
         .map(toItem),
     ],
@@ -112,8 +109,7 @@ export default async function InboxPage({
         (n) =>
           n.kind === "connector_expired" ||
           n.kind === "approval_needed" ||
-          n.kind === "cancellation_received" ||
-          n.kind === "provider_credit_low",
+          n.kind === "cancellation_received",
       )
       .map(toItem),
   };

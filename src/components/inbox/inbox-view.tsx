@@ -7,21 +7,20 @@ import {
   Inbox,
   PlugZap,
   ShieldAlert,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { NotificationKind } from "@/lib/product/notifications-types";
+import type { InboxNotificationKind } from "@/lib/product/notifications-types";
 import { relativeTime } from "@/lib/ui/labels";
 import { EmptyState } from "../ui/empty-state";
 import { cx } from "../ui/cx";
 
 export type InboxItem = {
   id: string;
-  kind: NotificationKind | "approval_pending";
+  kind: InboxNotificationKind | "approval_pending";
   title: string;
   body: string;
   href: string | null;
@@ -37,7 +36,6 @@ const ICON: Record<InboxItem["kind"], { icon: LucideIcon; tone: string }> = {
   run_blocked: { icon: CircleAlert, tone: "tone-danger" },
   connector_expired: { icon: PlugZap, tone: "tone-warning" },
   cancellation_received: { icon: FileX, tone: "tone-warning" },
-  provider_credit_low: { icon: Wallet, tone: "tone-danger" },
 };
 
 export function InboxView({
