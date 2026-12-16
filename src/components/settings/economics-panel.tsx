@@ -24,7 +24,7 @@ export function EconomicsPanel({
   const uno = data.uno;
   const unoDays = uno?.daysLeft == null ? null : Math.floor(uno.daysLeft);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap owner-budgets">
       <table className="table">
         <tbody>
           <tr>

@@ -1245,3 +1245,28 @@
   color: var(--color-success-text, var(--color-text-muted));
   font-size: var(--text-sm);
 }
+
+.owner-budgets td {
+  overflow-wrap: anywhere;
+}
+.owner-budgets summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+}
+@media (max-width: 700px) {
+  .owner-budgets :is(table, tbody, tr, th, td) {
+    display: block;
+    white-space: normal;
+    min-width: 0;
+  }
+  .owner-budgets .table th {
+    border: 0;
+    padding-bottom: 0;
+    white-space: normal;
+  }
+  .owner-budgets input {
+    width: 100%;
+    min-width: 0;
+  }
+}

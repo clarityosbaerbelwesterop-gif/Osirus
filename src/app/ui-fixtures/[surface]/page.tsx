@@ -1,3 +1,4 @@
+import { EconomicsPanel } from "@/components/settings/economics-panel";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AgentsChat } from "@/components/agents-chat/agents-chat";
@@ -380,6 +381,84 @@ export default async function FixturePage({
         <AppShell data={{ ...shell, tour: { open: true } }}>
           <PageFrame title="Agents">
             <p>Willkommen.</p>
+          </PageFrame>
+        </AppShell>
+      );
+    case "provider-budgets":
+      return (
+        <AppShell data={shell}>
+          <PageFrame title="Einstellungen">
+            <div className="settings">
+              <SettingsNav />
+              <div className="settings-body">
+                <section className="card settings-group">
+                  <h2>Wirtschaftlichkeit</h2>
+                  <EconomicsPanel
+                    modelShare={0.6}
+                    data={{
+                      plans: [
+                        { plan: "pro", label: "Pro", count: 1, priceEur: 20 },
+                      ],
+                      revenueEur: 20,
+                      netEur: 19.45,
+                      modelBudgetEur: 11.67,
+                      modelBudgetUsd: 13.13,
+                      marginEur: 7.78,
+                      credit: {
+                        remainingUsd: 25,
+                        totalUsd: 33,
+                        usedUsd: 8,
+                        checkedAt: 0,
+                      },
+                      spentWeekUsd: 2,
+                      spentMonthUsd: 8,
+                      daysLeft: 87,
+                      savings: {
+                        cachedAnswers: 4,
+                        answersUsd: 0.1,
+                        promptUsd: 0.03,
+                        cachedInputTokens: 80,
+                      },
+                      topUp: { belowUsd: 5, amountUsd: 10 },
+                      uno: {
+                        credit: {
+                          remainingUsd: 20,
+                          totalUsd: 22,
+                          usedUsd: 2,
+                          checkedAt: 0,
+                        },
+                        daysLeft: 70,
+                        spentWeekUsd: 2,
+                        advice: {
+                          plan: null,
+                          monthlyUsd: 0,
+                          savedMonthlyUsd: 0,
+                        },
+                      },
+                      funding: {
+                        mode: "manual",
+                        shareCents: 1167,
+                        transferredCents: 0,
+                        owedCents: 1167,
+                        failedCents: 0,
+                        providers: {
+                          unorouter: {
+                            open: 583,
+                            allocated: 583,
+                            confirmed: 0,
+                          },
+                          openrouter: {
+                            open: 584,
+                            allocated: 584,
+                            confirmed: 0,
+                          },
+                        },
+                      },
+                    }}
+                  />
+                </section>
+              </div>
+            </div>
           </PageFrame>
         </AppShell>
       );
