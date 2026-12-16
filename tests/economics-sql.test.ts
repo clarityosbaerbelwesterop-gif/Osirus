@@ -7,8 +7,9 @@ import {
 
 // The owner's economics against the real schema (all migrations, 039
 // included): usage rows written by recordGatewayCall, read back as spend
-// and savings; subscriptions counted; the low-credit warning stored in the
-// inbox under the notification kind migration 039 allows.
+// and savings; subscriptions counted; the low-credit warning stored under
+// the notification kind migration 039 allows, as an operator-only alert that
+// no inbox shows.
 
 const holder = vi.hoisted(() => ({ db: null as TestDatabase | null }));
 const state = vi.hoisted(() => ({
@@ -235,6 +236,31 @@ describe("the owner's economics on the real schema", () => {
     const again = await checkProviderCredit(now);
     expect(again).toMatchObject({ notified: 0, mailed: false });
     expect(state.mails).toHaveLength(1);
+    delete process.env.OSIRUS_OWNER_EMAILS;
+  });
+
+  it("keeps the low-credit warning out of the owner's inbox and its badge", async () => {
+    // Arrange: a verified owner whose provider credit is used up today
+    const { listNotifications } = await import("@/lib/product/notifications");
+    const { shellCounts } = await import("@/lib/product/shell");
+    await db.raw(
+      `update neon_auth."user" set email = $2, "emailVerified" = true where id = $1`,
+      [tenant.userId, "owner@example.test"],
+    );
+    process.env.OSIRUS_OWNER_EMAILS = "owner@example.test";
+    state.credit = { remainingUsd: 0, totalUsd: 10, usedUsd: 10, checkedAt: 0 };
+    const check = await checkProviderCredit(new Date("2026-12-16T03:05:00Z"));
+    expect(check).toMatchObject({ low: true, notified: 1 });
+
+    // Act: what the inbox page, its API and the navigation badge read
+    const inbox = await listNotifications(tenant);
+    const counts = await shellCounts(tenant);
+
+    // Assert: the alert is about running Osirus, not the owner's work
+    expect(inbox.map((n): string => n.kind)).not.toContain(
+      "provider_credit_low",
+    );
+    expect(counts.inbox).toBe(0);
     delete process.env.OSIRUS_OWNER_EMAILS;
   });
 });

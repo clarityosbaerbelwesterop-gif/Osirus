@@ -346,8 +346,10 @@ export function creditWarning(input: {
 
 /**
  * The scheduler's check: reads the balance and, when it lasts fewer than
- * LOW_CREDIT_DAYS days (or is used up), tells the owners once a day in the
- * inbox and by e-mail.
+ * LOW_CREDIT_DAYS days (or is used up), tells the owners once a day by
+ * e-mail. The day's alert is recorded as an operator-only notification so it
+ * goes out once; no product surface shows it (OPERATOR_ONLY_KINDS), and the
+ * owners read the balance under Einstellungen → Modelle.
  */
 export async function checkProviderCredit(
   now = new Date(),
@@ -405,7 +407,7 @@ export async function checkProviderCredit(
     );
     if (created) notified += 1;
   }
-  // One e-mail a day: only when today's inbox entry was new.
+  // One e-mail a day: only when today's alert was new.
   let mailed = false;
   const emails = ownerEmailList();
   if (notified > 0 && emails.length) {

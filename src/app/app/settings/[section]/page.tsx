@@ -239,6 +239,10 @@ export default async function SettingsSection({
             title="Wirtschaftlichkeit"
             lede={`Kunden zahlen an Osirus. ${Math.round(MODEL_SHARE_OF_NET * 100)} % des Nettoumsatzes dürfen die Modelle kosten und fließen als Guthaben zu OpenRouter, der Rest bleibt als Marge. Nach einer Aufladung schaltet Osirus die Top-Modelle innerhalb von zehn Minuten selbst frei.`}
           >
+            <p className="subtle">
+              Nur für Owner sichtbar. Kunden sehen hier nur, dass Osirus das
+              Modell automatisch wählt.
+            </p>
             <EconomicsPanel data={economics} modelShare={MODEL_SHARE_OF_NET} />
           </Group>
           <Group

@@ -1,6 +1,7 @@
 import "server-only";
 import { queryAs } from "../db/client";
 import type { ProductIdentity } from "../auth/bootstrap";
+import { OPERATOR_ONLY_KINDS } from "./notifications-types";
 
 /** Counts the navigation shows: what is waiting for this person. */
 export async function shellCounts(identity: ProductIdentity) {
@@ -16,8 +17,9 @@ export async function shellCounts(identity: ProductIdentity) {
           from osirus.notifications
          where user_id = $2::uuid
            and read_at is null
-           and kind <> 'approval_needed') as notifications`,
-    [identity.workspaceId, identity.userId],
+           and kind <> 'approval_needed'
+           and kind <> all($3::text[])) as notifications`,
+    [identity.workspaceId, identity.userId, [...OPERATOR_ONLY_KINDS]],
   ).catch(() => [{ approvals: 0, notifications: 0 }]);
   const row = rows[0] ?? { approvals: 0, notifications: 0 };
   return { approvals: row.approvals, inbox: row.approvals + row.notifications };

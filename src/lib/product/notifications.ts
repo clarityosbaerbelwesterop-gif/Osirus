@@ -5,12 +5,16 @@ import { queryAs } from "../db/client";
 // dedupe key, so a re-checked approval or a retried run produces one entry,
 // not one per attempt. Internal progress events never become notifications.
 
-import type { NotificationKind } from "./notifications-types";
+import {
+  OPERATOR_ONLY_KINDS,
+  type InboxNotificationKind,
+  type NotificationKind,
+} from "./notifications-types";
 export type { NotificationKind };
 
 export type NotificationView = {
   id: string;
-  kind: NotificationKind;
+  kind: InboxNotificationKind;
   title: string;
   body: string;
   runId: string | null;
@@ -73,7 +77,7 @@ export async function listNotifications(
 ): Promise<NotificationView[]> {
   const rows = await queryAs<{
     id: string;
-    kind: NotificationKind;
+    kind: InboxNotificationKind;
     title: string;
     body: string;
     run_id: string | null;
@@ -92,12 +96,14 @@ export async function listNotifications(
        left join osirus.runs r on r.id = n.run_id
        left join osirus.sessions s on s.id = r.session_id
       where n.user_id = $1::uuid and n.workspace_id = $2::uuid
+        and n.kind <> all($4::text[])
       order by n.created_at desc
       limit $3`,
     [
       recipient.userId,
       recipient.workspaceId,
       Math.min(Math.max(limit, 1), 200),
+      [...OPERATOR_ONLY_KINDS],
     ],
   ).catch(() => []);
   return rows.map((row) => ({
