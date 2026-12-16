@@ -508,6 +508,7 @@ function ComputerPanel(props: {
   command?: string;
   retry?: () => void;
 }) {
+  const timedOut = props.steps.at(-1)?.exitCode === null;
   return (
     <section className="ac-computer" aria-label="Arbeitsbereich">
       <p className="ac-computer-title">
@@ -525,7 +526,7 @@ function ComputerPanel(props: {
               {
                 open: "startet …",
                 running: "arbeitet …",
-                failed: "Fehler",
+                failed: timedOut ? "Zeitlimit erreicht" : "Fehler",
                 finished: "fertig",
               }[props.phase]
             }
@@ -535,7 +536,9 @@ function ComputerPanel(props: {
       {props.command ? <pre className="bc-out">$ {props.command}</pre> : null}
       {props.phase === "failed" ? (
         <p className="bc-error" role="alert">
-          Der Computer konnte den Auftrag nicht abschließen.{" "}
+          {timedOut
+            ? "Der Befehl hat zu lange gedauert."
+            : "Der Computer konnte den Auftrag nicht abschließen."}{" "}
           {props.retry ? (
             <button type="button" className="bc-link" onClick={props.retry}>
               Erneut versuchen
@@ -561,7 +564,7 @@ function ComputerPanel(props: {
               )}
             >
               {step.exitCode === null
-                ? "Zeitlimit"
+                ? "Zeitlimit erreicht"
                 : step.exitCode === 0
                   ? "ok"
                   : `Exit ${step.exitCode}`}

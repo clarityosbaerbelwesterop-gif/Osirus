@@ -123,7 +123,17 @@ test("the drawer shows only recorded commands and changed files", async ({
       },
     },
     { type: "artifacts", files: [{ path: "data.txt", size: 3 }] },
-    { type: "computer", phase: "finished" },
+    {
+      type: "computer",
+      step: {
+        command: "sleep 20",
+        output: "timed out after 10s",
+        exitCode: null,
+        durationMs: 10000,
+        reason: "Wartet.",
+      },
+    },
+    { type: "computer", phase: "failed" },
     { type: "text", text: "Die Datei ist fertig." },
     { type: "done", messageId: "test", latencyMs: 1 },
   ];
@@ -143,6 +153,11 @@ test("the drawer shows only recorded commands and changed files", async ({
   await page.getByRole("button", { name: "Computer" }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText(/printf 123/)).toHaveCount(1);
+  await expect(
+    drawer.getByText("Zeitlimit erreicht", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(drawer.getByText("Fehler", { exact: true })).toHaveCount(0);
+  await drawer.getByText(/printf 123/).click();
   await expect(drawer.getByText("Meldung")).toBeVisible();
   await expect(drawer.getByRole("link", { name: /data.txt/ })).toBeVisible();
 });
@@ -158,7 +173,11 @@ test("a failed group message stays editable and does not appear as sent", async 
   const message = page.getByRole("textbox", { name: "Nachricht" });
   await message.fill("Bitte prüfe morgen meine Datei");
   await message.press("Enter");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Die Nachricht wurde nicht gesendet." }),
+  ).toBeVisible();
   await expect(message).toHaveValue("Bitte prüfe morgen meine Datei");
   await expect(
     page.locator(".ac-user").filter({ hasText: "Bitte prüfe morgen" }),
