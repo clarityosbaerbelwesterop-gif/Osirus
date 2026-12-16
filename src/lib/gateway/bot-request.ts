@@ -6,6 +6,7 @@ import {
   streamGateway,
   type StreamOptions,
   type GatewayEvent,
+  type GatewayUsage,
 } from "./stream";
 
 // The bot router chooses one candidate at a time. Preserve its deadlines,
@@ -43,7 +44,10 @@ function attempt(options: StreamOptions) {
   };
 }
 
-export function completeBot(userId: string, options: StreamOptions) {
+export function completeBot(
+  userId: string,
+  options: StreamOptions,
+): Promise<{ text: string; usage: GatewayUsage }> {
   return forUser(new BotRequest(options), userId).complete(attempt(options));
 }
 
