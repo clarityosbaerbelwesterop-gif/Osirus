@@ -149,3 +149,22 @@ describe("the run feed in German", () => {
     );
   });
 });
+it("reserves time for the remaining photo readers after a slow first choice", async () => {
+  const deadlines = vi.spyOn(AbortSignal, "timeout");
+  try {
+    await readImage({
+      identity,
+      bytes: png,
+      mediaType: "image/png",
+      models: MODELS,
+      allowed: () => true,
+      complete: async () => {
+        throw new Error("timeout");
+      },
+    });
+    expect(deadlines.mock.calls[0]?.[0]).toBeLessThanOrEqual(20000);
+    expect(deadlines.mock.calls.length).toBe(4);
+  } finally {
+    deadlines.mockRestore();
+  }
+});

@@ -135,9 +135,12 @@ export async function DELETE(
   const workspaceId = guard.identity.workspaceId;
   const removeComputers = async () => {
     const { deleteComputers } = await import("@/lib/agents/bot-computer");
-    await deleteComputers(driver, workspaceId, [agentId]).catch(
-      () => undefined,
-    );
+    await deleteComputers(
+      driver,
+      workspaceId,
+      [agentId],
+      guard.identity.userId,
+    ).catch(() => undefined);
   };
   try {
     after(removeComputers);

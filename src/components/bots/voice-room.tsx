@@ -1,4 +1,5 @@
 "use client";
+import { VoiceMedia } from "./voice-media";
 import { Mic, PhoneOff, Square } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BotOrb, type OrbState } from "./bot-orb";
@@ -9,20 +10,24 @@ export function VoiceRoom({
   name,
   role,
   voice,
+  interrupt,
   state,
   busy,
   transcript,
   notice,
+  sendImage,
   onClose,
 }: {
   bot: string;
   name: string;
   role: string | null;
+  interrupt: () => void;
   voice: ReturnType<typeof useVoice>;
   state: OrbState;
   busy: boolean;
   transcript: string;
   notice?: string | null;
+  sendImage: (id: string, question: string) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -77,7 +82,17 @@ export function VoiceRoom({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={stop ?? voice.listen}
+              onClick={
+                voice.listening
+                  ? () => {
+                      voice.follow(false);
+                      voice.stopListening();
+                    }
+                  : () => {
+                      if (busy) interrupt();
+                      voice.listen();
+                    }
+              }
               disabled={busy && !stop}
             >
               {stop ? (
@@ -88,7 +103,7 @@ export function VoiceRoom({
               {voice.listening
                 ? "Abbrechen"
                 : voice.speaking
-                  ? "Vorlesen stoppen"
+                  ? "Unterbrechen"
                   : "Sprechen"}
             </button>
           ) : null}
@@ -98,11 +113,38 @@ export function VoiceRoom({
           </button>
         </div>
         {!unsupported ? (
-          <p className="voice-note">
-            Dein Browser verarbeitet die Aufnahme. Osirus erhält nur den Text
-            und sendet ihn, sobald du fertig gesprochen hast.
-          </p>
+          <>
+            <div className="voice-options">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={voice.continuous}
+                  onChange={(e) => voice.follow(e.target.checked)}
+                />{" "}
+                Automatisch weiter zuhören
+              </label>
+              <select
+                className="input"
+                aria-label="Stimme für diesen Bot"
+                value={voice.voiceId}
+                onChange={(e) => voice.choose(e.target.value)}
+              >
+                <option value="">Standardstimme</option>
+                {voice.voices.map((v, i) => (
+                  <option key={i} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="voice-note">
+              Dein Browser erkennt deine Sprache. Sobald du fertig gesprochen
+              hast, sendet Osirus den Text.
+            </p>
+          </>
         ) : null}
+        <VoiceMedia busy={busy || voice.listening} send={sendImage} />
       </div>
     </dialog>
   );

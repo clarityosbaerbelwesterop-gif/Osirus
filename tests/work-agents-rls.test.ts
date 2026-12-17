@@ -5,6 +5,8 @@ import {
   type TestIdentity,
 } from "./helpers/pglite";
 
+vi.mock("../src/lib/gateway/answer", () => ({ botAnswer: vi.fn() }));
+vi.mock("../src/lib/product/notifications", () => ({ notify: vi.fn() }));
 const holder = vi.hoisted(() => ({ db: null as TestDatabase | null }));
 
 vi.mock("../src/lib/db/client", () => ({
@@ -154,4 +156,123 @@ describe("work and agents tenant isolation", () => {
     );
     expect(hidden).toEqual([]);
   });
+});
+
+it("isolates notes and handoffs, prevents duplicate work and keeps an interrupted draft", async () => {
+  const { botNote, saveNote, projects, enqueue } =
+    await import("../src/lib/agents/projects");
+  const bot = await createAgent({
+    identity: alice,
+    name: "Projekt",
+    systemPrompt: "Test",
+    modelId: "auto",
+  });
+  await saveNote(alice, bot.id, "Montags");
+  expect(await botNote(alice, bot.id)).toBe("Montags");
+  expect(await botNote(bob, bot.id)).toBe("");
+  const task = { goal: "Notiz", folder: "Start", id: crypto.randomUUID() };
+  expect(await enqueue(alice, bot.id, task)).toBe(true);
+  expect(await enqueue(alice, bot.id, task)).toBe(false);
+  expect(await projects(bob)).toEqual([]);
+  await db.queryAs(
+    alice.userId,
+    "update osirus.bot_documents set result='Text',state='review',created_at=now()-interval '8 minutes' where id=$1",
+    [task.id],
+  );
+  expect((await projects(alice))[0]).toMatchObject({
+    result: "Text",
+    state: "unchecked",
+  });
+  const other = await createAgent({
+    identity: alice,
+    name: "Redaktion",
+    systemPrompt: "Test",
+    modelId: "auto",
+  });
+  const next = crypto.randomUUID();
+  expect(
+    await enqueue(alice, other.id, { ...task, id: next, sourceId: task.id }),
+  ).toBe(true);
+  const { botAnswer } = await import("../src/lib/gateway/answer");
+  const { workOnDocument } = await import("../src/lib/agents/projects");
+  vi.mocked(botAnswer)
+    .mockResolvedValueOnce({ text: "Fassung", modelName: "test" })
+    .mockResolvedValueOnce({ text: "Prüfung", modelName: "test" });
+  await workOnDocument(alice, next, { email: null });
+  expect(vi.mocked(botAnswer).mock.calls[0]?.[0].content).toContain(
+    '"vorlage":"Text"',
+  );
+  expect(vi.mocked(botAnswer).mock.calls[0]?.[0].content).not.toContain(
+    "Montags",
+  );
+  expect((await projects(alice))[0]).toMatchObject({
+    state: "done",
+    result: "Fassung",
+    review: "Prüfung",
+    agent_id: other.id,
+  });
+  await workOnDocument(alice, next, { email: null });
+  expect(botAnswer).toHaveBeenCalledTimes(2);
+});
+
+vi.mock("../src/lib/product/session", () => ({
+  loadProductSession: async () => ({ identity: alice, user: { email: null } }),
+}));
+vi.mock("../src/lib/sandbox", () => ({
+  resolveSandbox: async () => ({
+    reattach: async () => null,
+    remove: async () => true,
+  }),
+}));
+vi.mock("../src/lib/security/rate-limit", () => ({
+  enforceRateLimit: async () => undefined,
+}));
+
+it("requires confirmation, swaps two archives and expires checkpoints independently of later work", async () => {
+  const { POST } =
+    await import("../src/app/api/agents/[agentId]/projects/route");
+  const { databaseComputerFiles } =
+    await import("../src/lib/agents/bot-computer-files");
+  const bot = await createAgent({
+    identity: alice,
+    name: "Dateien",
+    systemPrompt: "Test",
+    modelId: "auto",
+  });
+  const files = databaseComputerFiles(alice, bot.id);
+  const write = (action: string, confirm?: boolean) =>
+    POST(
+      new Request("https://example.org/api", {
+        method: "POST",
+        headers: {
+          origin: "https://example.org",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ action, confirm }),
+      }),
+      { params: Promise.resolve({ agentId: bot.id }) },
+    );
+  expect((await write("checkpoint")).status).toBe(409);
+  expect(await files.save("YWJj")).toBe(true);
+  expect((await write("checkpoint")).status).toBe(200);
+  expect(await files.save("eA==")).toBe(true);
+  expect((await write("restore")).status).toBe(400);
+  expect(await files.load()).toBe("eA==");
+  expect((await write("restore", true)).status).toBe(200);
+  expect(await files.load()).toBe("YWJj");
+  expect((await write("restore", true)).status).toBe(200);
+  expect(await files.load()).toBe("eA==");
+  await db.queryAs(
+    alice.userId,
+    "update osirus.bot_computer_files set checkpoint_at=now()-interval '8 days' where agent_id=$1",
+    [bot.id],
+  );
+  expect((await write("restore", true)).status).toBe(409);
+  expect(await files.save("ZGVm")).toBe(true);
+  const [row] = await db.queryAs<{ empty: boolean }>(
+    alice.userId,
+    "select checkpoint is null as empty from osirus.bot_computer_files where agent_id=$1",
+    [bot.id],
+  );
+  expect(row?.empty).toBe(true);
 });

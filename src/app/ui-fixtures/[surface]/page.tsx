@@ -246,6 +246,7 @@ export default async function FixturePage({
             bots={bots}
             greetingName="Bärbel"
             room={{
+              network: "internet",
               bot: bots[0],
               role: "Software Engineer",
               conversations: [

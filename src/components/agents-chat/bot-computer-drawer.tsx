@@ -19,6 +19,9 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import Image from "next/image";
+import { Desktop } from "./desktop";
+import { ProjectPanel } from "./project-panel";
 import { computerHonesty } from "@/lib/agents/computer-honesty";
 import type { ComputerStepView, ComputerArtifactView } from "./sse";
 import { cx } from "../ui/cx";
@@ -37,7 +40,7 @@ type Run = {
   output?: Array<{ type: string; data: string }>;
 };
 
-type Tab = "terminal" | "files" | "processes";
+type Tab = "desktop" | "projects" | "terminal" | "files" | "processes";
 
 async function call<T>(botId: string, body: Record<string, unknown>) {
   const response = await fetch(`/api/agents/${botId}/computer`, {
@@ -68,6 +71,8 @@ export function BotComputerDrawer(props: {
   botId: string;
   botName: string;
   onClose: () => void;
+  approved: boolean;
+  grant: (allowed: boolean) => void;
   network?: "internet" | "registries";
   activity?: Activity;
   retry?: () => void;
@@ -82,9 +87,11 @@ export function BotComputerDrawer(props: {
   const [history, setHistory] = useState<Run[]>([]);
   const [dir, setDir] = useState(".");
   const [entries, setEntries] = useState<Entry[] | null>(null);
-  const [file, setFile] = useState<{ path: string; content: string } | null>(
-    null,
-  );
+  const [file, setFile] = useState<{
+    path: string;
+    content: string;
+    image?: string;
+  } | null>(null);
   const [processes, setProcesses] = useState<Run[] | null>(null);
 
   const guarded = useCallback(async (work: () => Promise<void>) => {
@@ -183,6 +190,8 @@ export function BotComputerDrawer(props: {
           [
             ["terminal", "Terminal"],
             ["files", "Dateien"],
+            ["projects", "Projekte"],
+            ...(props.network === "internet" ? [["desktop", "Browser"]] : []),
             ["processes", "Prozesse"],
           ] as Array<[Tab, string]>
         ).map(([id, label]) => (
@@ -227,6 +236,26 @@ export function BotComputerDrawer(props: {
         </p>
       ) : null}
 
+      {tab === "desktop" ? (
+        <Desktop
+          id={props.botId}
+          approved={props.approved}
+          grant={props.grant}
+        />
+      ) : null}
+      {tab === "projects" ? (
+        <ProjectPanel
+          id={props.botId}
+          name={props.botName}
+          reset={() => {
+            setEntries(null);
+            setHistory([]);
+            setFile(null);
+            setProcesses(null);
+            setDir(".");
+          }}
+        />
+      ) : null}
       {tab === "terminal" ? (
         <div className="bc-body">
           <div className="bc-history" aria-live="polite">
@@ -306,7 +335,18 @@ export function BotComputerDrawer(props: {
                 Zurück zur Liste
               </button>
               <p className="bc-cmd">{file.path}</p>
-              <pre className="bc-out">{file.content}</pre>
+              {file.image ? (
+                <Image
+                  unoptimized
+                  width={800}
+                  height={600}
+                  className="desk-photo"
+                  src={file.image}
+                  alt={file.path}
+                />
+              ) : (
+                <pre className="bc-out">{file.content}</pre>
+              )}
             </div>
           ) : (
             <ul className="bc-list">
@@ -321,6 +361,45 @@ export function BotComputerDrawer(props: {
                         entry.type === "directory"
                           ? void loadFiles(join(entry.name))
                           : void guarded(async () => {
+                              const ext = entry.name
+                                .match(/\.(png|jpe?g|webp)$/i)?.[1]
+                                ?.toLowerCase();
+                              if (ext) {
+                                const path = join(entry.name);
+                                const response = await fetch(
+                                  downloadPath(props.botId, path),
+                                );
+                                if (!response.ok)
+                                  throw Error(
+                                    "Bild konnte nicht geladen werden.",
+                                  );
+                                const image = await new Promise<string>(
+                                  (resolve, reject) => {
+                                    const reader = new FileReader();
+                                    reader.onload = () =>
+                                      resolve(String(reader.result));
+                                    reader.onerror = () =>
+                                      reject(
+                                        Error("Keine Vorschau verfügbar."),
+                                      );
+                                    void response
+                                      .blob()
+                                      .then((blob) =>
+                                        reader.readAsDataURL(
+                                          blob.slice(
+                                            0,
+                                            blob.size,
+                                            "image/" +
+                                              (ext === "jpg" ? "jpeg" : ext),
+                                          ),
+                                        ),
+                                      )
+                                      .catch(reject);
+                                  },
+                                );
+                                setFile({ path, content: "", image });
+                                return;
+                              }
                               const result = await call<{ content: string }>(
                                 props.botId,
                                 { action: "read", path: join(entry.name) },
