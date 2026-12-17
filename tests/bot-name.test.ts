@@ -77,6 +77,15 @@ describe("bot names", () => {
     expect(html).toContain("Software Engineer");
   });
 
+  it("preselects at most the twelve bots accepted by the group endpoint", () => {
+    const bots = Array.from({ length: 13 }, (_, id) => ({
+      id: String(id),
+      name: "Ada " + id,
+      status: "active",
+    }));
+    expect(defaultGroupBotIds(bots)).toHaveLength(12);
+  });
+
   it("does not preselect a bot whose stored name is not a name", () => {
     expect(
       defaultGroupBotIds([

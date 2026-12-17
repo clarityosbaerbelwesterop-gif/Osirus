@@ -29,6 +29,13 @@ const openRunDetails = async (page: Page) => {
 };
 
 const SHOTS: Shot[] = [
+  { name: "bots-hub", surface: "agents", viewport: "desktop", theme: "light" },
+  {
+    name: "bots-hub-mobile-dark",
+    surface: "agents",
+    viewport: "phone",
+    theme: "dark",
+  },
   {
     name: "chat-empty-desktop",
     surface: "chat-empty",

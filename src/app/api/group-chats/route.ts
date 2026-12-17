@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiIdentity, guardWrite, json } from "@/lib/product/api";
+import { MAX_GROUP_BOTS } from "@/lib/agents/bot-name";
 import { createGroupChat, listGroupChats } from "@/lib/agents/store";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +8,7 @@ export const runtime = "nodejs";
 
 const schema = z.object({
   title: z.string().trim().min(1).max(120),
-  agentIds: z.array(z.string().uuid()).min(1).max(12),
+  agentIds: z.array(z.string().uuid()).min(1).max(MAX_GROUP_BOTS),
 });
 
 /** The workspace's group chats, most recently active first. */

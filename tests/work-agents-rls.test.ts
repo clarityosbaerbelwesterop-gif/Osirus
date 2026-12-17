@@ -17,7 +17,12 @@ vi.mock("../src/lib/db/client", () => ({
   },
 }));
 
-import { createAgent, listAgents } from "../src/lib/agents/store";
+import { createChatSession, saveChatMessage } from "../src/lib/gateway/threads";
+import {
+  createAgent,
+  listAgents,
+  listBotLastMessages,
+} from "../src/lib/agents/store";
 import { openWorkRun } from "../src/lib/work/store";
 import { recommendWork } from "../src/lib/work/recommend";
 import { applyWorkSelection } from "../src/lib/work/selection";
@@ -63,6 +68,49 @@ describe("work and agents tenant isolation", () => {
       "select id from osirus.agents where name = 'Ada'",
     );
     expect(stolen).toEqual([]);
+  });
+
+  it("shows each bot's latest personal message across open bot threads only", async () => {
+    const post = async (
+      botId: string,
+      content: string,
+      surface: "ai" | "bot" = "bot",
+    ) => {
+      const sessionId = await createChatSession(alice, {
+        title: content,
+        surface,
+      });
+      const saved = await saveChatMessage(alice, {
+        sessionId,
+        role: "user",
+        content,
+        metadata: { botId },
+      });
+      return { sessionId, saved };
+    };
+    await post("a", "first");
+    const { saved } = await post("a", "second");
+    await post("b", "third");
+    await post("a", "elsewhere", "ai");
+    const archived = await post("a", "archived");
+    await db.raw(
+      "update osirus.sessions set archived_at = now() where id = $1",
+      [archived.sessionId],
+    );
+    const other = await post("a", "private");
+    await db.raw("update osirus.sessions set created_by = $1 where id = $2", [
+      bob.userId,
+      other.sessionId,
+    ]);
+    const last = await listBotLastMessages(alice);
+    expect(last.size).toBe(2);
+    expect(last.get("a")).toEqual({
+      role: "user",
+      content: "second",
+      at: saved.createdAt,
+    });
+    expect(last.get("b")?.content).toBe("third");
+    expect((await listBotLastMessages(bob)).size).toBe(0);
   });
 
   it("stores a work run with a distinct reviewer and no model call", async () => {

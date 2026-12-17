@@ -864,7 +864,7 @@ test("agents: an answer streams in, thinking shows its time, the thread joins th
   page,
 }) => {
   const log = await mockApis(page);
-  await openSurface(page, "agents-empty");
+  await openSurface(page, "agents-chat-empty");
   // Osirus picks the model: no picker, an "Auto" label.
   await expect(page.getByText("Auto", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /GPT-5/ })).toHaveCount(0);
@@ -926,7 +926,7 @@ test("agents: a refused message explains why and offers a retry", async ({
       }),
     }),
   );
-  await openSurface(page, "agents-empty");
+  await openSurface(page, "agents-chat-empty");
   const input = page.getByRole("textbox", { name: "Nachricht" });
   await input.fill("Hallo");
   await input.press("Enter");
@@ -1082,7 +1082,7 @@ test("agents: a file and the web go with the question, and the answer lists its 
       body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join(""),
     });
   });
-  await openSurface(page, "agents-empty");
+  await openSurface(page, "agents-chat-empty");
   await page.getByRole("button", { name: "Datei anhängen" }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: "staedte.csv",
