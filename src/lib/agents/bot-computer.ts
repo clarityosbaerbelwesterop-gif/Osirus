@@ -1,8 +1,9 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type { ProductIdentity } from "../auth/bootstrap";
 import type { GatewayModel } from "../gateway/models";
 import { failsWholeService } from "../gateway/routing";
-import { completeGateway } from "../gateway/stream";
+import { completeBot } from "../gateway/bot-request";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { SandboxDriver, SandboxHandle } from "../sandbox/driver";
 import type { ComputerNetwork } from "./computer-network";
@@ -25,9 +26,7 @@ import {
   type ComputerStep,
 } from "./bot-computer-plan";
 
-// Every bot's own cloud computer: a persistent, named Vercel Sandbox per
-// bot and workspace. It resumes with its files on each use and is stopped
-// (filesystem kept) when the answer is done.
+// Each bot has a named, temporary machine. Only its working folder persists.
 
 const MACHINE_TIMEOUT_MS = 10 * 60 * 1000;
 // Models asked per planning step, at most. A provider that is rate limited
@@ -79,7 +78,7 @@ export function modelPlanner(input: {
       const limit = AbortSignal.timeout(Math.min(PLAN_CALL_MS, left));
       const started = Date.now();
       try {
-        const result = await completeGateway({
+        const result = await completeBot(input.identity.userId, {
           ref: model.ref,
           messages,
           maxTokens: PLAN_MAX_TOKENS,
@@ -218,7 +217,6 @@ export function machineGone(error: unknown) {
   );
 }
 const ARCHIVE_IN = ".osirus/restore.b64";
-const ARCHIVE_OUT = ".osirus/save.tgz";
 
 /** Unpack the kept folder into a machine that does not have it yet. */
 export async function restoreFolder(
@@ -226,52 +224,65 @@ export async function restoreFolder(
   files: ComputerFiles,
   signal?: AbortSignal,
 ) {
-  if (await machine.readFile(RESTORED_MARK).catch(() => null)) return;
-  const archive = await files.load().catch(() => null);
+  if (await machine.readFile(RESTORED_MARK)) return;
+  // A read error must not turn a saved workspace into an empty one.
+  const archive = await files.load();
   if (archive) {
     await machine.writeFiles([{ path: ARCHIVE_IN, content: archive }]);
-    await machine.runCommand({
+    const restored = await machine.runCommand({
       cmd: "bash",
       args: [
         "-c",
-        `mkdir -p work && base64 -d ${ARCHIVE_IN} | tar xzf - -C work; rm -f ${ARCHIVE_IN}`,
+        `set -eo pipefail; trap 'rm -f ${ARCHIVE_IN}' EXIT; mkdir -p work; base64 -d ${ARCHIVE_IN} | tar xzf - -C work`,
       ],
       timeoutMs: 60_000,
       signal,
     });
+    if (restored.exitCode !== 0) throw new Error("computer_restore_failed");
   }
   await machine.writeFiles([{ path: RESTORED_MARK, content: "1\n" }]);
 }
 
 /** Pack the working folder and keep it; false when it was not kept. */
 export async function saveFolder(machine: SandboxHandle, files: ComputerFiles) {
-  const packed = await machine.runCommand({
-    cmd: "bash",
-    args: [
-      "-c",
-      `mkdir -p work .osirus && tar czf ${ARCHIVE_OUT} -C work . && stat -c %s ${ARCHIVE_OUT}`,
-    ],
-    timeoutMs: 60_000,
-  });
-  const size = Number(packed.stdout.trim().split("\n").at(-1));
-  if (packed.exitCode !== 0 || !Number.isFinite(size)) return false;
-  if (size > COMPUTER_FILES_MAX_BYTES) {
-    console.warn(
-      JSON.stringify({
-        event: "bot.computer.files",
-        outcome: "too_large",
-        size,
-      }),
-    );
-    return false;
+  // A terminal action can finish while a chat is saving the same machine.
+  // Keep the archives separate and avoid the command output length limit.
+  const archive = `.osirus/${randomUUID()}.tgz`;
+  const encoded = `${archive}.b64`;
+  try {
+    const packed = await machine.runCommand({
+      cmd: "bash",
+      args: [
+        "-c",
+        `set -e; mkdir -p work .osirus; tar czf ${archive} -C work .; size=$(stat -c %s ${archive}); echo "$size"; if [ "$size" -le ${COMPUTER_FILES_MAX_BYTES} ]; then base64 -w0 ${archive} > ${encoded}; fi`,
+      ],
+      timeoutMs: 60_000,
+    });
+    const size = Number(packed.stdout.trim());
+    if (packed.exitCode !== 0 || !Number.isSafeInteger(size) || size <= 0)
+      return false;
+    if (size > COMPUTER_FILES_MAX_BYTES) {
+      console.warn(
+        JSON.stringify({
+          event: "bot.computer.files",
+          outcome: "too_large",
+          size,
+        }),
+      );
+      return false;
+    }
+    const content = await machine.readFile(encoded);
+    if (!content || Buffer.byteLength(content, "base64") !== size) return false;
+    return await files.save(content);
+  } finally {
+    await machine
+      .runCommand({
+        cmd: "rm",
+        args: ["-f", archive, encoded],
+        timeoutMs: 5_000,
+      })
+      .catch(() => undefined);
   }
-  const encoded = await machine.runCommand({
-    cmd: "bash",
-    args: ["-c", `base64 -w0 ${ARCHIVE_OUT} && rm -f ${ARCHIVE_OUT}`],
-    timeoutMs: 60_000,
-  });
-  if (encoded.exitCode !== 0) return false;
-  return files.save(encoded.stdout.trim());
 }
 
 /**
@@ -363,8 +374,8 @@ export type ComputerRun = {
   files: ComputerArtifact[];
   /** Why the computer could not be used, when it could not. */
   error: string | null;
-  /** Stops the machine (files kept); call after the answer is sent. */
-  release: () => Promise<void>;
+  /** Keep the folder before retiring the machine. False leaves it running. */
+  release: () => Promise<boolean>;
 };
 
 /**
@@ -422,9 +433,20 @@ export async function runComputer(input: {
   const files: ComputerArtifact[] = [];
   let machine: SandboxHandle | null = null;
   const release = async () => {
-    if (!machine) return;
-    if (input.files) await saveFolder(machine, input.files).catch(() => false);
-    await machine.stop().catch(() => undefined);
+    if (!machine) return true;
+    if (
+      input.files &&
+      !(await saveFolder(machine, input.files).catch(() => false))
+    )
+      return false;
+    // A reattached terminal may keep its name and temporary files on stop.
+    const current = machine;
+    if (current.destroy)
+      await current
+        .destroy()
+        .catch(() => current.stop().catch(() => undefined));
+    else await current.stop().catch(() => undefined);
+    return true;
   };
   const deadline =
     Date.now() + Math.min(COMPUTER_BUDGET_MS, input.budgetMs ?? Infinity);

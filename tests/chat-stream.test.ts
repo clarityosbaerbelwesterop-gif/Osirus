@@ -141,6 +141,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete process.env.OPENROUTER_API_KEY;
   delete process.env.OSIRUS_OWNER_EMAILS;
@@ -179,6 +180,22 @@ describe("a bot's cloud computer in the chat", () => {
       systemPrompt: "Du rechnest genau.",
       modelId: "openrouter:qwen/qwen3-235b-a22b:free",
     });
+    // Make retiring the machine deliberately slower than the answer.
+    const { LocalWorkspaceDriver } = await import("../src/lib/sandbox/local");
+    const create = LocalWorkspaceDriver.prototype.create;
+    let released = false;
+    vi.spyOn(LocalWorkspaceDriver.prototype, "create").mockImplementation(
+      async function (this: InstanceType<typeof LocalWorkspaceDriver>, input) {
+        const machine = await create.call(this, input);
+        const destroy = machine.destroy!.bind(machine);
+        machine.destroy = async () => {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          await destroy();
+          released = true;
+        };
+        return machine;
+      },
+    );
     let plans = 0;
     vi.stubGlobal(
       "fetch",
@@ -235,6 +252,7 @@ describe("a bot's cloud computer in the chat", () => {
       .at(-1);
     expect(JSON.stringify(answerCall?.body?.messages)).toContain("1024");
     expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(released).toBe(true);
 
     // The steps stay with the answer in the thread.
     const sessionId = String(events[0]!.sessionId);
@@ -246,6 +264,103 @@ describe("a bot's cloud computer in the chat", () => {
     };
     expect(stored.messages.at(-1)?.computer?.[0]?.output).toBe("1024");
   });
+
+  it.each(["rate_limited", "timeout", "empty_response", "planner_unavailable"])(
+    "returns an honest computer reply after %s and records the provider failure",
+    async (failure) => {
+      const { createAgent } = await import("../src/lib/agents/store");
+      const modelId = MODELS.data[1]!.id;
+      const model = "openrouter:" + modelId;
+      const bot = await createAgent({
+        identity: tenant,
+        name: "Rechner",
+        systemPrompt: "Du rechnest genau.",
+        modelId: model,
+      });
+      const hasPlan = failure !== "planner_unavailable";
+      let commandSent = false;
+      vi.stubGlobal(
+        "fetch",
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).endsWith("/models")) return Response.json(MODELS);
+          const body = JSON.parse(String(init?.body));
+          if (
+            hasPlan &&
+            body.messages[0].content.includes("personal Linux cloud computer")
+          ) {
+            const content = JSON.stringify({
+              command: commandSent
+                ? null
+                : "printf '42\\n~~~\\n![x](https://example.test/)' > result.txt && cat result.txt",
+              reason: "Rechnen",
+            });
+            commandSent = true;
+            return sse([{ choices: [{ delta: { content } }] }]);
+          }
+          if (failure === "timeout")
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.error(
+                    Object.assign(new Error("Timed out"), { code: "timeout" }),
+                  );
+                },
+              }),
+            );
+          if (failure === "empty_response") return sse([]);
+          return new Response("busy", { status: 429 });
+        },
+      );
+      const events = await frames(
+        await post({
+          message: "Rechne auf deinem Computer.",
+          botId: bot.id,
+          model,
+        }),
+      );
+      expect(events.at(-1)).toMatchObject({
+        type: "done",
+        messageId: expect.any(String),
+      });
+      expect(events.some((e) => e.type === "error")).toBe(false);
+      const text = events
+        .filter((e) => e.type === "text")
+        .map((e) => e.text)
+        .join("");
+      if (hasPlan) {
+        expect(
+          events.filter((e) => e.type === "computer" && e.step),
+        ).toHaveLength(1);
+        expect(text).toContain("42");
+        expect(text).toMatch(/(?:~{4,}|`{3,})\n42\n~~~/);
+        expect(
+          events.find((e) => e.type === "artifacts")?.files,
+        ).toContainEqual(expect.objectContaining({ path: "result.txt" }));
+      } else {
+        expect(events.some((e) => e.type === "computer" && e.step)).toBe(false);
+        expect(text).toContain("kein");
+        expect(text).toContain("erneut");
+      }
+      const [stored] = await db.raw<{ content: string }>(
+        "select content from osirus.messages where id = $1",
+        [events.at(-1)!.messageId],
+      );
+      expect(stored?.content).toBe(text);
+      const [call] = await db.raw<{
+        error_code: string;
+        output_tokens: number;
+        status: string;
+      }>(
+        "select error_code, output_tokens, status from osirus.model_calls where workspace_id = $1 and status='failed' order by created_at desc",
+        [tenant.workspaceId],
+      );
+      expect(call).toMatchObject({
+        status: "failed",
+        error_code: hasPlan ? failure : "rate_limited",
+        output_tokens: 0,
+      });
+    },
+  );
 
   it("leaves small talk alone: no planner call, no machine", async () => {
     const { createAgent } = await import("../src/lib/agents/store");
@@ -1131,4 +1246,27 @@ describe("an answer when the page goes away", () => {
     );
     expect(response.status).toBe(404);
   });
+});
+it("checks quota again between a computer plan and the final reply", async () => {
+  const { createAgent } = await import("../src/lib/agents/store");
+  const bot = await createAgent({
+    identity: tenant,
+    name: "Ada",
+    systemPrompt: "Rechne.",
+    modelId: "openrouter:qwen/qwen3-235b-a22b:free",
+  });
+  const billing = await import("../src/lib/billing/store");
+  vi.spyOn(billing, "usageSince").mockImplementation(async () =>
+    chatCalls().length
+      ? [{ at: new Date(Date.now() - 1000), costUsd: 1000 }]
+      : [],
+  );
+  answer = '{"command":null}';
+  await (
+    await post({ message: "Rechne 2 hoch 10 mit Python aus", botId: bot.id })
+  ).text();
+  expect(chatCalls()).toHaveLength(1);
+  expect(JSON.stringify(chatCalls()[0]?.body)).toContain(
+    "personal Linux cloud computer",
+  );
 });

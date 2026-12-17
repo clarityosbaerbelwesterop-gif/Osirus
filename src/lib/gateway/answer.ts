@@ -23,7 +23,8 @@ import {
 } from "./routing";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { withOwnProviders } from "./providers";
-import { completeGateway, type GatewayMessage } from "./stream";
+import { completeBot } from "./bot-request";
+import { type GatewayMessage } from "./stream";
 import { estimateTokens, recordGatewayCall } from "./usage";
 
 // One complete answer from a bot, outside the streaming chat (group chats).
@@ -53,6 +54,8 @@ export async function botAnswer(input: {
     }),
     listGatewayModels(),
   ]);
+  if (access.quota && !access.quota.allowed)
+    return { error: "quota_exhausted" };
   const allowed = listing.models.filter((model) => modelAllowed(model, access));
   // Bring your own key, as in the chat: paid plans only, own keys first.
   const own = access.freeOnly
@@ -105,7 +108,7 @@ export async function botAnswer(input: {
     const started = Date.now();
     try {
       const result = await withOwnProviders(own, () =>
-        completeGateway({ ref: model.ref, messages }),
+        completeBot(input.identity.userId, { ref: model.ref, messages }),
       );
       if (!result.text.trim())
         throw Object.assign(new Error("empty"), { code: "empty_response" });

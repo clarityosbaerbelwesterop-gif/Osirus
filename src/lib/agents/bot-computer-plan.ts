@@ -227,6 +227,29 @@ export function publicStep(step: ComputerStep) {
   };
 }
 
+/** A local answer when no provider can finish a computer turn. */
+export function computerFallback(steps: ComputerStep[]) {
+  const last = steps.at(-1);
+  if (!last)
+    return "Ich konnte keinen Schritt auf dem Computer ausführen. Bitte versuch es später erneut.";
+  const status =
+    last.exitCode === 0
+      ? "Der letzte Befehl lief erfolgreich."
+      : last.exitCode === null
+        ? "Zeitlimit erreicht."
+        : "Der letzte Befehl ist fehlgeschlagen.";
+  const output = publicStep(last).output;
+  const note = status + " Ich konnte das Ergebnis gerade nicht auswerten.";
+  if (!output) return note;
+  // Keep untrusted terminal output literal, even if it contains a fence.
+  const longest = Math.max(
+    2,
+    ...(output.match(/~+/g) ?? []).map((run) => run.length),
+  );
+  const fence = "~".repeat(longest + 1);
+  return [note, "", fence, output, fence].join("\n");
+}
+
 /** A file the run produced, as the browser and the stored thread see it. */
 export function publicArtifact(artifact: {
   path: string;

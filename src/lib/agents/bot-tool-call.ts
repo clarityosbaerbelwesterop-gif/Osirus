@@ -1,7 +1,7 @@
 import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import type { GatewayModel } from "../gateway/models";
-import { completeGateway } from "../gateway/stream";
+import { completeBot } from "../gateway/bot-request";
 import { estimateTokens, recordGatewayCall } from "../gateway/usage";
 import type { ToolDefinition } from "../tools/registry";
 import {
@@ -89,7 +89,7 @@ async function planWith(input: {
   });
   const started = Date.now();
   {
-    const result = await completeGateway({
+    const result = await completeBot(input.identity.userId, {
       ref: input.model.ref,
       messages,
       maxTokens: 1_500,
