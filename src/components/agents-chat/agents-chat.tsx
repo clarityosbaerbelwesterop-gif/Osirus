@@ -580,6 +580,7 @@ export function AgentsChat(props: {
     props.initialThread?.title ?? null,
   );
   const [input, setInput] = useState(props.initialPrompt ?? "");
+  const [internetFor, setInternetFor] = useState<string | null>(null);
   const [computerOpen, setComputerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [botId, setBotId] = useState<string | null>(
@@ -606,7 +607,7 @@ export function AgentsChat(props: {
     else setInput(text);
     if (final && text && (callOpen.current || readAloudRef.current))
       sendRef.current(text, callOpen.current);
-  });
+  }, room?.bot.id);
   const toggleCall = () => {
     const next = !voiceOpen;
     voice.endCall();
@@ -621,7 +622,8 @@ export function AgentsChat(props: {
     }
     window.history.replaceState(null, "", url);
   };
-  const speak = voice.speak;
+  const speak = voice.speak,
+    hush = voice.hush;
   const [atBottom, setAtBottom] = useState(true);
   const [web, setWeb] = useState(false);
   const [files, setFiles] = useState<PendingFile[]>([]);
@@ -874,6 +876,7 @@ export function AgentsChat(props: {
         toolMessageId?: string;
         spoken?: boolean;
         retryComputer?: boolean;
+        picture?: string;
       } = {},
     ) => {
       const trimmed = text.trim();
@@ -886,8 +889,9 @@ export function AgentsChat(props: {
         return;
       // The composer shows why; the server would only answer "invalid".
       if (trimmed.length > MAX_MESSAGE_CHARS) return;
-      const ready =
-        options.regenerate || options.spoken || options.retryComputer
+      const ready = options.picture
+        ? [{ id: options.picture, filename: "Momentaufnahme.jpg" }]
+        : options.regenerate || options.spoken || options.retryComputer
           ? []
           : files.filter((file) => file.state === "ready" && file.id);
       // "@Botname message" talks to that bot for this message.
@@ -960,6 +964,7 @@ export function AgentsChat(props: {
         );
 
       let answer = "";
+      let spokenUntil = 0;
       let reasoning = "";
       let thinkingStartedAt: number | null = null;
       let thinkingMs: number | null = null;
@@ -1023,6 +1028,12 @@ export function AgentsChat(props: {
         }));
       };
       try {
+        const computerInternet = Boolean(
+          targetBot &&
+          internetFor === targetBot &&
+          room?.network === "internet",
+        );
+        setInternetFor(null);
         const response = await fetch("/api/chat/stream", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -1030,6 +1041,7 @@ export function AgentsChat(props: {
             sessionId,
             message: content,
             botId: targetBot,
+            computerInternet,
             regenerate: Boolean(options.regenerate),
             toolMessageId: options.toolMessageId ?? null,
             web,
@@ -1098,6 +1110,8 @@ export function AgentsChat(props: {
             patch((message) => ({ ...message, sources, searching: false }));
           } else if (event.type === "reset") {
             reasoning = "";
+            if (spokenUntil) hush();
+            spokenUntil = 0;
             answer = "";
             thinkingStartedAt = null;
             schedule();
@@ -1114,6 +1128,20 @@ export function AgentsChat(props: {
               thinkingMs = Date.now() - thinkingStartedAt;
             }
             answer += event.text;
+            // Start the first complete spoken sentence while the rest streams.
+            if (
+              options.spoken &&
+              callOpen.current &&
+              !spokenUntil &&
+              answer.length <= 800 &&
+              !answer.includes("`")
+            ) {
+              const end = answer.search(/[.!?]\s+(?=[A-Za-zÄÖÜäöü])/);
+              if (end >= 24) {
+                spokenUntil = end + 1;
+                speak(answer.slice(0, spokenUntil), "start");
+              }
+            }
             schedule();
           } else if (event.type === "error") {
             settled = true;
@@ -1142,7 +1170,7 @@ export function AgentsChat(props: {
               (options.spoken ? callOpen.current : readAloudRef.current) &&
               answer
             )
-              speak(answer);
+              speak(answer.slice(spokenUntil), spokenUntil ? "end" : "all");
           }
         }
         if (!settled && !controller.signal.aborted) {
@@ -1189,9 +1217,11 @@ export function AgentsChat(props: {
       busy,
       files,
       props.bots,
+      internetFor,
       room,
       sessionId,
       speak,
+      hush,
       upsertSession,
       uploading,
       web,
@@ -1584,6 +1614,10 @@ export function AgentsChat(props: {
           name={displayBotName(room.bot.name)}
           role={room.role}
           voice={voice}
+          interrupt={stop}
+          sendImage={(picture, question) =>
+            void send(question, { spoken: true, picture })
+          }
           state={orbState}
           busy={busy || uploading}
           transcript={transcript}
@@ -1605,6 +1639,8 @@ export function AgentsChat(props: {
           botName={displayBotName(room.bot.name)}
           activity={latestActivity}
           network={room.network}
+          approved={internetFor === room.bot.id}
+          grant={(allowed) => setInternetFor(allowed ? room.bot.id : null)}
           retry={
             !busy && latestActivity?.phase === "failed"
               ? () => {

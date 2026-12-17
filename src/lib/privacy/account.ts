@@ -63,6 +63,13 @@ const EXPORT_TABLES: Array<{
     order: "created_at",
   },
   { key: "bots", table: "agents", scope: "workspace", order: "created_at" },
+  { key: "botNotes", table: "bot_notes", scope: "user" },
+  {
+    key: "botDocuments",
+    table: "bot_documents",
+    scope: "user",
+    order: "created_at",
+  },
   {
     key: "groupChats",
     table: "group_chats",

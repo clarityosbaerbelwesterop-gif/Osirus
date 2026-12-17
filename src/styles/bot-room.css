@@ -245,3 +245,154 @@ dialog.bc-drawer:not([open]) {
     gap: 4px;
   }
 }
+.voice-options,
+.voice-media {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 360px);
+  font-size: var(--text-sm);
+}
+.voice-options label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.voice-options input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+.voice-options select,
+.voice-media input {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+}
+.voice-media video {
+  width: 100%;
+  max-height: 30vh;
+  border-radius: 16px;
+  background: #111;
+}
+.voice-body {
+  gap: 16px;
+  padding: 20px;
+}
+.voice-body:has(video:not([hidden])) .orb {
+  display: none;
+}
+.voice-body .orb {
+  margin: 0;
+  --orb-size: min(42vw, 22vh, 204px) !important;
+}
+.bc-drawer .bc-tabs {
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  gap: 2px;
+}
+.bc-drawer .bc-tab {
+  font-size: var(--text-sm);
+  padding: 6px 9px;
+}
+.bc-drawer .desk-panel {
+  display: block;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0 20px 36px;
+}
+.desk-panel section {
+  border-top: 1px solid var(--color-border);
+  padding: 18px 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.desk-panel label {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.desk-panel p,
+.desk-panel pre {
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.desk-panel summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 12px 0;
+}
+.desk-panel h3,
+.desk-panel h4 {
+  margin: 0;
+}
+.desk-panel input,
+.desk-panel textarea,
+.desk-panel select,
+.desk-board input {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 10px;
+  color: inherit;
+  width: 100%;
+  font: inherit;
+  min-height: 44px;
+}
+.desk-panel button,
+.desk-board button {
+  min-height: 44px;
+}
+.desk-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+dialog.bc-drawer:has(.desk-board) {
+  width: min(1080px, 100vw);
+}
+.bc-drawer .desk-board {
+  display: block;
+  padding: 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.desk-board form {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.desk-board form input {
+  min-width: 0;
+}
+.desk-board p {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  line-height: 1.55;
+}
+.desk-screen {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  margin-bottom: 12px;
+}
+.desk-screen:enabled {
+  cursor: crosshair;
+}
+.desk-screen img,
+.desk-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}

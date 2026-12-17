@@ -1,8 +1,10 @@
+import { isOwnerUser } from "../gateway/owners";
 import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import { modelAccessFor, modelAllowed } from "../gateway/access";
 import { listGatewayModels, type GatewayModel } from "../gateway/models";
-import { completeGateway } from "../gateway/stream";
+import { completeBot } from "../gateway/bot-request";
+import type { completeGateway, StreamOptions } from "../gateway/stream";
 import { recordGatewayCall } from "../gateway/usage";
 
 // Photos in every surface (owner's request 2026-11-25: Chat, Code, Bots). An image is read once, at upload, by a model that sees
@@ -91,13 +93,20 @@ export async function readImage(input: {
   const models = input.models ?? (await listGatewayModels()).models;
   const allowed =
     input.allowed ??
-    (await modelAccessFor({ userId: input.identity.userId, email: null })
-      .then((access) => (model: GatewayModel) => modelAllowed(model, access))
-      .catch(() => (model: GatewayModel) => model.free));
-  const complete = input.complete ?? completeGateway;
+    ((await isOwnerUser(input.identity.userId))
+      ? () => true
+      : await modelAccessFor({ userId: input.identity.userId, email: null })
+          .then(
+            (access) => (model: GatewayModel) => modelAllowed(model, access),
+          )
+          .catch(() => (model: GatewayModel) => model.free));
+  const complete =
+    input.complete ??
+    ((options: StreamOptions) => completeBot(input.identity.userId, options));
   const url = `data:${input.mediaType};base64,${Buffer.from(input.bytes).toString("base64")}`;
   const deadline = Date.now() + 50_000;
-  for (const model of visionCandidates(models, allowed)) {
+  const readers = visionCandidates(models, allowed);
+  for (const [index, model] of readers.entries()) {
     const left = deadline - Date.now();
     if (left < 5_000) break;
     const started = Date.now();
@@ -115,7 +124,9 @@ export async function readImage(input: {
         ],
         maxTokens: 2_000,
         temperature: 0.1,
-        signal: AbortSignal.timeout(Math.min(left, 40_000)),
+        signal: AbortSignal.timeout(
+          Math.min(40000, Math.floor(left / (readers.length - index))),
+        ),
       });
       const text = result.text.trim();
       const usable = text.length >= 20 && !blindReading(text);

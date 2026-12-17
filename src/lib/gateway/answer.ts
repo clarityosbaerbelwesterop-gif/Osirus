@@ -45,6 +45,7 @@ export async function botAnswer(input: {
   /** Earlier turns of a group chat, as one block the bot reads first. */
   context?: string | null;
   surface: string;
+  signal?: AbortSignal;
 }): Promise<{ text: string; modelName: string } | { error: string }> {
   const [access, listing] = await Promise.all([
     modelAccessFor({
@@ -104,11 +105,16 @@ export async function botAnswer(input: {
   let last = "provider_error";
   const skipped = new Set<string>();
   for (const model of candidates) {
+    if (input.signal?.aborted) break;
     if (skipped.has(model.provider)) continue;
     const started = Date.now();
     try {
       const result = await withOwnProviders(own, () =>
-        completeBot(input.identity.userId, { ref: model.ref, messages }),
+        completeBot(input.identity.userId, {
+          ref: model.ref,
+          messages,
+          signal: input.signal,
+        }),
       );
       if (!result.text.trim())
         throw Object.assign(new Error("empty"), { code: "empty_response" });

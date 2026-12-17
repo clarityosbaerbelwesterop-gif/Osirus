@@ -195,13 +195,11 @@ export async function openComputer(
     }));
   // A machine made before the plan changed: its network follows the plan.
   if (existing && network && existing.setNetwork)
-    await existing
-      .setNetwork(
-        network === "internet"
-          ? { internet: true }
-          : { allow: COMPUTER_ALLOWED_DOMAINS },
-      )
-      .catch(() => undefined);
+    await existing.setNetwork(
+      network === "internet"
+        ? { internet: true }
+        : { allow: COMPUTER_ALLOWED_DOMAINS },
+    );
   if (files) await restoreFolder(machine, files, signal);
   return machine;
 }
@@ -407,6 +405,34 @@ async function workFiles(machine: SandboxHandle) {
   return files;
 }
 
+async function liveVisit(
+  driver: SandboxDriver,
+  userId: string,
+  workspaceId: string,
+  botId: string,
+  url: string,
+  seconds: number,
+  signal?: AbortSignal,
+) {
+  const started = Date.now(),
+    deadline = AbortSignal.timeout(seconds * 1000);
+  const { desktop, desktopName } = await import("./desktop");
+  const result = await desktop(
+    driver,
+    desktopName(userId, workspaceId, botId),
+    { action: "bot", url },
+    signal ? AbortSignal.any([signal, deadline]) : deadline,
+  );
+  return {
+    exitCode: "text" in result ? 0 : 1,
+    output:
+      "text" in result
+        ? redact(result.text)
+        : "Der Browser wird gerade von dir gesteuert. Beende ihn für einen neuen Besuch.",
+    durationMs: Date.now() - started,
+  };
+}
+
 /** Read-only browser visits run in the bot's VM, under the turn deadline. */
 async function browse(
   machine: SandboxHandle,
@@ -443,6 +469,7 @@ export async function runComputer(input: {
   botId: string;
   plan: ComputerPlanner;
   onStep?: (step: ComputerStep) => void;
+  desktopUserId?: string;
   onOpen?: () => void;
   onCommand?: (command: string) => void;
   signal?: AbortSignal;
@@ -512,12 +539,22 @@ export async function runComputer(input: {
         throw new Error("browser_unavailable");
       input.onCommand?.(redact(next.command).slice(0, 2000));
       const ran = visit
-        ? await browse(
-            machine,
-            visit[1]!,
-            Math.min(COMPUTER_COMMAND_SECONDS, seconds),
-            input.signal,
-          )
+        ? input.desktopUserId
+          ? await liveVisit(
+              input.driver,
+              input.desktopUserId,
+              input.workspaceId,
+              input.botId,
+              visit[1]!,
+              Math.min(COMPUTER_COMMAND_SECONDS, seconds),
+              input.signal,
+            )
+          : await browse(
+              machine,
+              visit[1]!,
+              Math.min(COMPUTER_COMMAND_SECONDS, seconds),
+              input.signal,
+            )
         : await runStep(
             machine,
             next.command,
@@ -578,6 +615,7 @@ export async function deleteComputers(
   driver: SandboxDriver,
   workspaceId: string,
   botIds: string[],
+  userId?: string,
 ) {
   if (!driver.availability().configured || !driver.reattach) return;
   for (const botId of botIds) {
@@ -585,5 +623,11 @@ export async function deleteComputers(
       .reattach(computerName(workspaceId, botId))
       .catch(() => null);
     await machine?.destroy?.().catch(() => undefined);
+    if (userId) {
+      const { desktopName } = await import("./desktop");
+      await driver
+        .remove?.(desktopName(userId, workspaceId, botId))
+        .catch(() => false);
+    }
   }
 }

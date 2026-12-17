@@ -12,7 +12,7 @@ export function computerHonesty(network: ComputerNetwork = "registries") {
     summary:
       "Der Computer schläft zwischen Einsätzen. Dateien in work bleiben bis zu sieben Tage gespeichert. " +
       (openInternet
-        ? "Dein Bot kann Webseiten im Browser lesen."
+        ? "Mit deiner Freigabe kann dein Bot Webseiten im Browser lesen."
         : "Nur PyPI und npm sind erreichbar. Der Computer hat kein offenes Internet."),
   };
 }

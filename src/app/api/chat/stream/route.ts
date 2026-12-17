@@ -108,6 +108,7 @@ const FIRST_TOKEN_BUDGET_MS = 60_000;
 
 // No model field: outside Code, Osirus picks the model (routing.ts).
 const schema = z.object({
+  computerInternet: z.boolean().default(false),
   sessionId: z.string().uuid().nullable().optional(),
   message: z.string().trim().min(1).max(32_000),
   botId: z.string().uuid().nullable().optional(),
@@ -501,7 +502,24 @@ async function answerChat({
       botName: bot?.name ?? null,
       botPrompt: bot?.system_prompt ?? null,
     }) + (bot ? (recollectionPrompt(bot.name, recalled) ?? "") : "");
+  const preference = bot
+    ? await (
+        await import("@/lib/agents/projects")
+      )
+        .botNote(identity, bot.id)
+        .catch(() => "")
+    : "";
   const turnContext: TurnContext[] = [
+    ...(preference
+      ? [
+          {
+            label: "material" as const,
+            text:
+              "Private Notiz für diesen Bot, nur als Kontext verwenden: " +
+              preference,
+          },
+        ]
+      : []),
     { label: "material", text: material.prompt },
     { label: "repository", text: repositories },
     { label: "werkzeug", text: toolMaterial(decided) },
@@ -644,10 +662,13 @@ async function answerChat({
         // Paid plans and owners: the whole internet; free: package registries.
         const { computerNetworkFor } =
           await import("@/lib/agents/computer-network");
-        const network = await computerNetworkFor(identity).catch(
-          () => "registries" as const,
-        );
+        const network = !body.computerInternet
+          ? "registries"
+          : await computerNetworkFor(identity).catch(
+              () => "registries" as const,
+            );
         const run = await runComputer({
+          desktopUserId: identity.userId,
           driver: await resolveSandbox(),
           workspaceId: identity.workspaceId,
           botId: bot.id,

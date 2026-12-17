@@ -53,12 +53,17 @@ export function databaseComputerFiles(
          select $1::uuid, $2::uuid, decode($3, 'base64'), $4::integer, now()
           where exists (select 1 from osirus.agents
                          where id = $2::uuid and workspace_id = $1::uuid)
-            and (select coalesce(sum(size_bytes), 0)
+            and (select coalesce(sum(
+                     case when agent_id=$2::uuid then 0 else size_bytes end
+                     + case when checkpoint_at>now()-interval '7 days' then coalesce(octet_length(checkpoint),0) else 0 end
+                   ), 0)
                    from osirus.bot_computer_files
-                  where workspace_id = $1::uuid and agent_id <> $2::uuid) + $4::integer <= $5::bigint
+                  where workspace_id = $1::uuid) + $4::integer <= $5::bigint
          on conflict (agent_id) do update
            set archive = excluded.archive,
                size_bytes = excluded.size_bytes,
+               checkpoint = case when bot_computer_files.checkpoint_at>now()-interval '7 days' then bot_computer_files.checkpoint end,
+               checkpoint_at = case when bot_computer_files.checkpoint_at>now()-interval '7 days' then bot_computer_files.checkpoint_at end,
                updated_at = now()
          returning 1 as kept`,
         [
