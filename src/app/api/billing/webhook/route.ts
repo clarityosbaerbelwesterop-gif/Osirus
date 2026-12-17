@@ -8,7 +8,8 @@ import {
   userExists,
   userIdForCustomer,
 } from "@/lib/billing/store";
-import { planForPrice, stripe } from "@/lib/billing/stripe";
+import { PAID_PLANS } from "@/lib/billing/config";
+import { lookupKeyFor, planForPrice, stripe } from "@/lib/billing/stripe";
 import {
   handleInvoicePaid,
   handleStripeEvent,
@@ -55,21 +56,31 @@ export async function POST(request: Request) {
 
   try {
     if (isInvoiceEvent(event.type)) {
-      // The models' share of this payment goes to the providers.
-      const [{ currentSubscription }, funding] = await Promise.all([
-        import("@/lib/billing/store"),
-        import("@/lib/billing/provider-funding"),
-      ]);
+      const funding = await import("@/lib/billing/provider-funding");
       const result = await handleInvoicePaid(event, {
         claimEvent,
         releaseEvent,
         userIdForCustomer,
-        planForUser: async (userId) =>
-          (await currentSubscription(userId))?.plan ?? null,
+        planForInvoicePrice: async (id) => {
+          const configured = planForPrice(id);
+          if (configured) return configured;
+          // Checkout also supports installations configured by lookup key.
+          const price = await client.prices.retrieve(id);
+          return (
+            PAID_PLANS.find(
+              (plan) =>
+                lookupKeyFor(plan) === price.lookup_key &&
+                price.currency === "eur" &&
+                price.recurring?.interval === "month",
+            ) ?? null
+          );
+        },
         recordFunding: (invoice) =>
           funding.recordInvoiceFunding(
             invoice,
-            funding.fundingMode() === "stripe_issuing"
+            event.livemode &&
+              process.env.VERCEL_ENV === "production" &&
+              funding.fundingMode() === "stripe_issuing"
               ? funding.stripeFundingDeps(client)
               : null,
           ),

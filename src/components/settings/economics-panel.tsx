@@ -1,3 +1,4 @@
+import { ProviderReceipt } from "./provider-receipt";
 import { LOW_CREDIT_DAYS, type Economics } from "@/lib/billing/economics";
 import { MIN_FUNDED_USD } from "@/lib/gateway/provider-credit";
 import { Badge } from "../ui/badge";
@@ -23,7 +24,7 @@ export function EconomicsPanel({
   const uno = data.uno;
   const unoDays = uno?.daysLeft == null ? null : Math.floor(uno.daysLeft);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap owner-budgets">
       <table className="table">
         <tbody>
           <tr>
@@ -39,7 +40,7 @@ export function EconomicsPanel({
           <tr>
             <th scope="row">Umsatz pro Monat</th>
             <td>
-              {eur(data.revenueEur)} brutto, {eur(data.netEur)} nach
+              {eur(data.revenueEur)} brutto, {eur(data.netEur)} nach geschätzten
               Stripe-Gebühren
             </td>
           </tr>
@@ -50,8 +51,11 @@ export function EconomicsPanel({
             </td>
           </tr>
           <tr>
-            <th scope="row">Marge ({100 - share} %)</th>
-            <td>{eur(data.marginEur)} pro Monat, auch bei voller Nutzung</td>
+            <th scope="row">Bei Osirus ({100 - share} %)</th>
+            <td>
+              {eur(data.marginEur)} pro Monat vor Betriebskosten, Wechselkursen
+              und Erstattungen
+            </td>
           </tr>
           <tr>
             <th scope="row">OpenRouter-Guthaben</th>
@@ -108,7 +112,7 @@ export function EconomicsPanel({
             </td>
           </tr>
           <tr>
-            <th scope="row">Modellkosten</th>
+            <th scope="row">OpenRouter-Kosten</th>
             <td>
               {usd(data.spentWeekUsd)} in 7 Tagen, {usd(data.spentMonthUsd)} in
               30 Tagen
@@ -123,35 +127,57 @@ export function EconomicsPanel({
             </td>
           </tr>
           <tr>
-            <th scope="row">Weitergabe an Anbieter (30 Tage)</th>
+            <th scope="row">Modellbudget aus Zahlungen (30 Tage)</th>
             <td>
               {data.funding ? (
                 <>
-                  {eur(data.funding.shareCents / 100)} Modellanteil aus
-                  Zahlungen: {eur(data.funding.transferredCents / 100)}{" "}
-                  automatisch übertragen,{" "}
-                  {eur(
-                    (data.funding.owedCents + data.funding.failedCents) / 100,
-                  )}{" "}
-                  offen.{" "}
-                  {data.funding.mode === "stripe_issuing" ? (
-                    <Badge tone="success">Automatisch</Badge>
-                  ) : (
-                    <Badge>Von Hand</Badge>
-                  )}
+                  {eur(data.funding.shareCents / 100)} reserviert. Davon{" "}
+                  {eur(data.funding.transferredCents / 100)} zu Stripe Issuing
+                  umgebucht.
+                  {data.funding.failedCents > 0 ? (
+                    <>
+                      {" "}
+                      Für {eur(data.funding.failedCents / 100)} fehlt die
+                      Bestätigung von Stripe.
+                    </>
+                  ) : null}
                 </>
               ) : (
-                "Noch keine Zahlungen erfasst"
+                "Zurzeit nicht abrufbar"
               )}
             </td>
           </tr>
-          <tr>
-            <th scope="row">Automatische Aufladung</th>
-            <td>
-              Bei OpenRouter unter Credits: unter {usd(data.topUp.belowUsd)} um{" "}
-              {usd(data.topUp.amountUsd)} aufladen
-            </td>
-          </tr>
+          {data.funding &&
+            (["unorouter", "openrouter"] as const).map((provider) => {
+              const budget = data.funding!.providers[provider];
+              const uno = provider === "unorouter";
+              return (
+                <tr key={provider}>
+                  <th scope="row">
+                    {uno ? "UnoRouter" : "OpenRouter"} seit Umstellung
+                  </th>
+                  <td>
+                    <strong>{eur(budget.open / 100)} offen</strong> ·{" "}
+                    {eur(budget.allocated / 100)} reserviert ·{" "}
+                    {eur(budget.confirmed / 100)} durch Belege erfasst
+                    <p>
+                      <a
+                        href={
+                          uno
+                            ? "https://unorouter.com/de/billing"
+                            : "https://openrouter.ai/settings/credits"
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Abrechnung bei {uno ? "UnoRouter" : "OpenRouter"} öffnen
+                      </a>
+                    </p>
+                    <ProviderReceipt provider={provider} open={budget.open} />
+                  </td>
+                </tr>
+              );
+            })}
         </tbody>
       </table>
     </div>

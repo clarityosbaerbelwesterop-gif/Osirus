@@ -237,7 +237,7 @@ export default async function SettingsSection({
           <Group
             id="economics"
             title="Wirtschaftlichkeit"
-            lede={`Kunden zahlen an Osirus. ${Math.round(MODEL_SHARE_OF_NET * 100)} % des Nettoumsatzes dürfen die Modelle kosten und fließen als Guthaben zu OpenRouter, der Rest bleibt als Marge. Nach einer Aufladung schaltet Osirus die Top-Modelle innerhalb von zehn Minuten selbst frei.`}
+            lede={`Osirus reserviert ${Math.round(MODEL_SHARE_OF_NET * 100)} % nach geschätzter Stripe-Gebühr. Die Hälfte geht ins Budget für UnoRouter, der Rest ins Budget für OpenRouter. Lade beim Anbieter auf und erfasse anschließend den Beleg.`}
           >
             <p className="subtle">
               Nur für Owner sichtbar. Kunden sehen hier nur, dass Osirus das

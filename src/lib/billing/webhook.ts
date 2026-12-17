@@ -69,7 +69,7 @@ export type InvoiceDeps = {
   claimEvent(id: string, type: string): Promise<boolean>;
   releaseEvent(id: string): Promise<void>;
   userIdForCustomer(customerId: string): Promise<string | null>;
-  planForUser(userId: string): Promise<string | null>;
+  planForInvoicePrice(id: string): Promise<PaidPlan | null>;
   recordFunding(invoice: {
     id: string;
     amountPaidCents: number;
@@ -92,13 +92,59 @@ export async function handleInvoicePaid(
     return { handled: false, reason: "duplicate_event" };
   try {
     const invoice = event.data.object as Stripe.Invoice;
-    const customerId = idOf(invoice.customer as string | { id: string });
-    const userId = customerId ? await deps.userIdForCustomer(customerId) : null;
-    const plan = userId ? await deps.planForUser(userId) : null;
+    if (!Number.isSafeInteger(invoice.amount_paid) || invoice.amount_paid <= 0)
+      return { handled: false, reason: "nothing_paid" };
+    const subscriptionId = idOf(
+      invoice.parent?.subscription_details?.subscription,
+    );
+    const customerId = idOf(invoice.customer);
+    const lines = invoice.lines?.data;
+    if (
+      !invoice.id ||
+      !customerId ||
+      !subscriptionId ||
+      invoice.currency !== "eur" ||
+      invoice.status !== "paid" ||
+      ![
+        "subscription_create",
+        "subscription_cycle",
+        "subscription_update",
+      ].includes(invoice.billing_reason ?? "") ||
+      invoice.amount_paid_off_stripe ||
+      invoice.amount_overpaid ||
+      !lines?.length ||
+      invoice.lines.has_more
+    )
+      return { handled: false, reason: "unsupported_invoice" };
+    const userId = await deps.userIdForCustomer(customerId);
+    if (!userId) return { handled: false, reason: "unknown_customer" };
+    // The same Stripe account handles other products. Use this invoice's
+    // prices, even when subscription.updated has not arrived yet.
+    let plan: PaidPlan | null = null;
+    for (const line of lines) {
+      const price = idOf(line.pricing?.price_details?.price);
+      if (
+        !price ||
+        line.parent?.subscription_item_details?.subscription !== subscriptionId
+      )
+        return { handled: false, reason: "unrelated_item" };
+      const billed = await deps.planForInvoicePrice(price);
+      if (!billed) return { handled: false, reason: "unknown_price" };
+      if (line.amount > 0) {
+        if (plan && plan !== billed)
+          return { handled: false, reason: "mixed_plans" };
+        plan = billed;
+      }
+    }
+    if (
+      !plan ||
+      invoice.amount_paid > BILLING_CONFIG.plans[plan].monthlyPriceEur * 100
+    )
+      return { handled: false, reason: "unexpected_total" };
     const result = await deps.recordFunding({
-      id: invoice.id ?? event.id,
-      amountPaidCents: Number(invoice.amount_paid ?? 0),
-      currency: String(invoice.currency ?? "eur"),
+      id: invoice.id,
+      amountPaidCents: invoice.amount_paid,
+      currency: invoice.currency,
       userId,
       plan,
     });
