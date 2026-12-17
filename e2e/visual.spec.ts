@@ -126,6 +126,30 @@ const SHOTS: Shot[] = [
     viewport: "phone",
     theme: "dark",
   },
+  {
+    name: "bots-room",
+    surface: "agents-room",
+    viewport: "desktop",
+    theme: "light",
+  },
+  {
+    name: "bots-group-mobile",
+    surface: "agents-group",
+    viewport: "phone",
+    theme: "light",
+  },
+  {
+    name: "bots-call-mobile-dark",
+    surface: "agents-room",
+    viewport: "phone",
+    theme: "dark",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Anrufen" }).click();
+      await expect(
+        page.getByRole("dialog", { name: /Gespräch mit Ada/ }),
+      ).toBeVisible();
+    },
+  },
 ];
 
 for (const shot of SHOTS) {

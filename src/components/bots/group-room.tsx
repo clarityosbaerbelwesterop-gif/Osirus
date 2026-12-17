@@ -61,7 +61,8 @@ export function GroupRoom(props: GroupRoomProps) {
   const addressed = everyoneMentioned(input)
     ? group.members
     : agentsMentioned(input, group.members);
-  const busy = waiting.length > 0;
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -85,7 +86,14 @@ export function GroupRoom(props: GroupRoomProps) {
 
   const send = async () => {
     const content = input.trim();
-    if (!content || busy) return;
+    if (!content || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    const id = `user-${Date.now()}`;
+    const restoreDraft = () => {
+      setMessages((items) => items.filter((item) => item.id !== id));
+      setInput((value) => (value ? `${content}\n${value}` : content));
+    };
     setError(null);
     const asked = (
       everyoneMentioned(content)
@@ -95,7 +103,7 @@ export function GroupRoom(props: GroupRoomProps) {
     setMessages((current) => [
       ...current,
       {
-        id: `user-${Date.now()}`,
+        id,
         role: "user",
         agentId: null,
         content,
@@ -116,6 +124,7 @@ export function GroupRoom(props: GroupRoomProps) {
         replies?: Reply[];
       };
       if (!response.ok) {
+        restoreDraft();
         setError(body.message ?? "Die Nachricht wurde nicht gesendet.");
         return;
       }
@@ -137,8 +146,11 @@ export function GroupRoom(props: GroupRoomProps) {
         ]);
       }
     } catch {
+      restoreDraft();
       setError("Die Verbindung wurde unterbrochen. Bitte noch einmal senden.");
     } finally {
+      sending.current = false;
+      setBusy(false);
       setWaiting([]);
       notifyUsage();
     }
@@ -151,7 +163,7 @@ export function GroupRoom(props: GroupRoomProps) {
         titleAs="p"
         actions={
           <Link href={"/app/agents" as Route} className="btn btn-ghost btn-sm">
-            <Users size={15} aria-hidden="true" /> Team
+            <Users size={15} aria-hidden="true" /> Bots
           </Link>
         }
       />
@@ -161,6 +173,7 @@ export function GroupRoom(props: GroupRoomProps) {
             key={member.id}
             type="button"
             className="group-member"
+            data-addressed={addressed.some((item) => item.id === member.id)}
             onClick={() => mention(displayBotName(member.name))}
             title={`@${displayBotName(member.name)} ansprechen`}
           >
@@ -176,6 +189,7 @@ export function GroupRoom(props: GroupRoomProps) {
           <button
             type="button"
             className="group-member group-member-all"
+            data-addressed={everyoneMentioned(input)}
             onClick={() => mention("alle")}
             title="Alle Bots der Gruppe fragen"
           >
@@ -279,7 +293,7 @@ export function GroupRoom(props: GroupRoomProps) {
             <span className="group-addressed" aria-live="polite">
               {addressed.length
                 ? `Antwortet: ${addressed.map((member) => displayBotName(member.name)).join(", ")}`
-                : "Ohne @Erwähnung antwortet niemand."}
+                : "Wähle mit @, wer antwortet."}
             </span>
             <span className="ac-composer-spacer" />
             <button

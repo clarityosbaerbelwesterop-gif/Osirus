@@ -67,6 +67,7 @@ export class SandboxBrowser implements BrowserQa {
       /** A local browser (tests); the VM uses @sparticuz/chromium. */
       chromiumPath?: string;
       packages?: string[];
+      signal?: AbortSignal;
       /** Extra environment for the install (a test's proxy settings). */
       installEnv?: Record<string, string>;
     } = {},
@@ -83,6 +84,7 @@ export class SandboxBrowser implements BrowserQa {
         },
       ]);
       const install = await this.handle.runCommand({
+        signal: this.options.signal,
         cmd: "npm",
         args: [
           "install",
@@ -127,14 +129,17 @@ export class SandboxBrowser implements BrowserQa {
     // Start from an empty folder so an image from an earlier session is
     // never passed off as this one's.
     await this.handle.runCommand({
+      signal: this.options.signal,
       cmd: "rm",
       args: ["-rf", `${DIR}/shots`],
     });
     await this.handle.runCommand({
+      signal: this.options.signal,
       cmd: "mkdir",
       args: ["-p", `${DIR}/shots`],
     });
     const result = await this.handle.runCommand({
+      signal: this.options.signal,
       cmd: "node",
       args: [`${DIR}/browser.mjs`, payload],
       env: this.options.chromiumPath

@@ -100,10 +100,13 @@ class LocalWorkspaceHandle implements SandboxHandle {
   }
 
   async readFile(path: string) {
+    return (await this.readBytes(path))?.toString("utf8") ?? null;
+  }
+
+  async readBytes(path: string) {
     try {
       return await readFile(
         await this.resolveInside(path, { mustExist: true }),
-        "utf8",
       );
     } catch {
       return null;

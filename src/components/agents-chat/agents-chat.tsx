@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   memo,
   useCallback,
@@ -40,6 +40,7 @@ import { IMAGE_ACCEPT, normalizeImage } from "@/lib/attachments/client-image";
 import { displayBotName } from "@/lib/agents/bot-name";
 import { sessionHref } from "@/lib/product/surfaces";
 import { BotOrb, type OrbState } from "../bots/bot-orb";
+import dynamic from "next/dynamic";
 import { useVoice } from "../bots/use-voice";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/attachments/limits";
 import { Markdown } from "../chat/markdown";
@@ -48,10 +49,20 @@ import { notifyUsage } from "../motion/quota-bars";
 import { OsirusMark } from "../shell/osirus-mark";
 import { TopBar } from "../shell/top-bar";
 import { cx } from "../ui/cx";
-import { BotComputerDrawer } from "./bot-computer-drawer";
+import type { Activity } from "./bot-computer-drawer";
 import { ShareDialog } from "./share-dialog";
 import { readChatStream, type ComputerStepView } from "./sse";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
+
+const VoiceRoom = dynamic(() =>
+  import("../bots/voice-room").then((m) => m.VoiceRoom),
+);
+const BotComputerDrawer = dynamic(() =>
+  import("./bot-computer-drawer").then((m) => m.BotComputerDrawer),
+);
+const ComputerActivity = dynamic(() =>
+  import("./bot-computer-drawer").then((m) => m.ComputerActivity),
+);
 
 export type AgentsChatMessage = {
   id: string;
@@ -179,8 +190,8 @@ type UiMessage = AgentsChatMessage & {
   thinkingMs?: number | null;
   /** Reading the web before the answer starts. */
   searching?: boolean;
-  /** The bot's cloud computer is starting. */
-  computerOpening?: boolean;
+  phase?: Activity["phase"];
+  runningCommand?: string;
   /** A calm note while the answer is fetched after a dropped connection. */
   notice?: string | null;
 };
@@ -243,6 +254,7 @@ export type AgentsBot = { id: string; name: string };
 /** A bot's own room: the chat is locked to that bot. */
 export type AgentsRoom = {
   bot: AgentsBot;
+  network?: "internet" | "registries";
   role: string | null;
   conversations: { id: string; title: string; updatedAt: string }[];
 };
@@ -430,17 +442,10 @@ export const MessageView = memo(function MessageView(props: {
             ) : null}
           </div>
         ) : null}
-        {message.computer?.length || message.computerOpening ? (
-          <ComputerPanel
-            steps={message.computer ?? []}
-            opening={Boolean(message.computerOpening && message.streaming)}
-          />
-        ) : null}
-        {message.computerFiles?.length ? (
-          <ComputerFilesPanel
-            files={message.computerFiles}
-            botId={message.botId}
-          />
+        {message.phase ||
+        message.computer?.length ||
+        message.computerFiles?.length ? (
+          <ComputerActivity activity={message} />
         ) : null}
         {message.toolRequest ? (
           <ToolRequestCard
@@ -586,33 +591,35 @@ export function AgentsChat(props: {
   );
   const [readAloud, setReadAloud] = useState(false);
   const readAloudRef = useRef(false);
-  const sendRef = useRef<(text: string) => void>(() => undefined);
+  const sendRef = useRef<(text: string, spoken: boolean) => void>(
+    () => undefined,
+  );
+  const search = useSearchParams();
+  const [voiceOpen, setVoiceOpen] = useState(
+    Boolean(room && search.get("voice") === "1"),
+  );
+  const [transcript, setTranscript] = useState("");
+  const callOpen = useRef(voiceOpen);
+  const callButton = useRef<HTMLButtonElement>(null);
   const voice = useVoice((text, final) => {
-    setInput(text);
-    // Talking to a bot that answers aloud is a conversation: a finished
-    // sentence is sent at once. A call uses the same path.
-    if (final && text && readAloudRef.current) sendRef.current(text);
+    if (callOpen.current) setTranscript(text);
+    else setInput(text);
+    if (final && text && (callOpen.current || readAloudRef.current))
+      sendRef.current(text, callOpen.current);
   });
-  const [callNote, setCallNote] = useState<string | null>(null);
-  const callAvailable = voice.dictation && voice.speech;
   const toggleCall = () => {
-    if (voice.inCall) {
-      voice.endCall();
-      readAloudRef.current = false;
-      setReadAloud(false);
-      setCallNote(null);
-      return;
+    const next = !voiceOpen;
+    voice.endCall();
+    callOpen.current = next;
+    setVoiceOpen(next);
+    setTranscript("");
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("voice", "1");
+    else {
+      url.searchParams.delete("voice");
+      requestAnimationFrame(() => callButton.current?.focus());
     }
-    if (!callAvailable) {
-      setCallNote(
-        "Dieser Browser kann kein Gespräch führen: Spracherkennung oder Sprachausgabe fehlt. Osirus speichert kein Audio. Ein Anruf auf eine Telefonnummer geht nur, wenn der Bot ihn vorschlägt und du ihn freigibst. Ohne die Twilio-Zugangsdaten der Plattform wird nicht gewählt.",
-      );
-      return;
-    }
-    setCallNote(null);
-    readAloudRef.current = true;
-    setReadAloud(true);
-    voice.beginCall();
+    window.history.replaceState(null, "", url);
   };
   const speak = voice.speak;
   const [atBottom, setAtBottom] = useState(true);
@@ -781,7 +788,7 @@ export function AgentsChat(props: {
   useEffect(() => () => bindChat(null), [bindChat]);
 
   useEffect(() => {
-    if (!props.initialThread) textareaRef.current?.focus();
+    if (!props.initialThread && !callOpen.current) textareaRef.current?.focus();
   }, [props.initialThread]);
 
   const upload = useCallback(
@@ -862,15 +869,27 @@ export function AgentsChat(props: {
   const send = useCallback(
     async (
       text: string,
-      options: { regenerate?: boolean; toolMessageId?: string } = {},
+      options: {
+        regenerate?: boolean;
+        toolMessageId?: string;
+        spoken?: boolean;
+        retryComputer?: boolean;
+      } = {},
     ) => {
       const trimmed = text.trim();
-      if (!trimmed || busy || uploading) return;
+      if (
+        !trimmed ||
+        busy ||
+        uploading ||
+        (abortRef.current && !abortRef.current.signal.aborted)
+      )
+        return;
       // The composer shows why; the server would only answer "invalid".
       if (trimmed.length > MAX_MESSAGE_CHARS) return;
-      const ready = options.regenerate
-        ? []
-        : files.filter((file) => file.state === "ready" && file.id);
+      const ready =
+        options.regenerate || options.spoken || options.retryComputer
+          ? []
+          : files.filter((file) => file.state === "ready" && file.id);
       // "@Botname message" talks to that bot for this message.
       let targetBot = botId;
       let content = trimmed;
@@ -928,7 +947,7 @@ export function AgentsChat(props: {
           },
         ];
       });
-      if (!options.regenerate) {
+      if (!options.regenerate && !options.spoken && !options.retryComputer) {
         setInput("");
         setFiles([]);
       }
@@ -1039,7 +1058,7 @@ export function AgentsChat(props: {
               window.history.replaceState(
                 null,
                 "",
-                `${basePath}?session=${event.sessionId}`,
+                `${basePath}?session=${event.sessionId}${callOpen.current ? "&voice=1" : ""}`,
               );
             }
             upsertSession({
@@ -1057,11 +1076,17 @@ export function AgentsChat(props: {
               const step = event.step;
               patch((message) => ({
                 ...message,
-                computerOpening: false,
+                phase: "running",
+                runningCommand: undefined,
                 computer: [...(message.computer ?? []), step],
               }));
             } else {
-              patch((message) => ({ ...message, computerOpening: true }));
+              patch((message) => ({
+                ...message,
+                phase: event.phase,
+                runningCommand:
+                  event.phase === "running" ? event.command : undefined,
+              }));
             }
           } else if (event.type === "artifacts") {
             patch((message) => ({
@@ -1113,7 +1138,11 @@ export function AgentsChat(props: {
                 thinkingMs ??
                 (thinkingStartedAt ? doneAt - thinkingStartedAt : null),
             }));
-            if (readAloudRef.current && answer) speak(answer);
+            if (
+              (options.spoken ? callOpen.current : readAloudRef.current) &&
+              answer
+            )
+              speak(answer);
           }
         }
         if (!settled && !controller.signal.aborted) {
@@ -1147,8 +1176,10 @@ export function AgentsChat(props: {
         patch((message) =>
           message.streaming ? { ...message, streaming: false } : message,
         );
-        setBusy(false);
-        abortRef.current = null;
+        if (abortRef.current === controller) {
+          setBusy(false);
+          abortRef.current = null;
+        }
         notifyUsage();
       }
     },
@@ -1168,7 +1199,7 @@ export function AgentsChat(props: {
   );
 
   useEffect(() => {
-    sendRef.current = (text: string) => void send(text);
+    sendRef.current = (text, spoken) => void send(text, { spoken });
   }, [send]);
 
   const toggleReadAloud = () => {
@@ -1178,12 +1209,14 @@ export function AgentsChat(props: {
     if (!next) voice.hush();
   };
 
+  const latest = messages.at(-1);
+  const latestActivity = latest?.role === "assistant" ? latest : undefined;
   const streamingText = messages.some(
     (message) => message.streaming && message.content,
   );
   const orbState: OrbState = voice.listening
     ? "listening"
-    : voice.speaking || streamingText
+    : voice.speaking || (streamingText && !voiceOpen)
       ? "speaking"
       : busy
         ? "thinking"
@@ -1494,36 +1527,50 @@ export function AgentsChat(props: {
   );
 
   return (
-    <div className={cx("ac", empty && "ac-empty")}>
+    <div className={cx("ac", empty && "ac-empty", room && "bot-room")}>
       <TopBar
-        title={title ?? (room ? displayBotName(room.bot.name) : "Agents")}
-        titleAs="p"
+        title={
+          room ? (
+            <span className="room-heading">
+              <BotOrb seed={room.bot.id} size={29} state={orbState} />
+              <span className="truncate">
+                {displayBotName(room.bot.name)}
+                {room.role ? (
+                  <span className="room-role"> · {room.role}</span>
+                ) : null}
+              </span>
+            </span>
+          ) : (
+            (title ?? "Agents")
+          )
+        }
+        titleAs={room && !empty ? "h1" : "p"}
         actions={
           <>
             {room ? (
-              <button
-                type="button"
-                className={cx(
-                  "btn btn-secondary btn-sm",
-                  voice.inCall && "btn-primary",
-                )}
-                aria-pressed={voice.inCall}
-                title="Sprachgespräch im Browser, kein Telefonanruf"
-                onClick={toggleCall}
-              >
-                <Phone size={14} aria-hidden="true" />
-                {voice.inCall ? "Auflegen" : "Anrufen"}
-              </button>
-            ) : null}
-            {room ? (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                aria-expanded={computerOpen}
-                onClick={() => setComputerOpen((open) => !open)}
-              >
-                <Terminal size={14} aria-hidden="true" /> Computer
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm room-action"
+                  aria-label="Anrufen"
+                  aria-haspopup="dialog"
+                  ref={callButton}
+                  onClick={toggleCall}
+                >
+                  <Phone size={16} aria-hidden="true" />
+                  <span>Anrufen</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm room-action"
+                  aria-label="Computer"
+                  aria-expanded={computerOpen}
+                  onClick={() => setComputerOpen((open) => !open)}
+                >
+                  <Terminal size={16} aria-hidden="true" />
+                  <span>Computer</span>
+                </button>
+              </>
             ) : null}
             {sessionId && !busy && messages.length ? (
               <ShareDialog sessionId={sessionId} />
@@ -1531,17 +1578,44 @@ export function AgentsChat(props: {
           </>
         }
       />
-      {room && (voice.inCall || callNote) ? (
-        <p className="ac-call" role="status">
-          {voice.inCall
-            ? `Gespräch mit ${displayBotName(room.bot.name)} in diesem Browser. Osirus hört zu und liest Antworten vor. Es wird kein Audio gespeichert. Das ist kein Telefonnetz. Eine Nummer wählt der Bot nur nach deiner Freigabe.`
-            : callNote}
+      {room && voiceOpen ? (
+        <VoiceRoom
+          bot={room.bot.id}
+          name={displayBotName(room.bot.name)}
+          role={room.role}
+          voice={voice}
+          state={orbState}
+          busy={busy || uploading}
+          transcript={transcript}
+          notice={
+            latestActivity?.toolRequest?.status === "pending"
+              ? "Öffne den Chat, um die Anfrage zu prüfen."
+              : latestActivity?.error
+          }
+          onClose={toggleCall}
+        />
+      ) : voice.error ? (
+        <p className="ac-call" role="alert">
+          {voice.error}
         </p>
       ) : null}
       {room && computerOpen ? (
         <BotComputerDrawer
           botId={room.bot.id}
           botName={displayBotName(room.bot.name)}
+          activity={latestActivity}
+          network={room.network}
+          retry={
+            !busy && latestActivity?.phase === "failed"
+              ? () => {
+                  const question = messages.findLast(
+                    (item) => item.role === "user",
+                  );
+                  if (question)
+                    void send(question.content, { retryComputer: true });
+                }
+              : undefined
+          }
           onClose={() => setComputerOpen(false)}
         />
       ) : null}
@@ -1555,12 +1629,7 @@ export function AgentsChat(props: {
               className="room-hero-orb"
             />
             <h1 className="ac-hero-title">{displayBotName(room.bot.name)}</h1>
-            <p className="ac-hero-sub">
-              {room.role ?? "Dein Bot"}
-              {props.greetingName
-                ? ` · bereit für dich, ${props.greetingName}`
-                : ""}
-            </p>
+            <p className="ac-hero-sub">{room.role ?? "Dein Bot"}</p>
             {composer}
             <div className="ac-suggestions">
               {ROOM_SUGGESTIONS.map((suggestion, index) => (
@@ -1661,17 +1730,6 @@ export function AgentsChat(props: {
           </div>
         ) : (
           <div className="ac-thread" aria-live="polite">
-            {room ? (
-              <div className="room-strip">
-                <BotOrb seed={room.bot.id} size={30} state={orbState} />
-                <span className="room-strip-name">
-                  {displayBotName(room.bot.name)}
-                </span>
-                {room.role ? (
-                  <span className="room-strip-role">{room.role}</span>
-                ) : null}
-              </div>
-            ) : null}
             {messages.map((message, index) => (
               <MessageView
                 key={message.id}
@@ -1714,108 +1772,5 @@ export function AgentsChat(props: {
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * Files, folders and outputs the bot's computer produced for this answer.
- * Each one downloads straight from the bot's machine, so what the bot built
- * (a report, a script, a dataset, a folder's contents) is handed over, not
- * only described -- Grok/OpenAI-bot style.
- */
-function ComputerFilesPanel(props: {
-  files: Array<{ path: string; size: number | null }>;
-  botId: string | null | undefined;
-}) {
-  return (
-    <section className="ac-computer" aria-label="Artefakte">
-      <p className="ac-computer-title">
-        <FileText size={14} aria-hidden="true" /> Artefakte
-        <span className="ac-computer-status">
-          {props.files.length} {props.files.length === 1 ? "Datei" : "Dateien"}
-        </span>
-      </p>
-      <ul className="ac-files">
-        {props.files.map((file) => (
-          <li key={file.path} className="ac-file">
-            <FileText size={13} aria-hidden="true" className="ac-file-icon" />
-            <span className="ac-file-path">{file.path}</span>
-            {file.size !== null ? (
-              <span className="ac-file-size">
-                {file.size < 1024
-                  ? `${file.size} B`
-                  : `${(file.size / 1024).toFixed(1)} KB`}
-              </span>
-            ) : null}
-            {props.botId ? (
-              <a
-                className="ac-file-download"
-                href={`/api/agents/${props.botId}/computer/file?path=${encodeURIComponent(
-                  file.path,
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <ArrowDown size={12} aria-hidden="true" /> Herunterladen
-              </a>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** The bot's own cloud computer: each command it ran, with its output. */
-function ComputerPanel(props: { steps: ComputerStepView[]; opening: boolean }) {
-  return (
-    <section className="ac-computer" aria-label="Arbeitsbereich">
-      <p className="ac-computer-title">
-        <Terminal size={14} aria-hidden="true" /> Arbeitsbereich
-        {props.opening ? (
-          <span className="ac-computer-status">
-            <Loader2
-              size={12}
-              className="ac-computer-spin"
-              aria-hidden="true"
-            />
-            startet …
-          </span>
-        ) : null}
-      </p>
-      {props.steps.map((step, index) => (
-        <details
-          key={index}
-          className="ac-computer-step"
-          open={index === props.steps.length - 1}
-        >
-          <summary>
-            <code className="ac-computer-cmd">
-              $ {step.command.split("\n")[0]}
-              {step.command.includes("\n") ? " …" : ""}
-            </code>
-            <span
-              className={cx(
-                "ac-computer-exit",
-                step.exitCode === 0 ? "ac-computer-ok" : "ac-computer-fail",
-              )}
-            >
-              {step.exitCode === null
-                ? "Zeitlimit"
-                : step.exitCode === 0
-                  ? "ok"
-                  : `Exit ${step.exitCode}`}
-            </span>
-          </summary>
-          {step.reason ? (
-            <p className="ac-computer-reason">{step.reason}</p>
-          ) : null}
-          <pre className="ac-computer-out">
-            {step.command.includes("\n") ? `$ ${step.command}\n\n` : ""}
-            {step.output || "(keine Ausgabe)"}
-          </pre>
-        </details>
-      ))}
-    </section>
   );
 }

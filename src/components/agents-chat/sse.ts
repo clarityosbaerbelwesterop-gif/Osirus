@@ -46,7 +46,8 @@ export type ChatStreamEvent =
     }
   | { type: "reasoning"; text: string }
   /** The bot's cloud computer: starting up, then each command it ran. */
-  | { type: "computer"; phase: "open" }
+  | { type: "computer"; phase: "open" | "finished" | "failed" }
+  | { type: "computer"; phase: "running"; command: string }
   | { type: "computer"; step: ComputerStepView }
   /** Files the bot's computer produced, downloadable as artifacts. */
   | { type: "artifacts"; files: ComputerArtifactView[] }

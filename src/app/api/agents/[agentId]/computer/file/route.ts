@@ -60,17 +60,23 @@ export async function GET(
     );
     // The file lives in the working folder; the path is relative to it and
     // cannot escape it (no absolute paths, no "..", no control characters).
-    const content = await machine.readFile(`work/${parsed.data}`);
+    const path = `work/${parsed.data}`;
+    const content = machine.readBytes
+      ? await machine.readBytes(path)
+      : await machine.readFile(path);
     if (content === null) return json({ error: "file_not_found" }, 404);
     const name = parsed.data.split("/").at(-1) ?? "datei";
-    return new Response(content, {
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Disposition": attachmentDisposition(name),
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
+    return new Response(
+      typeof content === "string" ? content : new Uint8Array(content),
+      {
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": attachmentDisposition(name),
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
       },
-    });
+    );
   } catch (error) {
     console.error(
       "agents.computer.file failed",

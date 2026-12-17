@@ -120,9 +120,25 @@ export function HistoryBrowser({ entries }: { entries: HistoryEntry[] }) {
         </div>
       </div>
       {groups.every((group) => group.items.length === 0) ? (
-        <p className="subtle">
-          {search ? "Nichts passt zur Suche." : "Hier ist noch nichts."}
-        </p>
+        <div className="history-empty">
+          <p role="status">
+            {search.trim()
+              ? "Keine Treffer für diese Suche."
+              : "Hier gibt es noch keine Einträge."}
+          </p>
+          {search.trim() || filter !== "all" ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setFilter("all");
+                setSearch("");
+              }}
+            >
+              Alle Einträge anzeigen
+            </button>
+          ) : null}
+        </div>
       ) : (
         groups.map((group) =>
           group.items.length ? (
@@ -138,7 +154,15 @@ export function HistoryBrowser({ entries }: { entries: HistoryEntry[] }) {
                       <Link href={entry.href as Route} className="history-row">
                         <span className="history-icon" aria-hidden="true">
                           {entry.seeds.length ? (
-                            <BotOrb seed={entry.seeds[0]} size={22} />
+                            <span className="history-orbs">
+                              {entry.seeds.slice(0, 2).map((seed) => (
+                                <BotOrb
+                                  key={seed}
+                                  seed={seed}
+                                  size={entry.seeds.length > 1 ? 21 : 30}
+                                />
+                              ))}
+                            </span>
                           ) : (
                             <Icon size={16} />
                           )}

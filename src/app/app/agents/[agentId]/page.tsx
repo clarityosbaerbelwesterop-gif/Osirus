@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AgentsChat } from "@/components/agents-chat/agents-chat";
 import { PageFrame } from "@/components/shell/page-frame";
+import { computerNetworkFor } from "@/lib/agents/computer-network";
 import { botRole } from "@/lib/agents/role";
 import { getAgent, listAgents, listBotConversations } from "@/lib/agents/store";
 import { isUuid, loadChatThread } from "@/lib/gateway/threads";
@@ -21,13 +22,14 @@ export default async function BotRoomPage({
   const [{ agentId }, query] = await Promise.all([params, searchParams]);
   if (!isUuid(agentId)) notFound();
   const session = await requireProductSession();
-  const [bot, bots, thread, conversations] = await Promise.all([
+  const [bot, bots, thread, conversations, network] = await Promise.all([
     getAgent(session.identity, agentId),
     listAgents(session.identity).catch(() => []),
     isUuid(query.session)
       ? loadChatThread(session.identity, query.session).catch(() => null)
       : Promise.resolve(null),
     listBotConversations(session.identity, agentId).catch(() => []),
+    computerNetworkFor(session.identity).catch(() => "registries" as const),
   ]);
   // A removed bot's threads stay in the history and open as plain chats.
   if (!bot) {
@@ -57,6 +59,7 @@ export default async function BotRoomPage({
         bot: { id: bot.id, name: bot.name },
         role: botRole(bot.system_prompt),
         conversations,
+        network,
       }}
     />
   );
