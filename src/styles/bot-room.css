@@ -9,6 +9,8 @@
   min-width: 0;
 }
 .room-role {
+  margin-inline-start: 8px;
+  font-size: var(--text-sm);
   font-weight: 400;
   color: var(--color-text-muted);
 }
@@ -31,6 +33,12 @@
   border-color: transparent;
   border-bottom-color: var(--color-border);
   border-radius: 0;
+}
+.bot-room .room-history .overline {
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
 }
 .bot-room .room-history button:hover {
   background: var(--color-surface-hover);
@@ -170,15 +178,11 @@ dialog.bc-drawer:not([open]) {
 .history-list li {
   min-width: 0;
 }
-.history .history-search {
-  max-width: none;
-  border-radius: var(--radius-lg);
-}
 .history .history-row {
   min-height: 66px;
   gap: 16px;
 }
-.history li + li .history-row {
+.history li + li {
   border-top: 1px solid var(--color-border);
 }
 .history .history-icon {
@@ -217,11 +221,22 @@ dialog.bc-drawer:not([open]) {
     min-height: 44px;
     padding-inline: 0;
   }
+  .bot-room .room-action:not(:hover),
+  .bot-room .ac-share-trigger:not(:hover) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .bot-room .room-action[aria-expanded="true"] {
+    color: var(--color-accent-text);
+    background: var(--color-accent-soft);
+  }
   .bot-room .room-heading {
     gap: 7px;
   }
   .bot-room .room-role {
     display: block;
+    margin-inline-start: 0;
     font-size: var(--text-xs);
     overflow: hidden;
     text-overflow: ellipsis;

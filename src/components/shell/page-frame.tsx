@@ -18,7 +18,7 @@ export function PageFrame({
 }) {
   return (
     <div className="page">
-      <TopBar title={title} titleAs="p" />
+      <TopBar title="Osirus" titleAs="p" />
       <div className="page-scroll">
         <div className={cx("page-inner", narrow && "page-narrow")}>
           <header className="page-header">

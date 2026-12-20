@@ -11,6 +11,9 @@ import {
   FileText,
   Globe,
   Loader2,
+  Lightbulb,
+  Pencil,
+  Table2,
   Mic,
   Paperclip,
   Phone,
@@ -117,7 +120,7 @@ function ToolRequestCard(props: {
   const { request } = props;
   const args = JSON.stringify(request.arguments, null, 2);
   return (
-    <section className="ac-tool" aria-label="Werkzeug-Anfrage">
+    <section className="ac-tool-request" aria-label="Werkzeug-Anfrage">
       <p className="ac-tool-title">
         <Wrench size={14} aria-hidden="true" /> {request.label}
       </p>
@@ -260,9 +263,15 @@ export type AgentsRoom = {
 };
 
 const ROOM_SUGGESTIONS = [
-  "Stell dich kurz vor: Was kannst du für mich tun?",
-  "Hilf mir, meinen Tag zu planen",
-  "Fass mir die wichtigsten Punkte zu einem Thema zusammen",
+  {
+    label: "Kennenlernen",
+    prompt: "Stell dich kurz vor. Was kannst du für mich tun?",
+  },
+  { label: "Tag planen", prompt: "Hilf mir, meinen Tag zu planen" },
+  {
+    label: "Zusammenfassen",
+    prompt: "Fass mir die wichtigsten Punkte zu einem Thema zusammen",
+  },
 ];
 
 type Thread = {
@@ -271,7 +280,12 @@ type Thread = {
   messages: AgentsChatMessage[];
 };
 
-const SUGGESTIONS = CHAT_SUGGESTIONS;
+const SUGGESTIONS = [
+  { label: "Erklären", icon: Lightbulb, prompt: CHAT_SUGGESTIONS[0] },
+  { label: "E-Mail schreiben", icon: Pencil, prompt: CHAT_SUGGESTIONS[1] },
+  { label: "Vergleichen", icon: Table2, prompt: CHAT_SUGGESTIONS[2] },
+  { label: "Code prüfen", icon: Code2, prompt: CHAT_SUGGESTIONS[3] },
+];
 
 const subscribeNever = () => () => undefined;
 const localHour = () => new Date().getHours();
@@ -1427,7 +1441,7 @@ export function AgentsChat(props: {
             ? "Ich höre zu …"
             : activeBot
               ? `Nachricht an ${displayBotName(activeBot.name)}`
-              : "Frag Osirus irgendetwas …"
+              : "Wobei kann ich dir helfen?"
         }
         aria-label="Nachricht"
         onChange={(event) => setInput(event.target.value)}
@@ -1466,7 +1480,7 @@ export function AgentsChat(props: {
           aria-label="Datei anhängen"
           title="Datei anhängen (PDF, Text, CSV, Code)"
         >
-          <Paperclip size={16} aria-hidden="true" />
+          <Paperclip size={19} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -1476,9 +1490,19 @@ export function AgentsChat(props: {
           aria-label="Web"
           title="Für die Antwort im Web suchen und Quellen nennen"
         >
-          <Globe size={16} aria-hidden="true" />
+          <Globe size={18} aria-hidden="true" />
           <span>Web</span>
         </button>
+        {room ? null : (
+          <span
+            className="ac-auto"
+            title="Osirus wählt für jede Aufgabe das passende Modell"
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            {activeBot ? displayBotName(activeBot.name) : "Auto"}
+          </span>
+        )}
+        <span className="ac-composer-spacer" />
         {voice.dictation ? (
           <button
             type="button"
@@ -1490,7 +1514,7 @@ export function AgentsChat(props: {
             aria-label={voice.listening ? "Diktat beenden" : "Diktieren"}
             title="Diktieren über die Spracherkennung deines Browsers"
           >
-            <Mic size={16} aria-hidden="true" />
+            <Mic size={19} aria-hidden="true" />
           </button>
         ) : null}
         {room && voice.speech ? (
@@ -1510,16 +1534,6 @@ export function AgentsChat(props: {
             <span>Vorlesen</span>
           </button>
         ) : null}
-        {room ? null : (
-          <span
-            className="ac-auto"
-            title="Osirus wählt für jede Aufgabe das passende Modell"
-          >
-            <Sparkles size={13} aria-hidden="true" />
-            {activeBot ? displayBotName(activeBot.name) : "Auto"}
-          </span>
-        )}
-        <span className="ac-composer-spacer" />
         {input.length > MAX_MESSAGE_CHARS * 0.9 ? (
           <span
             className={cx("ac-limit", tooLong && "ac-limit-over")}
@@ -1549,7 +1563,7 @@ export function AgentsChat(props: {
             disabled={!input.trim() || uploading || tooLong}
             aria-label="Senden"
           >
-            <ArrowUp size={18} aria-hidden="true" />
+            <ArrowUp size={21} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1566,7 +1580,7 @@ export function AgentsChat(props: {
               <span className="truncate">
                 {displayBotName(room.bot.name)}
                 {room.role ? (
-                  <span className="room-role"> · {room.role}</span>
+                  <span className="room-role">{room.role}</span>
                 ) : null}
               </span>
             </span>
@@ -1668,18 +1682,19 @@ export function AgentsChat(props: {
             <p className="ac-hero-sub">{room.role ?? "Dein Bot"}</p>
             {composer}
             <div className="ac-suggestions">
-              {ROOM_SUGGESTIONS.map((suggestion, index) => (
+              {ROOM_SUGGESTIONS.map(({ prompt, label }, index) => (
                 <button
-                  key={suggestion}
+                  key={label}
+                  title={prompt}
                   type="button"
                   className="ac-chip"
                   style={{ ["--d" as string]: `${index * 50}ms` }}
                   onClick={() => {
-                    setInput(suggestion);
+                    setInput(prompt);
                     textareaRef.current?.focus();
                   }}
                 >
-                  {suggestion}
+                  {label}
                 </button>
               ))}
             </div>
@@ -1709,27 +1724,26 @@ export function AgentsChat(props: {
           </div>
         ) : empty ? (
           <div className="ac-hero">
-            <div className="ac-hero-mark" aria-hidden="true">
-              <OsirusMark />
-            </div>
+            <div className="ac-hero-mark" aria-hidden="true" />
             <h1 className="ac-hero-title">
               {greeting(props.greetingName, hour)}
             </h1>
-            <p className="ac-hero-sub">Was kann ich für dich tun?</p>
             {composer}
             <div className="ac-suggestions">
-              {SUGGESTIONS.map((suggestion, index) => (
+              {SUGGESTIONS.map(({ prompt, label, icon: Icon }, index) => (
                 <button
-                  key={suggestion}
+                  key={label}
+                  title={prompt}
                   type="button"
                   className="ac-chip"
                   style={{ ["--d" as string]: `${index * 50}ms` }}
                   onClick={() => {
-                    setInput(suggestion);
+                    setInput(prompt);
                     textareaRef.current?.focus();
                   }}
                 >
-                  {suggestion}
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
                 </button>
               ))}
             </div>
@@ -1746,21 +1760,20 @@ export function AgentsChat(props: {
                     aria-pressed={bot.id === botId}
                     onClick={() => setBotId(bot.id === botId ? null : bot.id)}
                   >
-                    <BotOrb seed={bot.id} size={16} />{" "}
-                    {displayBotName(bot.name)}
+                    <BotOrb seed={bot.id} size={21} />
+                    <span className="truncate">{displayBotName(bot.name)}</span>
                   </button>
                 ))}
                 <Link
                   href={"/app/agents" as Route}
                   className="ac-bot-chip ac-bot-chip-ghost"
                 >
-                  Bots verwalten
+                  Bots verwalten <ChevronRight size={14} aria-hidden="true" />
                 </Link>
               </div>
             ) : (
               <Link href={"/app/agents" as Route} className="ac-bots-hint">
-                <Bot size={14} aria-hidden="true" /> Eigenen Bot mit Rolle und
-                Persona anlegen
+                <Bot size={14} aria-hidden="true" /> Eigenen Bot erstellen
               </Link>
             )}
           </div>

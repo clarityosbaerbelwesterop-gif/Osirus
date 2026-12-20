@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 const SECTIONS: Array<{ href: string; label: string; icon: LucideIcon }> = [
   { href: "/app/settings", label: "Konto", icon: User },
@@ -43,9 +43,25 @@ const SECTIONS: Array<{ href: string; label: string; icon: LucideIcon }> = [
 ];
 
 export function SettingsNav() {
+  const router = useRouter();
   const pathname = usePathname() ?? "";
   return (
     <nav className="settings-nav" aria-label="Bereiche der Einstellungen">
+      <select
+        className="input settings-picker"
+        aria-label="Einstellungsbereich"
+        value={SECTIONS.some((s) => s.href === pathname) ? pathname : ""}
+        onChange={(event) => router.push(event.target.value as Route)}
+      >
+        <option value="" disabled>
+          Bereich wählen
+        </option>
+        {SECTIONS.map((section) => (
+          <option key={section.href} value={section.href}>
+            {section.label}
+          </option>
+        ))}
+      </select>
       {SECTIONS.map((section) => {
         const active = pathname === section.href;
         return (

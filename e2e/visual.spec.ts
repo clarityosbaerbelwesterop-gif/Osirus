@@ -29,6 +29,24 @@ const openRunDetails = async (page: Page) => {
 };
 
 const SHOTS: Shot[] = [
+  {
+    name: "agents-welcome",
+    surface: "agents-chat-empty",
+    viewport: "desktop",
+    theme: "light",
+  },
+  {
+    name: "agents-welcome-mobile",
+    surface: "agents-chat-empty",
+    viewport: "phone",
+    theme: "dark",
+  },
+  {
+    name: "agents-conversation",
+    surface: "agents-thread",
+    viewport: "desktop",
+    theme: "dark",
+  },
   { name: "bots-hub", surface: "agents", viewport: "desktop", theme: "light" },
   {
     name: "bots-hub-mobile-dark",
@@ -160,6 +178,8 @@ for (const shot of SHOTS) {
       reducedMotion: "reduce",
     });
     await mockApis(page);
+    if (shot.surface === "agents-chat-empty")
+      await page.clock.setFixedTime(new Date(2026, 11, 15, 10));
     await openSurface(page, shot.surface);
     await shot.prepare?.(page);
     await page.evaluate(() => document.fonts.ready);

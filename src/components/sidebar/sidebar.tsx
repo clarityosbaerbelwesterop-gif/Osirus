@@ -16,7 +16,7 @@ import {
   Pin,
   PinOff,
   Plug,
-  Plus,
+  SquarePen,
   Search,
   Settings,
   ShieldCheck,
@@ -114,7 +114,7 @@ function NavLink({
       title={collapsed ? item.label : undefined}
       onClick={onNavigate}
     >
-      <item.icon size={17} aria-hidden="true" />
+      <item.icon size={18} aria-hidden="true" />
       {collapsed ? (
         count ? (
           <span className="nav-dot" aria-hidden="true" />
@@ -457,7 +457,7 @@ export function SidebarContent({
         <IconButton
           className="sidebar-new-icon"
           label={newLabel}
-          icon={Plus}
+          icon={SquarePen}
           disabled={shell.chat?.running}
           onClick={newTask}
         />
@@ -469,11 +469,11 @@ export function SidebarContent({
             onClick={newTask}
             disabled={shell.chat?.running}
           >
-            <Plus size={16} aria-hidden="true" />
+            <SquarePen size={18} aria-hidden="true" />
             {newLabel}
           </button>
           <label className="sidebar-search">
-            <Search size={15} aria-hidden="true" />
+            <Search size={18} aria-hidden="true" />
             <span className="sr-only">Verlauf durchsuchen</span>
             <input
               type="search"
