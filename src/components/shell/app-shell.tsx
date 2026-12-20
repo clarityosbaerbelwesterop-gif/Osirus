@@ -1,12 +1,16 @@
 "use client";
 
 import { Tooltip } from "@base-ui/react/tooltip";
+import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { completeTour } from "@/app/app/actions";
 import { SidebarContent, Sidebar } from "../sidebar/sidebar";
 import { Sheet } from "../ui/sheet";
-import { OnboardingTour } from "./onboarding-tour";
 import { ShellProvider, useShell, type ShellData } from "./shell-context";
+
+const OnboardingTour = dynamic(() =>
+  import("./onboarding-tour").then((m) => m.OnboardingTour),
+);
 
 function MobileNav() {
   const shell = useShell();

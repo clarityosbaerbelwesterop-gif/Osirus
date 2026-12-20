@@ -13,9 +13,10 @@
 }
 
 .topbar-name {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: 550;
+  letter-spacing: -0.02em;
 }
 
 /* Connection cards */
@@ -257,6 +258,9 @@
   align-items: start;
 }
 
+.settings-nav .settings-picker {
+  display: none;
+}
 .settings-nav {
   position: sticky;
   top: 0;
@@ -335,29 +339,17 @@
     gap: var(--space-4);
   }
 
-  /* Wrap instead of scrolling sideways: every section, and the current one,
-     stays visible on a phone. */
   .settings-nav {
     position: static;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    padding-bottom: var(--space-3);
-    border-bottom: 1px solid var(--color-border);
   }
-
   .settings-nav a {
-    flex: none;
-    min-height: 36px;
-    padding: 0 var(--space-2-5);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-full);
+    display: none;
   }
-
-  .settings-nav a[aria-current="page"] {
-    border-color: transparent;
+  .settings-nav .settings-picker {
+    display: block;
+    min-height: 44px;
+    font-size: 1rem;
   }
-
   .settings-rows > div {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
