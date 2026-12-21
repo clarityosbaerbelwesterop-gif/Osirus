@@ -45,6 +45,26 @@ export type ChatMessage = {
     status: "pending" | "running" | "done" | "failed" | "denied";
     error: string | null;
   };
+  /** The reads a bot ran on its own for this answer; never their output. */
+  toolSteps?: ToolStepView[];
+  /**
+   * A bot's card: the reads it ran, and the actions that wait for (or got)
+   * the person's approval. Never the tool output.
+   */
+  toolBundle?: {
+    id: string;
+    status: "pending" | "running" | "settled";
+    steps: ToolStepView[];
+    actions: Array<NonNullable<ChatMessage["toolRequest"]>>;
+  };
+};
+
+type ToolStepView = {
+  id: string;
+  label: string;
+  reason: string;
+  status: "done" | "failed";
+  error: string | null;
 };
 
 export function isUuid(value: string | null | undefined): value is string {
@@ -115,6 +135,48 @@ export function toChatMessage(row: MessageRow): ChatMessage | null {
     ...(meta.toolRequest && typeof meta.toolRequest === "object"
       ? { toolRequest: toolRequestView(meta.toolRequest) }
       : {}),
+    ...(Array.isArray(meta.toolSteps) && meta.toolSteps.length
+      ? { toolSteps: toolStepsView(meta.toolSteps) }
+      : {}),
+    ...(meta.toolBundle && typeof meta.toolBundle === "object"
+      ? { toolBundle: toolBundleView(meta.toolBundle) }
+      : {}),
+  };
+}
+
+function toolStepsView(value: readonly unknown[]): ToolStepView[] {
+  return value
+    .filter((entry): entry is Record<string, unknown> =>
+      Boolean(entry && typeof entry === "object"),
+    )
+    .slice(0, 16)
+    .map((row) => ({
+      id: String(row.id ?? ""),
+      label: String(row.label ?? "Werkzeug").slice(0, 160),
+      reason: String(row.reason ?? "").slice(0, 200),
+      status: row.status === "failed" ? "failed" : "done",
+      error: typeof row.error === "string" ? row.error.slice(0, 240) : null,
+    }));
+}
+
+/** The stored card without any tool output, which stays on the server. */
+function toolBundleView(value: object): NonNullable<ChatMessage["toolBundle"]> {
+  const row = value as Record<string, unknown>;
+  const status = String(row.status ?? "pending");
+  return {
+    id: String(row.id ?? ""),
+    status: (["pending", "running", "settled"].includes(status)
+      ? status
+      : "pending") as NonNullable<ChatMessage["toolBundle"]>["status"],
+    steps: Array.isArray(row.steps) ? toolStepsView(row.steps) : [],
+    actions: Array.isArray(row.actions)
+      ? row.actions
+          .filter((entry): entry is object =>
+            Boolean(entry && typeof entry === "object"),
+          )
+          .slice(0, 16)
+          .map(toolRequestView)
+      : [],
   };
 }
 
@@ -144,13 +206,15 @@ function toolRequestView(
  * newest answer of a run of assistant messages is shown and sent as context.
  */
 export function collapseRegenerations<
-  T extends { role: string; toolRequest?: unknown },
+  T extends { role: string; toolRequest?: unknown; toolBundle?: unknown },
 >(messages: readonly T[]) {
-  // A bot's tool request is its own step, not an earlier draft: it stays.
+  // A bot's tool request or card is its own step, not an earlier draft: it
+  // stays.
   return messages.filter(
     (message, index) =>
       message.role !== "assistant" ||
       Boolean(message.toolRequest) ||
+      Boolean(message.toolBundle) ||
       messages[index + 1]?.role !== "assistant",
   );
 }

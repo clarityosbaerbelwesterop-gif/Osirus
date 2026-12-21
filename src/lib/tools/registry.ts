@@ -70,6 +70,12 @@ export type ToolDefinition<Input = unknown, Output = unknown> = {
    * given for one version of a tool never covers a changed one.
    */
   definitionFingerprint?: string;
+  /**
+   * MCP only: the person confirmed in the tool review that this tool only
+   * reads. A bot may then call it without asking. Effect and risk stay as
+   * they are for every other caller, and a changed definition voids it.
+   */
+  confirmedReadOnly?: boolean;
   inputSchema: z.ZodType<Input>;
   run(input: Input, context: ToolContext): Promise<Output>;
 };

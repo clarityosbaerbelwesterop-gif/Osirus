@@ -5,16 +5,26 @@ import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
 import { botRecollectionTurns, getAgent } from "@/lib/agents/store";
 import { recollectionPrompt } from "@/lib/agents/recollection";
 import {
+  autoRuns,
   botToolCatalog,
+  loadToolBundle,
   loadToolRequest,
-  newToolRequest,
+  newToolBundle,
+  runBotTool,
   toolMaterial,
 } from "@/lib/agents/bot-tools";
+import { planBotWork, toolPlanWorthwhile } from "@/lib/agents/bot-tool-call";
 import {
-  planBotToolCall,
-  publicToolRequest,
-  toolPlanWorthwhile,
-} from "@/lib/agents/bot-tool-call";
+  WORK_LIMITS,
+  bundleSummary,
+  publicToolBundle,
+  publicToolStep,
+  toolErrorText,
+  workMaterial,
+  type BotToolStep,
+  type PlannedCall,
+} from "@/lib/agents/bot-tool-plan";
+import { runWorkLoop } from "@/lib/agents/bot-work-loop";
 import { isSmallTalk } from "@/lib/runtime/small-talk";
 import {
   computerMaterial,
@@ -386,29 +396,32 @@ async function answerChat({
   const context = reuseTurn
     ? turns.slice(0, turns.lastIndexOf(lastUser!))
     : turns;
-  // MCP for bots: planning a tool call is a model call of its own. It runs
-  // while the material is gathered instead of after it, and not at all for
-  // small talk, so it no longer delays every bot answer.
+  // Tools for bots: the first round of the work loop is a model call of its
+  // own. It runs while the material is gathered instead of after it, and
+  // not at all for small talk, so it does not delay every bot answer.
   const planPending: Promise<{
     catalog: Awaited<ReturnType<typeof botToolCatalog>>;
-    planned: Awaited<ReturnType<typeof planBotToolCall>>;
+    first: PlannedCall[];
   } | null> =
     bot && !body.regenerate && !body.toolMessageId && !isSmallTalk(body.message)
       ? botToolCatalog(identity)
           .then(async (catalog) => ({
             catalog,
-            planned:
+            first:
               catalog.length && toolPlanWorthwhile(body.message, catalog)
-                ? await planBotToolCall({
+                ? await planBotWork({
                     identity,
                     sessionId,
                     models: candidates,
                     botName: bot.name,
                     message: body.message,
                     catalog,
+                    steps: [],
+                    left: WORK_LIMITS.steps,
+                    autoRuns,
                     signal: work.signal,
-                  })
-                : null,
+                  }).catch(() => [])
+                : [],
           }))
           .catch(() => null)
       : Promise.resolve(null);
@@ -443,55 +456,23 @@ async function answerChat({
     });
   }
 
-  // MCP for bots: a decided request feeds this answer; otherwise a bot with
-  // reviewed tools may ask for one call first, which the person approves.
-  const decided =
+  // Tools for bots: a decided card (or an older single request) feeds this
+  // answer. Otherwise the work loop below may read first and collect the
+  // actions on a card the person approves.
+  const [decidedBundle, decided] =
     bot && body.toolMessageId
-      ? await loadToolRequest(identity, sessionId, body.toolMessageId).catch(
-          () => null,
-        )
-      : null;
+      ? await Promise.all([
+          loadToolBundle(identity, sessionId, body.toolMessageId).catch(
+            () => null,
+          ),
+          loadToolRequest(identity, sessionId, body.toolMessageId).catch(
+            () => null,
+          ),
+        ])
+      : [null, null];
   const plan = await planPending;
-  if (bot && plan) {
-    const { catalog, planned } = plan;
-    if (catalog.length) {
-      if (planned) {
-        const tool = catalog.find((entry) => entry.id === planned.toolId)!;
-        const toolRequest = newToolRequest(planned, tool);
-        const saved = await saveChatMessage(identity, {
-          sessionId,
-          role: "assistant",
-          content: `Ich würde dafür „${toolRequest.label}“ nutzen: ${toolRequest.reason} Gibst du den Aufruf frei?`,
-          metadata: { surface: "ai", botId: bot.id, toolRequest },
-        });
-        const events = [
-          {
-            type: "start",
-            sessionId,
-            title:
-              existing?.title ?? body.message.replace(/\s+/g, " ").slice(0, 80),
-            created: !existing,
-            cached: false,
-          },
-          {
-            type: "tool_request",
-            messageId: saved.id,
-            request: publicToolRequest(toolRequest),
-          },
-          { type: "done", messageId: saved.id, latencyMs: 0 },
-        ];
-        return new Response(
-          events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
-          {
-            headers: {
-              "Content-Type": "text/event-stream; charset=utf-8",
-              "Cache-Control": "no-store, no-transform",
-            },
-          },
-        );
-      }
-    }
-  }
+  const toolWork =
+    bot && plan && plan.catalog.length && plan.first.length ? plan : null;
 
   // Ordered for the providers' prompt cache (prompt-cache.ts): what stays
   // the same from turn to turn first (system prompt, the bot's memory, the
@@ -522,7 +503,10 @@ async function answerChat({
       : []),
     { label: "material", text: material.prompt },
     { label: "repository", text: repositories },
-    { label: "werkzeug", text: toolMaterial(decided) },
+    {
+      label: "werkzeug",
+      text: decidedBundle ? workMaterial(decidedBundle) : toolMaterial(decided),
+    },
   ];
   const assemble = () =>
     cacheFriendlyMessages({
@@ -539,6 +523,7 @@ async function answerChat({
     Boolean(bot) &&
     !body.regenerate &&
     !body.toolMessageId &&
+    !toolWork &&
     computerWorthwhile(body.message);
   // The answer cache: this instance's memory first, then the store every
   // instance shares for a day (answer-store.ts). A sample prompt Osirus
@@ -557,7 +542,7 @@ async function answerChat({
         ref: candidates[0].ref,
         messages,
       });
-  const cacheable = !body.regenerate && !computerWanted;
+  const cacheable = !body.regenerate && !computerWanted && !toolWork;
   let hit = cacheable ? cachedAnswer(cacheKey) : null;
   if (cacheable && !hit) {
     const stored = await loadStoredAnswer(identity, cacheKey, shared).catch(
@@ -644,6 +629,120 @@ async function answerChat({
     });
     if (material.sources.length)
       send({ type: "sources", sources: material.sources });
+
+    // The work loop: reads the person allowed run now, shown live; actions
+    // end it on a card, and the answer comes once the person decided.
+    let toolSteps: BotToolStep[] = [];
+    if (toolWork && bot) {
+      const { catalog } = toolWork;
+      const byId = new Map(catalog.map((tool) => [tool.id, tool]));
+      const loop = await runWorkLoop(toolWork.first, {
+        plan: (steps, left) =>
+          planBotWork({
+            identity,
+            sessionId,
+            models: candidates,
+            botName: bot.name,
+            message: body.message,
+            catalog,
+            steps,
+            left,
+            autoRuns,
+            signal: work.signal,
+          }),
+        read: (call, signal) => {
+          const tool = byId.get(call.toolId);
+          if (!tool) throw new Error("tool_missing");
+          return runBotTool(
+            identity,
+            tool,
+            call.arguments,
+            signal,
+            WORK_LIMITS.resultChars,
+          );
+        },
+        autoRuns: (toolId) => {
+          const tool = byId.get(toolId);
+          return tool ? autoRuns(tool) : false;
+        },
+        labelOf: (toolId) => (byId.get(toolId)?.title ?? toolId).slice(0, 160),
+        newId: () => crypto.randomUUID(),
+        errorText: toolErrorText,
+        onStep: (event) =>
+          send({
+            type: "tool_step",
+            step: publicToolStep(
+              event.phase === "running"
+                ? { ...event.step, status: "running" as const }
+                : event.step,
+            ),
+          }),
+        signal: work.signal,
+      });
+      toolSteps = loop.steps;
+      console.info(
+        JSON.stringify({
+          event: "bot.work_loop",
+          steps: loop.steps.length,
+          actions: loop.actions.length,
+          stoppedBy: loop.stoppedBy,
+        }),
+      );
+      if (loop.actions.length) {
+        const bundle = newToolBundle({
+          steps: loop.steps,
+          actions: loop.actions,
+          catalog,
+        });
+        let cardId: string | null = null;
+        try {
+          const saved = await saveChatMessage(identity, {
+            sessionId,
+            role: "assistant",
+            content: bundleSummary(bundle),
+            metadata: {
+              surface: "ai",
+              botId: bot.id,
+              // The card carries its reads; their output stays here.
+              toolBundle: bundle,
+            },
+          });
+          cardId = saved.id;
+          send({
+            type: "tool_bundle",
+            messageId: saved.id,
+            bundle: publicToolBundle(bundle),
+          });
+        } catch (error) {
+          console.error(
+            "chat.stream tool card failed",
+            error instanceof Error ? error.name : "unknown",
+          );
+          send({
+            type: "error",
+            code: "internal",
+            message: chatErrorMessage("internal"),
+          });
+        }
+        if (cardId) send({ type: "done", messageId: cardId, latencyMs: 0 });
+        if (!closed) {
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+            // client gone
+          }
+        }
+        return;
+      }
+      if (loop.steps.length) {
+        turnContext.push({
+          label: "werkzeug",
+          text: workMaterial({ steps: loop.steps }),
+        });
+        messages = assemble();
+      }
+    }
 
     let computerSteps: ComputerStep[] = [];
     let folderSaved: Promise<boolean> | undefined;
@@ -964,6 +1063,10 @@ async function answerChat({
             sources: shownSources.length ? shownSources : undefined,
             computer: computerSteps.length
               ? computerSteps.map(publicStep)
+              : undefined,
+            // What the bot read for this answer, without the tool output.
+            toolSteps: toolSteps.length
+              ? toolSteps.map(publicToolStep)
               : undefined,
             // The files the bot's computer produced, offered as downloadable
             // artifacts under the answer.

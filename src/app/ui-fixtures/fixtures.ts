@@ -779,6 +779,8 @@ export function connectionsFixture() {
               enabled: true,
               reviewedAt: minutes(60, now),
               risk: "high" as const,
+              readsOnly: true,
+              serverSaysReads: true,
             },
             {
               id: "9e3a4f5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b",
@@ -788,6 +790,8 @@ export function connectionsFixture() {
               enabled: false,
               reviewedAt: null,
               risk: "high" as const,
+              readsOnly: false,
+              serverSaysReads: true,
             },
             {
               id: "0f4b5a6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c",
@@ -797,6 +801,7 @@ export function connectionsFixture() {
               enabled: false,
               reviewedAt: null,
               risk: "high" as const,
+              readsOnly: false,
             },
           ],
         },

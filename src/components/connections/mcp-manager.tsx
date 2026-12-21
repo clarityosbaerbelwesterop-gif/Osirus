@@ -21,7 +21,9 @@ import { ConnectionCard } from "./connection-card";
 // The MCP manager: add a server, test it, review what it offers, and choose
 // which tools Osirus may use. Descriptions come from the server and are shown
 // as untrusted. Every MCP tool is high risk and asks before each call; the
-// server has no say in that.
+// server has no say in that. The one exception is the person's own: an
+// allowed tool they confirm as "only reads" may be called by a bot without
+// a card while it works on a message.
 
 async function send(url: string, method: string, body?: unknown) {
   const response = await fetch(url, {
@@ -475,7 +477,39 @@ function ServerCard({ server }: { server: McpServerView }) {
                       Eingaben: {tool.parameters.join(", ")}
                     </p>
                   ) : null}
-                  <Badge tone="danger">Hohes Risiko · fragt jedes Mal</Badge>
+                  {tool.enabled && tool.readsOnly ? (
+                    <Badge tone="accent">
+                      Liest nur · Bots nutzen es ohne Rückfrage
+                    </Badge>
+                  ) : (
+                    <Badge tone="danger">Hohes Risiko · fragt jedes Mal</Badge>
+                  )}
+                  {tool.enabled ? (
+                    <label className="tool-reads">
+                      <input
+                        type="checkbox"
+                        checked={tool.readsOnly}
+                        disabled={busy !== null}
+                        onChange={(event) =>
+                          void run(`reads:${tool.id}`, () =>
+                            send(`${base}/tools/${tool.id}`, "PATCH", {
+                              readsOnly: event.target.checked,
+                            }),
+                          )
+                        }
+                      />
+                      <span>
+                        Als nur lesend bestätigen: Bots dürfen es ohne Rückfrage
+                        nutzen
+                      </span>
+                    </label>
+                  ) : null}
+                  {tool.serverSaysReads && !tool.readsOnly ? (
+                    <p className="subtle tool-params">
+                      Laut Server liest dieses Werkzeug nur. Prüfe das, bevor du
+                      es bestätigst.
+                    </p>
+                  ) : null}
                   {tool.flagged ? (
                     <Badge tone="warning">
                       Beschreibung wollte dem Agenten Anweisungen geben
