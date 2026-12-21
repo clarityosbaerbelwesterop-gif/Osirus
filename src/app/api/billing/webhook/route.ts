@@ -8,7 +8,7 @@ import {
   userExists,
   userIdForCustomer,
 } from "@/lib/billing/store";
-import { planForPrice, stripe } from "@/lib/billing/stripe";
+import { osirusPriceIds, planForPrice, stripe } from "@/lib/billing/stripe";
 import {
   handleInvoicePaid,
   handleStripeEvent,
@@ -56,16 +56,15 @@ export async function POST(request: Request) {
   try {
     if (isInvoiceEvent(event.type)) {
       // The models' share of this payment goes to the providers.
-      const [{ currentSubscription }, funding] = await Promise.all([
-        import("@/lib/billing/store"),
-        import("@/lib/billing/provider-funding"),
-      ]);
+      const funding = await import("@/lib/billing/provider-funding");
+      // Read once per event, and only when an invoice has lines to match.
+      let prices: Promise<Record<string, string | undefined>> | undefined;
       const result = await handleInvoicePaid(event, {
         claimEvent,
         releaseEvent,
         userIdForCustomer,
-        planForUser: async (userId) =>
-          (await currentSubscription(userId))?.plan ?? null,
+        planForPrice: async (priceId) =>
+          planForPrice(priceId, await (prices ??= osirusPriceIds())),
         recordFunding: (invoice) =>
           funding.recordInvoiceFunding(
             invoice,

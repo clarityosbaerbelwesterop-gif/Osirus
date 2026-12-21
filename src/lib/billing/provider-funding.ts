@@ -138,20 +138,26 @@ export type FundingSummary = {
   transferredCents: number;
   owedCents: number;
   failedCents: number;
+  /** Not yet with a provider, however old: owed plus failed. */
+  openCents: number;
 };
 
 /** The last `days` days of model shares, for the owner overview. */
 export async function fundingSummary(days: number): Promise<FundingSummary> {
-  const rows = await querySystem<{
-    status: string;
-    cents: string | number | null;
-  }>(
-    `select status, coalesce(sum(model_share_cents), 0) as cents
-       from osirus.provider_funding
-      where created_at > now() - make_interval(days => $1::int)
-      group by status`,
-    [days],
-  );
+  const [rows, open] = await Promise.all([
+    querySystem<{ status: string; cents: string | number | null }>(
+      `select status, coalesce(sum(model_share_cents), 0) as cents
+         from osirus.provider_funding
+        where created_at > now() - make_interval(days => $1::int)
+        group by status`,
+      [days],
+    ),
+    querySystem<{ cents: string | number | null }>(
+      `select coalesce(sum(model_share_cents), 0) as cents
+         from osirus.provider_funding
+        where status in ('owed', 'failed')`,
+    ),
+  ]);
   const by = (status: string) =>
     Number(rows.find((row) => row.status === status)?.cents ?? 0);
   const transferredCents = by("transferred");
@@ -163,5 +169,27 @@ export async function fundingSummary(days: number): Promise<FundingSummary> {
     transferredCents,
     owedCents,
     failedCents,
+    openCents: Number(open[0]?.cents ?? 0),
   };
 }
+
+/**
+ * The owner topped the providers up by hand: every open share counts as
+ * passed on. Returns what was closed.
+ */
+export async function settleOpenFunding(now = new Date()) {
+  const rows = await querySystem<{ model_share_cents: number }>(
+    `update osirus.provider_funding
+        set status = 'transferred', transfer_id = $1, error = null,
+            updated_at = now()
+      where status in ('owed', 'failed')
+      returning model_share_cents`,
+    [`manual:${now.toISOString().slice(0, 10)}`],
+  );
+  return {
+    rows: rows.length,
+    cents: rows.reduce((sum, row) => sum + Number(row.model_share_cents), 0),
+  };
+}
+
+export { providerSplit } from "./provider-funding-split";

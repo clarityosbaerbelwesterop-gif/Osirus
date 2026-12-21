@@ -69,7 +69,8 @@ export type InvoiceDeps = {
   claimEvent(id: string, type: string): Promise<boolean>;
   releaseEvent(id: string): Promise<void>;
   userIdForCustomer(customerId: string): Promise<string | null>;
-  planForUser(userId: string): Promise<string | null>;
+  /** The Osirus plan a Stripe price id sells; null for any other price. */
+  planForPrice(priceId: string): Promise<string | null>;
   recordFunding(invoice: {
     id: string;
     amountPaidCents: number;
@@ -80,9 +81,50 @@ export type InvoiceDeps = {
 };
 
 /**
- * invoice.paid: the models' share of what was just paid goes to the
- * providers (billing/provider-funding.ts). Once per invoice; a failure
- * releases the event so Stripe's retry records it.
+ * The part of a paid invoice that bought an Osirus plan: the plan of its
+ * largest Osirus line, and amount_paid in proportion to those lines. Null
+ * when no line has an Osirus price; another product sold on the same
+ * Stripe account funds no model provider. Subscription invoices carry
+ * their few lines in the event (Stripe embeds up to ten).
+ */
+export async function osirusPartOfInvoice(
+  invoice: Pick<Stripe.Invoice, "amount_paid" | "lines">,
+  planForPrice: (priceId: string) => Promise<string | null>,
+): Promise<{ plan: string; amountPaidCents: number } | null> {
+  let totalCents = 0;
+  let osirusCents = 0;
+  let plan: string | null = null;
+  let planCents = 0;
+  for (const line of invoice.lines?.data ?? []) {
+    const amount = Number(line.amount ?? 0);
+    totalCents += amount;
+    const price = line.pricing?.price_details?.price;
+    const priceId = typeof price === "string" ? price : price?.id;
+    const linePlan = priceId ? await planForPrice(priceId) : null;
+    if (!linePlan) continue;
+    osirusCents += amount;
+    if (plan === null || amount > planCents) {
+      plan = linePlan;
+      planCents = amount;
+    }
+  }
+  if (plan === null) return null;
+  const paid = Math.max(0, Number(invoice.amount_paid ?? 0));
+  const part =
+    osirusCents <= 0
+      ? 0
+      : totalCents > osirusCents
+        ? Math.round((paid * osirusCents) / totalCents)
+        : paid;
+  return { plan, amountPaidCents: Math.min(paid, part) };
+}
+
+/**
+ * invoice.paid: the models' share of what an Osirus plan just earned goes
+ * to the providers (billing/provider-funding.ts). The plan is the one the
+ * invoice sold, not the customer's plan today (an upgrade's proration, a
+ * cancelled plan's last invoice). Once per invoice; a failure releases the
+ * event so Stripe's retry records it.
  */
 export async function handleInvoicePaid(
   event: Stripe.Event,
@@ -92,15 +134,16 @@ export async function handleInvoicePaid(
     return { handled: false, reason: "duplicate_event" };
   try {
     const invoice = event.data.object as Stripe.Invoice;
+    const part = await osirusPartOfInvoice(invoice, deps.planForPrice);
+    if (!part) return { handled: false, reason: "not_osirus" };
     const customerId = idOf(invoice.customer as string | { id: string });
     const userId = customerId ? await deps.userIdForCustomer(customerId) : null;
-    const plan = userId ? await deps.planForUser(userId) : null;
     const result = await deps.recordFunding({
       id: invoice.id ?? event.id,
-      amountPaidCents: Number(invoice.amount_paid ?? 0),
+      amountPaidCents: part.amountPaidCents,
       currency: String(invoice.currency ?? "eur"),
       userId,
-      plan,
+      plan: part.plan,
     });
     return {
       handled: result.recorded,

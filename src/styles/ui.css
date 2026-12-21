@@ -901,3 +901,14 @@
 .spacer {
   flex: 1;
 }
+
+/* Owner view: the open model share, its top-up links and the settle button. */
+.funding-open {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin-top: 8px;
+}
+.funding-open p {
+  margin: 0;
+}

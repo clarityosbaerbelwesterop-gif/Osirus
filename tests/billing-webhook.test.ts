@@ -379,10 +379,42 @@ describe("stripe webhook route", () => {
       await (await deliver(event("charge.refunded", { id: "ch_1" }))).json(),
     ).toMatchObject({ handled: false, reason: "ignored_event_type" });
     // invoice.paid is handled (the models' share, provider-funding.ts); an
-    // invoice that paid nothing records nothing.
+    // invoice without a line selling an Osirus plan records nothing.
     expect(
       await (await deliver(event("invoice.paid", { id: "in_1" }))).json(),
-    ).toMatchObject({ handled: false, reason: "nothing_paid" });
+    ).toMatchObject({ handled: false, reason: "not_osirus" });
+  });
+
+  it("records the models' share of an invoice that sold a plan", async () => {
+    // Arrange
+    const paid = event("invoice.paid", {
+      id: "in_pro_1",
+      customer: "cus_pro_paid",
+      amount_paid: 2000,
+      currency: "eur",
+      lines: {
+        data: [
+          {
+            amount: 2000,
+            pricing: {
+              type: "price_details",
+              price_details: { price: PRICES.STRIPE_PRICE_PRO, product: "p" },
+            },
+          },
+        ],
+      },
+    });
+
+    // Act
+    const result = await (await deliver(paid)).json();
+
+    // Assert
+    expect(result).toMatchObject({ handled: true, status: "owed" });
+    const [row] = await db.raw<{ plan: string; model_share_cents: number }>(
+      `select plan, model_share_cents from osirus.provider_funding
+        where stripe_invoice_id = 'in_pro_1'`,
+    );
+    expect(row).toEqual({ plan: "pro", model_share_cents: 1167 });
   });
 
   it("releases the event claim when processing fails so Stripe can retry", async () => {

@@ -56,6 +56,7 @@ const resolvedPriceCache = new Map<PaidPlan, string>();
 export async function resolvePriceId(
   plan: PaidPlan,
   prices: Record<string, string | undefined> = priceEnv(),
+  options: { provision?: boolean } = {},
 ): Promise<string | null> {
   const fromEnv = priceIdFor(plan, prices);
   if (fromEnv) return fromEnv;
@@ -74,6 +75,7 @@ export async function resolvePriceId(
       resolvedPriceCache.set(plan, existing.data[0].id);
       return existing.data[0].id;
     }
+    if (options.provision === false) return null;
     const cfg = BILLING_CONFIG.plans[plan];
     const search = await s.products.search({
       query: `metadata['osirus_plan']:'${plan}'`,
@@ -98,6 +100,23 @@ export async function resolvePriceId(
   } catch {
     return null;
   }
+}
+
+/**
+ * Every paid plan's price id, keyed like the STRIPE_PRICE_* variables: from
+ * the env, else by lookup key. Never creates a price (a webhook only reads).
+ */
+export async function osirusPriceIds(): Promise<
+  Record<string, string | undefined>
+> {
+  const entries = await Promise.all(
+    PAID_PLANS.map(async (plan) => [
+      BILLING_CONFIG.plans[plan].priceEnv ?? plan,
+      (await resolvePriceId(plan, priceEnv(), { provision: false })) ??
+        undefined,
+    ]),
+  );
+  return Object.fromEntries(entries);
 }
 
 /** The plan a Stripe price id belongs to; null for an unknown price. */

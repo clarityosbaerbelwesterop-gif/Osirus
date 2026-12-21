@@ -16,8 +16,13 @@ vi.mock("@/lib/db/client", () => ({
     holder.db!.querySystem(text, params),
 }));
 
-const { fundingSummary, modelShareCents, recordInvoiceFunding } =
-  await import("@/lib/billing/provider-funding");
+const {
+  fundingSummary,
+  modelShareCents,
+  providerSplit,
+  recordInvoiceFunding,
+  settleOpenFunding,
+} = await import("@/lib/billing/provider-funding");
 const { handleInvoicePaid } = await import("@/lib/billing/webhook");
 
 let db: TestDatabase;
@@ -30,6 +35,12 @@ beforeAll(async () => {
 afterAll(async () => {
   await db?.close();
   delete process.env.OSIRUS_PROVIDER_FUNDING;
+});
+
+/** An invoice line selling a Stripe price, as the API sends it. */
+const line = (price: string, amount: number) => ({
+  amount,
+  pricing: { type: "price_details", price_details: { price, product: "p" } },
 });
 
 const invoice = (id: string, cents = 2000) => ({
@@ -129,7 +140,8 @@ describe("invoice.paid", () => {
         claimed.delete(id);
       },
       userIdForCustomer: async () => "user-1",
-      planForUser: async () => "developer",
+      planForPrice: async (priceId: string) =>
+        priceId === "price_dev" ? "developer" : null,
       recordFunding,
     };
     const event = {
@@ -141,6 +153,7 @@ describe("invoice.paid", () => {
           customer: "cus_1",
           amount_paid: 5000,
           currency: "eur",
+          lines: { data: [line("price_dev", 5000)] },
         },
       },
     } as unknown as Stripe.Event;
@@ -170,5 +183,125 @@ describe("invoice.paid", () => {
     expect(duplicate).toEqual({ handled: false, reason: "duplicate_event" });
     expect(failing).toBe("db down");
     expect(claimed.has("evt_2")).toBe(false);
+  });
+});
+
+describe("which part of a paid invoice funds the models", () => {
+  const plans: Record<string, string> = {
+    price_pro: "pro",
+    price_u100: "ultra_100",
+  };
+  const deps = (
+    recordFunding: (invoice: unknown) => Promise<{ recorded: boolean }>,
+  ) => ({
+    claimEvent: async () => true,
+    releaseEvent: async () => undefined,
+    userIdForCustomer: async () => "user-1",
+    planForPrice: async (priceId: string) => plans[priceId] ?? null,
+    recordFunding,
+  });
+  const paid = (id: string, amountPaid: number, lines: unknown[]) =>
+    ({
+      id: `evt_${id}`,
+      type: "invoice.paid",
+      data: {
+        object: {
+          id,
+          customer: "cus_1",
+          amount_paid: amountPaid,
+          currency: "eur",
+          lines: { data: lines },
+        },
+      },
+    }) as unknown as Stripe.Event;
+
+  it("funds nothing for an invoice that sold no Osirus plan", async () => {
+    // Arrange
+    const recordFunding = vi.fn(async () => ({ recorded: true }));
+
+    // Act
+    const result = await handleInvoicePaid(
+      paid("in_shop", 9900, [line("price_tshirt", 9900)]),
+      deps(recordFunding),
+    );
+
+    // Assert
+    expect(result).toEqual({ handled: false, reason: "not_osirus" });
+    expect(recordFunding).not.toHaveBeenCalled();
+  });
+
+  it("takes the plan the invoice sold and only its Osirus part", async () => {
+    // Arrange
+    const recordFunding = vi.fn(async () => ({ recorded: true }));
+
+    // Act: an upgrade with its proration, and a mixed invoice.
+    await handleInvoicePaid(
+      paid("in_upgrade", 9000, [
+        line("price_pro", -1000),
+        line("price_u100", 10000),
+      ]),
+      deps(recordFunding),
+    );
+    await handleInvoicePaid(
+      paid("in_mixed", 15000, [
+        line("price_u100", 10000),
+        line("price_tshirt", 5000),
+      ]),
+      deps(recordFunding),
+    );
+
+    // Assert
+    expect(recordFunding).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ amountPaidCents: 9000, plan: "ultra_100" }),
+    );
+    expect(recordFunding).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ amountPaidCents: 10000, plan: "ultra_100" }),
+    );
+  });
+});
+
+describe("settling what the owner topped up by hand", () => {
+  it("counts every open share however old, and closes them all", async () => {
+    // Arrange: one share from two months ago is still open.
+    delete process.env.OSIRUS_PROVIDER_FUNDING;
+    await recordInvoiceFunding(invoice("in_old"), null);
+    await db.raw(
+      `update osirus.provider_funding
+          set created_at = now() - interval '60 days'
+        where stripe_invoice_id = 'in_old'`,
+    );
+    const before = await fundingSummary(30);
+
+    // Act
+    const settled = await settleOpenFunding(new Date("2026-12-16T12:00:00Z"));
+    const after = await fundingSummary(30);
+
+    // Assert
+    expect(before.openCents).toBe(before.owedCents + before.failedCents + 1167);
+    expect(settled).toEqual({ rows: 3, cents: before.openCents });
+    expect(after.openCents).toBe(0);
+    const ids = await db.raw<{ transfer_id: string }>(
+      `select distinct transfer_id from osirus.provider_funding
+        where stripe_invoice_id in ('in_old', 'in_manual', 'in_fail')`,
+    );
+    expect(ids).toEqual([{ transfer_id: "manual:2026-12-16" }]);
+  });
+});
+
+describe("splitting an open amount between the providers", () => {
+  it("follows where the models ran this week", () => {
+    expect(providerSplit(10000, { openrouter: 30, unorouter: 10 })).toEqual({
+      openrouterCents: 7500,
+      unorouterCents: 2500,
+    });
+  });
+
+  it("sends everything to OpenRouter before anything ran", () => {
+    expect(providerSplit(1167, { openrouter: 0, unorouter: 0 })).toEqual({
+      openrouterCents: 1167,
+      unorouterCents: 0,
+    });
   });
 });

@@ -1,6 +1,9 @@
+import { settleProviderFunding } from "@/app/app/actions";
 import { LOW_CREDIT_DAYS, type Economics } from "@/lib/billing/economics";
+import { providerSplit } from "@/lib/billing/provider-funding-split";
 import { MIN_FUNDED_USD } from "@/lib/gateway/provider-credit";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 
 const eur = (value: number) =>
   value.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -123,23 +126,10 @@ export function EconomicsPanel({
             </td>
           </tr>
           <tr>
-            <th scope="row">Weitergabe an Anbieter (30 Tage)</th>
+            <th scope="row">Weitergabe an Anbieter</th>
             <td>
               {data.funding ? (
-                <>
-                  {eur(data.funding.shareCents / 100)} Modellanteil aus
-                  Zahlungen: {eur(data.funding.transferredCents / 100)}{" "}
-                  automatisch übertragen,{" "}
-                  {eur(
-                    (data.funding.owedCents + data.funding.failedCents) / 100,
-                  )}{" "}
-                  offen.{" "}
-                  {data.funding.mode === "stripe_issuing" ? (
-                    <Badge tone="success">Automatisch</Badge>
-                  ) : (
-                    <Badge>Von Hand</Badge>
-                  )}
-                </>
+                <FundingCell funding={data.funding} data={data} />
               ) : (
                 "Noch keine Zahlungen erfasst"
               )}
@@ -155,5 +145,59 @@ export function EconomicsPanel({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * The models' share of what customers paid, and what is still to be passed
+ * on: split by where the models ran this week, with the top-up pages and a
+ * way to close it once topped up by hand.
+ */
+function FundingCell({
+  funding,
+  data,
+}: {
+  funding: NonNullable<Economics["funding"]>;
+  data: Economics;
+}) {
+  const split = providerSplit(funding.openCents, {
+    openrouter: data.spentWeekUsd,
+    unorouter: data.uno?.spentWeekUsd ?? 0,
+  });
+  return (
+    <>
+      {eur(funding.shareCents / 100)} Modellanteil aus Zahlungen der letzten 30
+      Tage, davon {eur(funding.transferredCents / 100)} übertragen.{" "}
+      {funding.mode === "stripe_issuing" ? (
+        <Badge tone="success">Automatisch</Badge>
+      ) : (
+        <Badge>Von Hand</Badge>
+      )}
+      {funding.openCents > 0 ? (
+        <form action={settleProviderFunding} className="funding-open">
+          <p>
+            Offen: {eur(funding.openCents / 100)}. Vorschlag nach dem Verbrauch
+            der letzten 7 Tage: OpenRouter {eur(split.openrouterCents / 100)},
+            UnoRouter {eur(split.unorouterCents / 100)}.
+          </p>
+          <p>
+            <a
+              href="https://openrouter.ai/settings/credits"
+              target="_blank"
+              rel="noreferrer"
+            >
+              OpenRouter aufladen
+            </a>{" "}
+            ·{" "}
+            <a href="https://unorouter.com" target="_blank" rel="noreferrer">
+              UnoRouter aufladen
+            </a>
+          </p>
+          <Button type="submit" size="sm">
+            Als aufgeladen markieren
+          </Button>
+        </form>
+      ) : null}
+    </>
   );
 }

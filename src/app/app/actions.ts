@@ -24,3 +24,17 @@ export async function completeTour() {
     );
   }
 }
+
+/**
+ * Owner only: the open model shares were topped up at the providers by
+ * hand (Einstellungen → Modelle). Anyone else changes nothing.
+ */
+export async function settleProviderFunding() {
+  const user = await loadAuthUser();
+  const { isOwnerEmail } = await import("@/lib/gateway/access");
+  if (!user || !isOwnerEmail(user.email, user.emailVerified)) return;
+  const { settleOpenFunding } = await import("@/lib/billing/provider-funding");
+  await settleOpenFunding();
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath("/app/settings/models");
+}
