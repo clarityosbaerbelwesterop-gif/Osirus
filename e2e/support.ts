@@ -31,6 +31,7 @@ export const SURFACES = [
   "agents-usage",
   "agents-thread",
   "agents-room",
+  "agents-tool-card",
   "agents-group",
   "history",
   "agent-archive",

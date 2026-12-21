@@ -54,7 +54,13 @@ import { TopBar } from "../shell/top-bar";
 import { cx } from "../ui/cx";
 import type { Activity } from "./bot-computer-drawer";
 import { ShareDialog } from "./share-dialog";
-import { readChatStream, type ComputerStepView } from "./sse";
+import {
+  readChatStream,
+  type ComputerStepView,
+  type ToolBundleView,
+  type ToolStepView,
+} from "./sse";
+import type { ToolDecisionInput } from "./tool-work";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
 
 const VoiceRoom = dynamic(() =>
@@ -65,6 +71,11 @@ const BotComputerDrawer = dynamic(() =>
 );
 const ComputerActivity = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.ComputerActivity),
+);
+// Loaded once a bot works with tools: most chats never show either.
+const ToolSteps = dynamic(() => import("./tool-work").then((m) => m.ToolSteps));
+const ToolBundleCard = dynamic(() =>
+  import("./tool-work").then((m) => m.ToolBundleCard),
 );
 
 export type AgentsChatMessage = {
@@ -81,6 +92,10 @@ export type AgentsChatMessage = {
   attachments?: Array<{ id: string; filename: string }>;
   /** A bot asks to use one of the person's MCP tools. */
   toolRequest?: ToolRequestView;
+  /** The reads a bot ran on its own for this answer. */
+  toolSteps?: ToolStepView[];
+  /** A bot's card: actions that wait for (or got) the person's approval. */
+  toolBundle?: ToolBundleView;
   /** Commands the bot ran on its own cloud computer for this answer. */
   computer?: ComputerStepView[];
   /** Files the bot's computer produced, offered as downloadable artifacts. */
@@ -379,6 +394,10 @@ export const MessageView = memo(function MessageView(props: {
   onRegenerate: () => void;
   onHandoff: (text: string) => void;
   onToolDecision: (messageId: string, approve: boolean) => void;
+  onBundleDecision?: (
+    messageId: string,
+    decisions: ToolDecisionInput[],
+  ) => void;
 }) {
   const { message } = props;
   const [copied, setCopied] = useState(false);
@@ -399,7 +418,12 @@ export const MessageView = memo(function MessageView(props: {
       </div>
     );
   }
-  const waiting = message.streaming && !message.content && !message.reasoning;
+  const waiting =
+    message.streaming &&
+    !message.content &&
+    !message.reasoning &&
+    !message.toolSteps?.length &&
+    !message.toolBundle;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(message.content);
@@ -432,6 +456,15 @@ export const MessageView = memo(function MessageView(props: {
       </div>
       <div className="ac-assistant">
         {props.botName ? <p className="ac-bot-name">{props.botName}</p> : null}
+        {/* What the bot looked up comes first: it happened before it thought. */}
+        {message.toolSteps?.length && !message.toolBundle ? (
+          <ToolSteps
+            steps={message.toolSteps}
+            live={Boolean(
+              message.streaming && !message.content && !message.reasoning,
+            )}
+          />
+        ) : null}
         {message.reasoning ? (
           <Thinking
             text={message.reasoning}
@@ -461,7 +494,15 @@ export const MessageView = memo(function MessageView(props: {
         message.computerFiles?.length ? (
           <ComputerActivity activity={message} />
         ) : null}
-        {message.toolRequest ? (
+        {message.toolBundle ? (
+          <ToolBundleCard
+            bundle={message.toolBundle}
+            disabled={props.busy || message.id.startsWith("pending-")}
+            onDecide={(decisions) =>
+              props.onBundleDecision?.(message.id, decisions)
+            }
+          />
+        ) : message.toolRequest ? (
           <ToolRequestCard
             request={message.toolRequest}
             disabled={props.busy || message.id.startsWith("pending-")}
@@ -516,7 +557,10 @@ export const MessageView = memo(function MessageView(props: {
             ) : null}
           </div>
         ) : null}
-        {!message.streaming && message.content && !message.toolRequest ? (
+        {!message.streaming &&
+        message.content &&
+        !message.toolRequest &&
+        !message.toolBundle ? (
           <div className="ac-actions">
             <button
               type="button"
@@ -1097,6 +1141,30 @@ export function AgentsChat(props: {
           } else if (event.type === "tool_request") {
             const request = event.request;
             patch((message) => ({ ...message, toolRequest: request }));
+          } else if (event.type === "tool_step") {
+            const step = event.step;
+            patch((message) => {
+              const steps = message.toolSteps ?? [];
+              const at = steps.findIndex((entry) => entry.id === step.id);
+              return {
+                ...message,
+                searching: false,
+                toolSteps:
+                  at < 0
+                    ? [...steps, step]
+                    : steps.map((entry, index) =>
+                        index === at ? step : entry,
+                      ),
+              };
+            });
+          } else if (event.type === "tool_bundle") {
+            const bundle = event.bundle;
+            patch((message) => ({
+              ...message,
+              searching: false,
+              toolSteps: undefined,
+              toolBundle: bundle,
+            }));
           } else if (event.type === "computer") {
             if ("step" in event) {
               const step = event.step;
@@ -1332,6 +1400,94 @@ export function AgentsChat(props: {
       return;
     }
     if (question)
+      void send(question.content, {
+        regenerate: true,
+        toolMessageId: messageId,
+      });
+  };
+
+  // The person decides a bot's card: the approved actions run once each,
+  // then the bot answers the same question with what came of them.
+  const decideBundle = async (
+    messageId: string,
+    decisions: ToolDecisionInput[],
+  ) => {
+    if (busy || !sessionId) return;
+    const index = messages.findIndex((message) => message.id === messageId);
+    const bundle = messages[index]?.toolBundle;
+    if (!bundle || bundle.status !== "pending") return;
+    const question = messages
+      .slice(0, Math.max(0, index))
+      .reverse()
+      .find((message) => message.role === "user");
+    const update = (next: (current: ToolBundleView) => ToolBundleView) =>
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === messageId && message.toolBundle
+            ? { ...message, toolBundle: next(message.toolBundle) }
+            : message,
+        ),
+      );
+    const byId = new Map(decisions.map((entry) => [entry.id, entry]));
+    const failRunning = (error: string) =>
+      update((current) => ({
+        ...current,
+        status: "settled",
+        actions: current.actions.map((action) =>
+          action.status === "running"
+            ? { ...action, status: "failed", error }
+            : action,
+        ),
+      }));
+    update((current) => ({
+      ...current,
+      status: "running",
+      actions: current.actions.map((action) => {
+        const decision = byId.get(action.id);
+        return decision?.approve
+          ? {
+              ...action,
+              status: "running",
+              arguments: decision.arguments ?? action.arguments,
+            }
+          : { ...action, status: "denied" };
+      }),
+    }));
+    // Nothing else is sent while the card runs: the answer follows it.
+    setBusy(true);
+    let settled = false;
+    try {
+      const response = await fetch("/api/chat/tool", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          messageId,
+          bundleId: bundle.id,
+          decisions,
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        bundle?: ToolBundleView;
+        message?: string;
+      } | null;
+      if (response.ok && body?.bundle) {
+        const next = body.bundle;
+        update(() => next);
+        settled = true;
+      } else {
+        failRunning(
+          body?.message ?? "Die Freigabe konnte nicht gespeichert werden.",
+        );
+      }
+    } catch {
+      failRunning(
+        "Keine Verbindung. Lade den Chat neu, um zu sehen, was ausgeführt wurde.",
+      );
+    } finally {
+      setBusy(false);
+    }
+    if (settled && question)
       void send(question.content, {
         regenerate: true,
         toolMessageId: messageId,
@@ -1636,7 +1792,8 @@ export function AgentsChat(props: {
           busy={busy || uploading}
           transcript={transcript}
           notice={
-            latestActivity?.toolRequest?.status === "pending"
+            latestActivity?.toolRequest?.status === "pending" ||
+            latestActivity?.toolBundle?.status === "pending"
               ? "Öffne den Chat, um die Anfrage zu prüfen."
               : latestActivity?.error
           }
@@ -1797,6 +1954,7 @@ export function AgentsChat(props: {
                 onRegenerate={regenerate}
                 onHandoff={handoff}
                 onToolDecision={decideTool}
+                onBundleDecision={decideBundle}
               />
             ))}
           </div>

@@ -67,9 +67,11 @@ type ToolRow = {
     parameters?: string[];
     fingerprint?: string;
     flagged?: boolean;
+    effectHint?: "reads" | "writes" | null;
   } | null;
   enabled: boolean;
   reviewed_at: Date | string | null;
+  reads_only: boolean;
 };
 
 /** A path segment that reads like a key rather than a word or an id. */
@@ -151,7 +153,8 @@ export async function listMcpServers(
     ),
     queryAs<ToolRow>(
       identity.userId,
-      `select id, server_id, name, description, input_schema, enabled, reviewed_at
+      `select id, server_id, name, description, input_schema, enabled,
+              reviewed_at, reads_only
          from osirus.mcp_server_tools
         where workspace_id = $1::uuid
         order by name`,
@@ -196,6 +199,10 @@ export async function listMcpServers(
         reviewedAt: iso(tool.reviewed_at),
         risk: "high" as const,
         ...(tool.input_schema?.flagged ? { flagged: true } : {}),
+        readsOnly: tool.reads_only === true,
+        ...(tool.input_schema?.effectHint === "reads"
+          ? { serverSaysReads: true }
+          : {}),
       })),
     };
   });
@@ -271,7 +278,8 @@ export async function setMcpServerEnabled(
 
 /**
  * Enable or disable one tool. Enabling records who reviewed it and when; the
- * database refuses an enabled tool without a review.
+ * database refuses an enabled tool without a review. Disabling also ends a
+ * "only reads" confirmation: switched on again, the tool asks again.
  */
 export async function setMcpToolEnabled(
   identity: ProductIdentity,
@@ -282,7 +290,8 @@ export async function setMcpToolEnabled(
     `update osirus.mcp_server_tools
         set enabled = $4,
             reviewed_by = case when $4 then $5::uuid else reviewed_by end,
-            reviewed_at = case when $4 then now() else reviewed_at end
+            reviewed_at = case when $4 then now() else reviewed_at end,
+            reads_only = case when $4 then reads_only else false end
       where id = $1::uuid and server_id = $2::uuid and workspace_id = $3::uuid
       returning id`,
     [
@@ -292,6 +301,27 @@ export async function setMcpToolEnabled(
       input.enabled,
       identity.userId,
     ],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Confirm (or take back) that one enabled, reviewed tool only reads. A bot
+ * may then call it on its own; everything else it does still waits for an
+ * approval. False when the tool is not enabled: there is nothing to confirm.
+ */
+export async function setMcpToolReadsOnly(
+  identity: ProductIdentity,
+  input: { serverId: string; toolId: string; readsOnly: boolean },
+) {
+  const rows = await queryAs<{ id: string }>(
+    identity.userId,
+    `update osirus.mcp_server_tools
+        set reads_only = $4
+      where id = $1::uuid and server_id = $2::uuid and workspace_id = $3::uuid
+        and enabled and reviewed_at is not null
+      returning id`,
+    [input.toolId, input.serverId, identity.workspaceId, input.readsOnly],
   );
   return rows.length > 0;
 }
@@ -336,7 +366,8 @@ export async function checkMcpServer(identity: ProductIdentity, id: string) {
     const latency = Date.now() - started;
     const existing = await queryAs<ToolRow>(
       identity.userId,
-      `select id, server_id, name, description, input_schema, enabled, reviewed_at
+      `select id, server_id, name, description, input_schema, enabled,
+              reviewed_at, reads_only
          from osirus.mcp_server_tools where server_id = $1::uuid`,
       [row.id],
     );
@@ -352,6 +383,7 @@ export async function checkMcpServer(identity: ProductIdentity, id: string) {
         parameters: tool.parameters,
         fingerprint: tool.fingerprint,
         flagged: tool.flagged,
+        effectHint: tool.effectHint ?? null,
       });
       if (!previous) {
         added += 1;
@@ -382,12 +414,18 @@ export async function checkMcpServer(identity: ProductIdentity, id: string) {
         JSON.stringify(previous.input_schema?.parameters ?? []) ===
           JSON.stringify(tool.parameters);
       if (known === tool.fingerprint || legacyUnchanged) {
-        if (!known)
+        const hint = tool.effectHint ?? null;
+        if (!known || (previous.input_schema?.effectHint ?? null) !== hint)
           await queryAs(
             identity.userId,
-            `update osirus.mcp_server_tools set input_schema = $2::jsonb
+            // The server's hint is not part of the fingerprint. When it now
+            // says the tool writes, a "only reads" confirmation ends: the
+            // person decides again with what the server says now.
+            `update osirus.mcp_server_tools
+                set input_schema = $2::jsonb,
+                    reads_only = reads_only and not $3
               where id = $1::uuid`,
-            [previous.id, stored],
+            [previous.id, stored, hint === "writes"],
           );
         continue;
       }
@@ -396,7 +434,8 @@ export async function checkMcpServer(identity: ProductIdentity, id: string) {
         identity.userId,
         `update osirus.mcp_server_tools
             set description = $2, input_schema = $3::jsonb,
-                enabled = false, reviewed_at = null, reviewed_by = null
+                enabled = false, reviewed_at = null, reviewed_by = null,
+                reads_only = false
           where id = $1::uuid`,
         [previous.id, tool.description, stored],
       );
@@ -475,7 +514,8 @@ async function voidReview(
   const rows = await queryAs<{ organization_id: string }>(
     identity.userId,
     `update osirus.mcp_server_tools
-        set enabled = false, reviewed_at = null, reviewed_by = null
+        set enabled = false, reviewed_at = null, reviewed_by = null,
+            reads_only = false
       where server_id = $1::uuid and name = $2 and workspace_id = $3::uuid
       returning organization_id`,
     [serverId, toolName, identity.workspaceId],
@@ -510,6 +550,7 @@ export async function mcpToolsForWorkspace(
       tool_description: string;
       parameters: string[] | null;
       fingerprint: string | null;
+      reads_only: boolean;
     }
   >(
     identity.userId,
@@ -518,7 +559,8 @@ export async function mcpToolsForWorkspace(
             s.last_latency_ms, s.last_error,
             t.name as tool_name, t.description as tool_description,
             coalesce((select array_agg(value) from jsonb_array_elements_text(t.input_schema -> 'parameters')), '{}') as parameters,
-            t.input_schema ->> 'fingerprint' as fingerprint
+            t.input_schema ->> 'fingerprint' as fingerprint,
+            t.reads_only
        from osirus.mcp_server_tools t
        join osirus.mcp_servers s on s.id = t.server_id
       where t.workspace_id = $1::uuid
@@ -544,6 +586,11 @@ export async function mcpToolsForWorkspace(
         arms: ALL_ARMS,
         onChanged: () => voidReview(identity, row.id, row.tool_name),
       });
-      return tool as ToolDefinition;
+      // Still external and high risk: only a bot's work loop reads this,
+      // to call a confirmed read without a card.
+      return {
+        ...tool,
+        confirmedReadOnly: row.reads_only === true,
+      } as ToolDefinition;
     });
 }

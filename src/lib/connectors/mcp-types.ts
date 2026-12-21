@@ -11,6 +11,13 @@ export type McpToolView = {
   risk: "high";
   /** The server's description tried to instruct the agent. Shown as a warning. */
   flagged?: boolean;
+  /**
+   * The person confirmed that this tool only reads: a bot may call it on its
+   * own. Ends when the tool is switched off or changes.
+   */
+  readsOnly: boolean;
+  /** The server says the tool only reads (a suggestion, never trusted). */
+  serverSaysReads?: boolean;
 };
 
 export type McpServerView = {

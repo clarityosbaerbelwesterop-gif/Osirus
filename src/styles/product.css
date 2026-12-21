@@ -187,6 +187,29 @@
   overflow-wrap: anywhere;
 }
 
+/* "Only reads": the person's own confirmation that a bot may call it. */
+.tool-reads {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.tool-reads input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.tool-reads input:disabled {
+  cursor: default;
+}
+
 /* Switch: a styled native checkbox with role="switch" */
 
 .switch {

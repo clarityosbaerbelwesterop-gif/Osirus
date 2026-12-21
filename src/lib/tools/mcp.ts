@@ -31,6 +31,8 @@ const toolSchema = z.object({
   name: z.string().min(1).max(128),
   description: z.string().optional(),
   inputSchema: z.unknown().optional(),
+  // Read on its own (effectHint): a malformed value must not drop the tool.
+  annotations: z.unknown().optional(),
 });
 
 const listResponseSchema = z.object({
@@ -64,7 +66,25 @@ export type DiscoveredTool = {
    * the server says about the tool changes it and voids the review.
    */
   fingerprint: string;
+  /**
+   * What the server's annotations claim: "reads" (readOnlyHint and not
+   * destructive), "writes" (readOnlyHint false or destructiveHint), or null.
+   * A suggestion on the review screen only; nothing trusts it.
+   */
+  effectHint?: "reads" | "writes" | null;
 };
+
+/** See DiscoveredTool.effectHint. */
+export function effectHint(annotations: unknown): "reads" | "writes" | null {
+  if (!annotations || typeof annotations !== "object") return null;
+  const { readOnlyHint, destructiveHint } = annotations as Record<
+    string,
+    unknown
+  >;
+  if (readOnlyHint === false || destructiveHint === true) return "writes";
+  if (readOnlyHint === true) return "reads";
+  return null;
+}
 
 /** JSON with object keys sorted, so equal values hash equally. */
 function canonicalJson(value: unknown): string {
@@ -375,6 +395,7 @@ export async function discoverTools(input: {
       parameters: parameterNames(tool.inputSchema),
       flagged: injectionSuspected(tool.description),
       fingerprint: toolFingerprint(tool),
+      effectHint: effectHint(tool.annotations),
     });
   }
   return tools;

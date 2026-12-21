@@ -2,35 +2,85 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { ProductIdentity } from "../auth/bootstrap";
 import { queryAs } from "../db/client";
-import { asPromptContext, type ToolDefinition } from "../tools/registry";
 import {
+  asPromptContext,
+  needsApproval,
+  type ToolDefinition,
+} from "../tools/registry";
+import {
+  WORK_LIMITS,
   parseToolPlan,
   toolErrorText,
   toolPlanMessages,
+  type BotToolBundle,
   type BotToolRequest,
+  type BotToolStep,
   type PlannedCall,
 } from "./bot-tool-plan";
 
-// MCP for bots.
+// Tools for bots.
 //
 // A bot answers in a streaming chat, so it cannot pause mid-answer for an
-// approval the way a runtime task does. Instead the turn is split:
+// approval the way a runtime task does. Instead a turn works in a loop
+// (bot-work-loop.ts) before it answers:
 //
-//   1. Before answering, one short model call decides whether one of the
-//      workspace's reviewed MCP tools is needed, and with which input.
-//   2. If so, the bot answers with a request card instead of text. Nothing
-//      has run: an MCP tool reaches outside Osirus, so the person approves
-//      the exact call, as everywhere else.
-//   3. Approved, the call runs with the person's own server connection and
-//      the result (fenced as untrusted data) becomes material for the bot's
-//      real answer. Declined, the bot answers without it.
+//   1. A short model call plans up to three calls from the person's tools.
+//   2. Reads run at once, shown live: built-in reads, and MCP tools the
+//      person confirmed as "only reads". Their output (fenced as untrusted
+//      data) goes to the next planning call, a few rounds at most.
+//   3. Anything that changes something or reaches other people is not run.
+//      The turn ends on one card with all of them; the person approves the
+//      ones they want, as shown or corrected, and each runs once.
+//   4. The bot then answers with what was read and what ran.
+//
+// An older message may still carry a single request (toolRequest); it is
+// answered the same way, one call at a time.
 //
 // Tools are the person's own: mcpToolsForWorkspace reads only this
 // workspace's servers, behind row-level security. No operator credential
 // is ever used.
 
-export type { BotToolRequest, PlannedCall };
+export type { BotToolBundle, BotToolRequest, BotToolStep, PlannedCall };
 export { parseToolPlan, toolPlanMessages };
+
+/**
+ * Whether a bot may call this tool without asking. Only reads: a built-in
+ * read (a GitHub listing, a file), or an MCP tool the person confirmed as
+ * read-only in the tool review. An MCP tool stays "reaches outside" by its
+ * definition; the server cannot declare itself harmless.
+ */
+export function autoRuns(tool: ToolDefinition) {
+  if (tool.trust === "mcp") return tool.confirmedReadOnly === true;
+  return tool.effect === "read" && !needsApproval(tool);
+}
+
+/** Runs one call with the person's own connection; the fenced result. */
+export async function runBotTool(
+  identity: Pick<ProductIdentity, "organizationId" | "workspaceId">,
+  tool: ToolDefinition,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  chars = RESULT_CHARS,
+) {
+  const startedAt = Date.now();
+  const parsed = tool.inputSchema.safeParse(args);
+  if (!parsed.success) throw new Error("invalid_input");
+  const data = await tool.run(parsed.data, {
+    runId: randomUUID(),
+    stageId: randomUUID(),
+    armId: "general",
+    organizationId: identity.organizationId,
+    workspaceId: identity.workspaceId,
+    signal,
+  });
+  return asPromptContext({
+    toolId: tool.id,
+    ok: true,
+    untrusted: true,
+    latencyMs: Date.now() - startedAt,
+    data,
+  }).slice(0, chars);
+}
 
 /** Reviewed, enabled MCP tools of this workspace; empty on any failure. */
 export async function botToolCatalog(
@@ -204,29 +254,16 @@ export async function decideToolRequest(
         "Das Werkzeug hat sich seit der Anfrage geändert. Frage erneut, damit die Freigabe zur aktuellen Version passt.",
     };
   } else {
-    const startedAt = Date.now();
     try {
-      const parsed = tool.inputSchema.safeParse(request.arguments);
-      if (!parsed.success) throw new Error("invalid_input");
-      const data = await tool.run(parsed.data, {
-        runId: randomUUID(),
-        stageId: randomUUID(),
-        armId: "general",
-        organizationId: identity.organizationId,
-        workspaceId: identity.workspaceId,
-        signal: AbortSignal.timeout(20_000),
-      });
-      const rendered = asPromptContext({
-        toolId: tool.id,
-        ok: true,
-        untrusted: true,
-        latencyMs: Date.now() - startedAt,
-        data,
-      });
       finished = {
         ...request,
         status: "done",
-        result: rendered.slice(0, RESULT_CHARS),
+        result: await runBotTool(
+          identity,
+          tool,
+          request.arguments,
+          AbortSignal.timeout(20_000),
+        ),
       };
     } catch (error) {
       finished = {
@@ -250,4 +287,196 @@ export function toolMaterial(request: BotToolRequest | null) {
   if (request.status === "denied")
     return `\n\n[Werkzeug ${request.label}] Die Person hat den Aufruf abgelehnt. Antworte ohne ihn und schlage ihn nicht erneut vor.`;
   return "";
+}
+
+// The bot's work loop (bot-work-loop.ts) collects the actions of one turn
+// on one card: the person approves the ones they want, as shown or edited,
+// and each runs once.
+
+/** A card for the actions a turn planned, with the reads that came first. */
+export function newToolBundle(input: {
+  steps: BotToolStep[];
+  actions: PlannedCall[];
+  catalog: ToolDefinition[];
+}): BotToolBundle {
+  return {
+    id: randomUUID(),
+    status: "pending",
+    steps: input.steps,
+    actions: input.actions.flatMap((call) => {
+      const tool = input.catalog.find((entry) => entry.id === call.toolId);
+      return tool ? [newToolRequest(call, tool)] : [];
+    }),
+  };
+}
+
+/** The card on one message of this person's thread, or null. */
+export async function loadToolBundle(
+  identity: ProductIdentity,
+  sessionId: string,
+  messageId: string,
+): Promise<BotToolBundle | null> {
+  const rows = await queryAs<Row>(
+    identity.userId,
+    `select m.id, m.metadata
+       from osirus.messages m
+       join osirus.sessions s on s.id = m.session_id
+      where m.id = $1::uuid and m.session_id = $2::uuid
+        and s.workspace_id = $3::uuid and m.role = 'assistant'`,
+    [messageId, sessionId, identity.workspaceId],
+  );
+  const bundle = rows[0]?.metadata?.toolBundle;
+  return bundle && typeof bundle === "object" && "actions" in bundle
+    ? (bundle as BotToolBundle)
+    : null;
+}
+
+async function saveToolBundle(
+  identity: ProductIdentity,
+  messageId: string,
+  bundle: BotToolBundle,
+) {
+  await queryAs(
+    identity.userId,
+    `update osirus.messages
+        set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('toolBundle', $2::jsonb)
+      where id = $1::uuid and workspace_id = $3::uuid`,
+    [messageId, JSON.stringify(bundle), identity.workspaceId],
+  );
+}
+
+/** "pending" to `next` in one statement; true when this caller won. */
+async function claimToolBundle(
+  identity: ProductIdentity,
+  messageId: string,
+  bundleId: string,
+  next: BotToolBundle,
+) {
+  const rows = await queryAs<{ id: string }>(
+    identity.userId,
+    `update osirus.messages
+        set metadata = metadata || jsonb_build_object('toolBundle', $2::jsonb)
+      where id = $1::uuid and workspace_id = $3::uuid
+        and metadata->'toolBundle'->>'id' = $4
+        and metadata->'toolBundle'->>'status' = 'pending'
+      returning id`,
+    [messageId, JSON.stringify(next), identity.workspaceId, bundleId],
+  );
+  return rows.length === 1;
+}
+
+export type ToolDecision = {
+  id: string;
+  approve: boolean;
+  /** The input as the person last saw and possibly edited it. */
+  arguments?: Record<string, unknown>;
+};
+
+const EDITED_INPUT_CHARS = 8_000;
+
+/**
+ * Decide a card. Each approved action runs once, in the order planned,
+ * with the input the person approved; the rest are recorded as not run. A
+ * card that is not pending any more (a double click, a second tab) is
+ * returned as it is now and runs nothing.
+ */
+export async function decideToolBundle(
+  identity: ProductIdentity,
+  input: {
+    sessionId: string;
+    messageId: string;
+    bundleId: string;
+    decisions: ToolDecision[];
+  },
+): Promise<BotToolBundle | null> {
+  const bundle = await loadToolBundle(
+    identity,
+    input.sessionId,
+    input.messageId,
+  );
+  if (!bundle || bundle.id !== input.bundleId) return null;
+  if (bundle.status !== "pending") return bundle;
+  const decided = new Map(input.decisions.map((entry) => [entry.id, entry]));
+  const running: BotToolBundle = {
+    ...bundle,
+    status: "running",
+    actions: bundle.actions.map((action) => {
+      const decision = decided.get(action.id);
+      if (!decision?.approve) return { ...action, status: "denied" as const };
+      const edited = decision.arguments;
+      const usable =
+        edited &&
+        typeof edited === "object" &&
+        !Array.isArray(edited) &&
+        JSON.stringify(edited).length <= EDITED_INPUT_CHARS;
+      // The approval is for the input as shown; an edit is that input.
+      return {
+        ...action,
+        arguments: usable ? edited : action.arguments,
+        status: "running" as const,
+      };
+    }),
+  };
+  if (!(await claimToolBundle(identity, input.messageId, bundle.id, running))) {
+    return (
+      (await loadToolBundle(identity, input.sessionId, input.messageId)) ??
+      bundle
+    );
+  }
+  const catalog = running.actions.some((action) => action.status === "running")
+    ? await botToolCatalog(identity)
+    : [];
+  const actions = [...running.actions];
+  for (let index = 0; index < actions.length; index += 1) {
+    const action = actions[index]!;
+    if (action.status !== "running") continue;
+    const tool = catalog.find((entry) => entry.id === action.toolId);
+    if (!tool) {
+      actions[index] = {
+        ...action,
+        status: "failed",
+        error:
+          "Dieses Werkzeug ist nicht mehr freigegeben oder der Server ist aus.",
+      };
+    } else if (
+      action.definitionFingerprint !== undefined &&
+      tool.definitionFingerprint !== action.definitionFingerprint
+    ) {
+      actions[index] = {
+        ...action,
+        status: "failed",
+        error:
+          "Das Werkzeug hat sich seit der Anfrage geändert. Frage erneut, damit die Freigabe zur aktuellen Version passt.",
+      };
+    } else {
+      try {
+        actions[index] = {
+          ...action,
+          status: "done",
+          result: await runBotTool(
+            identity,
+            tool,
+            action.arguments,
+            AbortSignal.timeout(WORK_LIMITS.callMs),
+            WORK_LIMITS.resultChars,
+          ),
+        };
+      } catch (error) {
+        actions[index] = {
+          ...action,
+          status: "failed",
+          error: toolErrorText(error),
+        };
+      }
+    }
+    // Saved after every action: a cut-off request leaves an honest record
+    // of what already ran.
+    await saveToolBundle(identity, input.messageId, {
+      ...running,
+      actions,
+    }).catch(() => undefined);
+  }
+  const settled: BotToolBundle = { ...running, status: "settled", actions };
+  await saveToolBundle(identity, input.messageId, settled);
+  return settled;
 }

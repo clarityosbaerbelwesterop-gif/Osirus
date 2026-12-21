@@ -260,6 +260,87 @@ export default async function FixturePage({
           />
         </AppShell>
       );
+    case "agents-tool-card":
+      // A bot's work on one message: two reads ran on their own, two
+      // actions wait on one card.
+      return (
+        <AppShell data={shell}>
+          <AgentsChat
+            initialThread={{
+              sessionId: "66666666-6666-4666-8666-666666666666",
+              title: "Anna antworten",
+              messages: [
+                {
+                  id: "t1",
+                  role: "user",
+                  content:
+                    "Schau in mein Postfach und antworte Anna, dass Dienstag passt. Leg ihre Mail danach ab.",
+                },
+                {
+                  id: "6f1e2d3c-4b5a-4968-8778-695a4b3c2d1e",
+                  role: "assistant",
+                  botId: bots[0].id,
+                  content:
+                    "Ich habe 2 Sachen nachgesehen. 2 Aktionen warten auf deine Freigabe.",
+                  toolBundle: {
+                    id: "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
+                    status: "pending",
+                    steps: [
+                      {
+                        id: "s1",
+                        label: "mail: Nachrichten suchen",
+                        reason: "Annas letzte Mail finden.",
+                        status: "done",
+                        error: null,
+                      },
+                      {
+                        id: "s2",
+                        label: "kalender: Termine lesen",
+                        reason: "Prüfen, ob Dienstag frei ist.",
+                        status: "done",
+                        error: null,
+                      },
+                    ],
+                    actions: [
+                      {
+                        id: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+                        label: "mail: Antwort senden",
+                        arguments: {
+                          to: "anna@example.com",
+                          subject: "Re: Termin nächste Woche",
+                          text: "Hallo Anna,\n\nDienstag um 10 Uhr passt mir gut. Bis dann!\n\nBärbel",
+                        },
+                        reason: "Anna zusagen, dass Dienstag passt.",
+                        status: "pending",
+                        error: null,
+                      },
+                      {
+                        id: "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a",
+                        label: "mail: Nachricht ablegen",
+                        arguments: {
+                          messageId: "msg-4711",
+                          folder: "Erledigt",
+                        },
+                        reason: "Annas Mail danach ablegen.",
+                        status: "pending",
+                        error: null,
+                      },
+                    ],
+                  },
+                },
+              ],
+            }}
+            bots={bots}
+            greetingName="Bärbel"
+            room={{
+              network: "internet",
+              bot: bots[0],
+              role: "Assistenz",
+              conversations: [],
+            }}
+          />
+        </AppShell>
+      );
     case "agents-group":
       return (
         <AppShell data={shell}>

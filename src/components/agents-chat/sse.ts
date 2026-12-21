@@ -15,6 +15,33 @@ export type ComputerArtifactView = {
   size: number | null;
 };
 
+/** One read a bot ran on its own while working on a message. */
+export type ToolStepView = {
+  id: string;
+  label: string;
+  reason: string;
+  status: "running" | "done" | "failed";
+  error: string | null;
+};
+
+/** One action on a bot's card; it runs only once the person approves it. */
+export type ToolActionView = {
+  id: string;
+  label: string;
+  arguments: Record<string, unknown>;
+  reason: string;
+  status: "pending" | "running" | "done" | "failed" | "denied";
+  error: string | null;
+};
+
+/** A bot's card: the reads it ran, the actions that wait for approval. */
+export type ToolBundleView = {
+  id: string;
+  status: "pending" | "running" | "settled";
+  steps: ToolStepView[];
+  actions: ToolActionView[];
+};
+
 export type ChatStreamEvent =
   | {
       type: "start";
@@ -44,6 +71,10 @@ export type ChatStreamEvent =
         error: string | null;
       };
     }
+  /** A read the bot runs on its own, as it starts and as it finishes. */
+  | { type: "tool_step"; step: ToolStepView }
+  /** The actions of this turn wait on one card; nothing of them has run. */
+  | { type: "tool_bundle"; messageId: string; bundle: ToolBundleView }
   | { type: "reasoning"; text: string }
   /** The bot's cloud computer: starting up, then each command it ran. */
   | { type: "computer"; phase: "open" | "finished" | "failed" }

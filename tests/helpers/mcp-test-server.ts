@@ -10,6 +10,8 @@ export type TestTool = {
   name: string;
   description?: string;
   inputSchema?: unknown;
+  /** MCP tool annotations (readOnlyHint, destructiveHint, ...). */
+  annotations?: unknown;
 };
 
 export type RecordedRequest = {
