@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -185,26 +185,41 @@ export class Workbench {
   }
 
   /**
-   * Start a job in the background. False where the program does not run: a
-   * detached start that fails would go unnoticed.
+   * Run a job in the background and wait for its end. Both go out at the
+   * same moment: the job leaves its ticket when it is under way, and the
+   * waiting side looks for that first. Null where the program does not run,
+   * which is settled before: a detached start that fails goes unnoticed.
    */
-  async start(job: Job) {
-    if (this.works === null) await this.call('{"ops":[]}', {});
+  async job(
+    job: Omit<Job, "op" | "ticket">,
+    waitMs: number,
+    signal?: AbortSignal,
+  ) {
+    if (this.works === null) await this.call('{"ops":[]}', { signal });
     const found = await program();
-    const request = JSON.stringify({ ops: [job] });
+    const ticket = randomUUID();
+    const request = JSON.stringify({
+      ops: [{ op: "job_run", ticket, ...job }],
+    });
     if (
       !this.works ||
       !found ||
       !this.handle.startBackground ||
       Buffer.byteLength(request) > MAX_REQUEST_BYTES
     )
-      return false;
-    await this.handle.startBackground({
-      cmd: "env",
-      args: [`../${found.name}`, request],
-      cwd: this.cwd,
-    });
-    return true;
+      return null;
+    const [state] = await Promise.all([
+      this.one<"job_wait">(
+        { op: "job_wait", dir: job.dir, ticket, waitMs },
+        { timeoutMs: waitMs + 30_000, signal },
+      ),
+      this.handle.startBackground({
+        cmd: "env",
+        args: [`../${found.name}`, request],
+        cwd: this.cwd,
+      }),
+    ]);
+    return state;
   }
 
   private async call(

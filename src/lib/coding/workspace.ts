@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   canonicalGithubCloneUrl,
   cloneBranch,
@@ -325,24 +325,19 @@ export class CodingWorkspace {
     timeoutS: number,
     signal?: AbortSignal,
   ): Promise<JobState> {
-    const ticket = randomUUID();
-    const waitMs = (timeoutS + 60) * 1000;
     try {
-      const started = await this.bench.start({
-        op: "job_run",
-        dir,
-        ticket,
-        cmd,
-        args,
-        cwd: within(cwd),
-        timeoutS,
-        outputBytes: JOB_OUTPUT_BYTES,
-        retentionMin: JOB_RETENTION_MIN,
-      });
-      if (!started) return { kind: "lost" };
-      const state = await this.bench.one(
-        { op: "job_wait", dir, ticket, waitMs },
-        { timeoutMs: waitMs + 30_000, signal },
+      const state = await this.bench.job(
+        {
+          dir,
+          cmd,
+          args,
+          cwd: within(cwd),
+          timeoutS,
+          outputBytes: JOB_OUTPUT_BYTES,
+          retentionMin: JOB_RETENTION_MIN,
+        },
+        (timeoutS + 60) * 1000,
+        signal,
       );
       if (signal?.aborted) throw abortedBy(signal);
       if (state?.kind !== "done") return state ?? { kind: "lost" };

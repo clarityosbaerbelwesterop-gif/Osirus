@@ -104,7 +104,7 @@ describe("with the workbench", () => {
     const run = () =>
       workspace.runJob("node", ["-p", "6 * 7"], { key: "stage" });
     await workspace.awaitInstall();
-    expect(await made(run)).toEqual(["start env", "env"]);
+    expect((await made(run)).sort()).toEqual(["env", "start env"]);
     expect(workspace.log.at(-1)).toMatchObject({ exitCode: 0, stdout: "42\n" });
   });
 
