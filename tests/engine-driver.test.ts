@@ -13,6 +13,8 @@ import {
   GRANT_REFRESH_MS,
   RESUME_TEXT,
   RULES_TEXT,
+  STALL_MS,
+  STALLED_TEXT,
   TIME_OVER_TEXT,
   WRAP_UP_MS,
   WRAP_UP_TEXT,
@@ -147,6 +149,8 @@ function fakeEngine() {
     winding: 0,
     /** Whether the session was busy when each prompt came. */
     promptBusy: [] as boolean[],
+    /** Sessions the engine opened itself, for helpers, with their messages. */
+    helpers: {} as Record<string, EngineMessage[]>,
     /** What the engine does when a prompt comes (scripted per test). */
     onPrompt: undefined as undefined | ((text: string) => void),
     client: undefined as unknown as EngineClient,
@@ -179,7 +183,11 @@ function fakeEngine() {
         if (engine.winding === 0) engine.busy = false;
       }
       return engine.busy
-        ? { [`ses_${engine.sessions}`]: { type: "busy" } }
+        ? Object.fromEntries(
+            [`ses_${engine.sessions}`, ...Object.keys(engine.helpers)].map(
+              (id) => [id, { type: "busy" as const }],
+            ),
+          )
         : {};
     },
     asks: async () => engine.asks,
@@ -187,9 +195,9 @@ function fakeEngine() {
       engine.replies.push({ id, reply, message });
       engine.asks = engine.asks.filter((ask) => ask.id !== id);
     },
-    messages: async () => {
+    messages: async (session) => {
       if (engine.missing) throw new EngineSessionMissing();
-      return engine.messages;
+      return engine.helpers[session] ?? engine.messages;
     },
     abort: async (session) => {
       engine.aborted.push(session);
@@ -1135,5 +1143,180 @@ describe("the check of an engine's finished work", () => {
     await drive(run, undefined, { workUntil: START + 5_000, seconds: 120 });
 
     expect(seen).toEqual([true]);
+  });
+});
+
+describe("an engine that hangs", () => {
+  const MINUTE = 60_000;
+  /** At work on a command that shows nothing. */
+  function hanging(command = "npm run dev", timeout?: number) {
+    const engine = fakeEngine();
+    engine.busy = true;
+    const part = bash("b1", command, "running");
+    if (timeout) part.state.input = { command, timeout };
+    engine.messages = [user("u1", TASK), assistant("a1", [part])];
+    return engine;
+  }
+
+  it("is stopped after twelve minutes without anything new, told why, and goes on", async () => {
+    // Arrange: a server in the foreground; told of it, the engine finishes.
+    const engine = hanging();
+    engine.onPrompt = (text) => {
+      if (text !== STALLED_TEXT) return;
+      engine.busy = false;
+      engine.messages = answered("Läuft jetzt im Hintergrund.");
+    };
+    const lines: string[] = [];
+    const run = harness(engine, {
+      deps: {
+        tell: async (line) => {
+          lines.push(line);
+        },
+      },
+    });
+
+    // Act
+    const { outcome } = await drive(run, undefined, { seconds: 3_600 });
+
+    // Assert
+    expect(outcome).toEqual({
+      kind: "complete",
+      answer: "Läuft jetzt im Hintergrund.",
+    });
+    expect(engine.aborted).toEqual(["ses_1"]);
+    expect(engine.promptBusy.at(-1)).toBe(false);
+    expect(lines).toEqual([
+      "Ein Schritt kam nicht voran, Code versucht es anders",
+    ]);
+    const after = run.now() - START;
+    expect(after).toBeGreaterThanOrEqual(STALL_MS);
+    expect(after).toBeLessThan(STALL_MS + 2 * MINUTE);
+  });
+
+  it("gives the run to the loop when it hangs again and got nowhere since", async () => {
+    const engine = hanging();
+    engine.onPrompt = () => {
+      engine.busy = true;
+    };
+    const run = harness(engine);
+
+    const { outcome } = await drive(run, undefined, { seconds: 3_600 });
+
+    expect(outcome).toEqual({ kind: "unavailable", reason: "engine_stalled" });
+    expect(run.now() - START).toBeLessThan(2 * STALL_MS + 3 * MINUTE);
+  });
+
+  it("is counted across slices, but not while nobody watched", async () => {
+    // Arrange: slices of four minutes with an hour's pause after the second.
+    const engine = hanging();
+    const run = harness(engine, { started: false });
+    let state: EngineState | undefined;
+    const slice = async () => {
+      const done = await drive(run, structuredClone(state), { seconds: 240 });
+      state = done.state;
+    };
+
+    // Act
+    await slice();
+    await slice();
+    run.advance(60 * MINUTE);
+    await slice();
+    const early = [...engine.aborted];
+    await slice();
+    await slice();
+
+    // Assert
+    expect(early).toEqual([]);
+    expect(engine.aborted).toEqual(["ses_1"]);
+  });
+
+  it("is not taken for hanging while its command prints or its helper works", async () => {
+    // Arrange: every five minutes something new, here or at the helper.
+    const engine = hanging("npm test");
+    engine.helpers = { ses_help: [user("h1", "Suche die Stelle")] };
+    let polls = 0;
+    const run = harness(engine, {
+      deps: {
+        notes: async () => {
+          polls += 1;
+          const round = Math.floor(polls / 100);
+          const part = engine.messages[1]!.parts[0] as ToolPart;
+          if (round % 2)
+            Object.assign(part.state, { metadata: { output: `${round}` } });
+          else
+            engine.helpers.ses_help = [
+              user("h1", "Suche die Stelle"),
+              assistant(`h${round}`, []),
+            ];
+          return [];
+        },
+      },
+    });
+
+    const { outcome } = await drive(run, undefined, { seconds: 3_600 });
+
+    expect(outcome).toEqual({ kind: "progress" });
+    expect(engine.aborted).toEqual([]);
+  });
+
+  it("gets the time it asked for a long command", async () => {
+    const engine = hanging("npm run build", 30 * MINUTE);
+    const run = harness(engine);
+
+    const { outcome } = await drive(run, undefined, { seconds: 29 * 60 });
+
+    expect(outcome).toEqual({ kind: "progress" });
+    expect(engine.aborted).toEqual([]);
+  });
+
+  it("gets a new process when not even the stop gets through", async () => {
+    const engine = hanging();
+    engine.client.abort = async (session) => {
+      engine.aborted.push(session);
+    };
+    const run = harness(engine);
+
+    await drive(run, undefined, { seconds: 14 * 60 });
+
+    expect(run.starts).toEqual([false, true]);
+    expect(engine.prompts.at(-1)?.text).toBe(STALLED_TEXT);
+  });
+});
+
+describe("a helper the engine gave a part of the work", () => {
+  it("has its calls answered too, with what it wants to run", async () => {
+    // Arrange
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [user("u1", TASK), assistant("a1", [])];
+    engine.helpers = {
+      ses_help: [assistant("h1", [bash("h", "npm run lint", "running")])],
+    };
+    engine.asks = [
+      { ...askFor("ask_h", "call_h", "npm run lint"), sessionID: "ses_help" },
+    ];
+    const calls: unknown[] = [];
+    const run = harness(engine, {
+      deps: {
+        approve: async (call) => {
+          calls.push(call);
+          return "approved";
+        },
+      },
+    });
+
+    // Act
+    await drive(run, undefined, { seconds: 5 });
+
+    // Assert
+    expect(calls).toEqual([
+      {
+        toolId: "workspace.run",
+        input: expect.objectContaining({ args: ["-c", "npm run lint"] }),
+      },
+    ]);
+    expect(engine.replies).toEqual([
+      { id: "ask_h", reply: "once", message: undefined },
+    ]);
   });
 });

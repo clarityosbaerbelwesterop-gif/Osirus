@@ -9,6 +9,11 @@ import type {
 } from "../arms/types";
 import { MemoryOS } from "../memory/os";
 import { providerRefusalOf, refusalDelaySeconds } from "../models/provider";
+import {
+  providerWait,
+  readProviderWait,
+  waitsForProvider,
+} from "./provider-wait";
 import { freeRoleModels } from "../models/free";
 import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
@@ -177,6 +182,8 @@ export const DURABLE_STATE_KEYS: ReadonlySet<string> = new Set([
   "delivery",
   "deliveryProblem",
   "unfinished",
+  // How often in a row the model provider refused (runtime/provider-wait.ts).
+  "providerWait",
 ]);
 
 function durableState(state: Record<string, unknown>) {
@@ -438,6 +445,18 @@ async function executeStage(
   if (guard.leaseLost) {
     return { settled: false, outcome, budget: null };
   }
+
+  // A provider's refusal parks the stage, longer each time it repeats, and
+  // the person reads why nothing moves.
+  if (waitsForProvider(outcome)) {
+    const waiting = providerWait(outcome, readProviderWait(state.providerWait));
+    outcome = waiting.outcome;
+    state.providerWait = waiting.wait;
+    if (waiting.line)
+      await runtime
+        .activity("stage.waiting", waiting.line, {}, "user")
+        .catch(() => undefined);
+  } else delete state.providerWait;
 
   if (outcome.kind === "COMPLETE" && outcome.verdict) {
     await persistVerdict({

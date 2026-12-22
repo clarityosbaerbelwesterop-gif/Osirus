@@ -182,7 +182,7 @@ const identity = () => ({
   workspaceId: tenant.workspaceId,
 });
 
-type Turn = AgentDecision | ((prompt: string) => AgentDecision);
+type Turn = AgentDecision | Error | ((prompt: string) => AgentDecision);
 
 /** A Code run whose repository is open and whose work is about to start. */
 async function codeRun(options: {
@@ -254,6 +254,7 @@ async function codeRun(options: {
             prompts.push(prompt);
             const turn = turns.shift();
             if (!turn) throw new Error("the model was asked once too often");
+            if (turn instanceof Error) throw turn;
             return {
               value: request.validate(
                 typeof turn === "function" ? turn(prompt) : turn,
@@ -500,6 +501,52 @@ describe("an autonomous Code run that says it is done", () => {
 
     expect(repair).toBeNull();
     expect(state.selfCheck).toMatchObject({ status: "failed", repairs: 0 });
+  });
+
+  it("waits out a busy model provider, says so once and finishes its work", async () => {
+    // Arrange: refused three times in a row before the work begins.
+    const busy = Object.assign(new Error("busy"), {
+      name: "ProviderError",
+      code: "rate_limited",
+    });
+    const run = await codeRun({
+      turns: [
+        busy,
+        busy,
+        busy,
+        replace("a - b", "a + b"),
+        respond("Die Addition stimmt jetzt."),
+      ],
+    });
+    const waited: number[] = [];
+
+    // Act
+    await run.slice(); // opens the workspace
+    for (let refusal = 0; refusal < 3; refusal += 1) {
+      await run.slice();
+      const [stage] = await db.raw<{ seconds: string }>(
+        `select extract(epoch from (runnable_after - now())) as seconds
+           from osirus.run_stages where id = $1 and status = 'blocked'`,
+        [run.stages.get("answer")],
+      );
+      waited.push(Math.ceil(Number(stage!.seconds) / 60));
+      await db.raw(
+        "update osirus.run_stages set runnable_after = null where id = $1",
+        [run.stages.get("answer")],
+      );
+    }
+    await run.work();
+    await run.finish();
+
+    // Assert
+    expect(waited).toEqual([1, 2, 4]);
+    expect(
+      (await run.activities()).filter((line) => /Modellanbieter/.test(line)),
+    ).toEqual([
+      "Der Modellanbieter ist ausgelastet. Der Lauf wartet und geht in etwa einer Minute von selbst weiter.",
+    ]);
+    expect(github.opened).toHaveLength(1);
+    expect((await run.messages()).at(-1)).toContain("### Abschlussbericht");
   });
 
   it("goes on with the same check when the slice ends in the middle of it", async () => {

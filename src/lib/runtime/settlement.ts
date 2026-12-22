@@ -1,5 +1,6 @@
 import { parkingFor } from "../agent/long-horizon";
 import type { StageOutcome } from "../arms/types";
+import { waitsForProvider } from "./provider-wait";
 
 // The worker/engine boundary.
 //
@@ -64,14 +65,15 @@ export function budgetChargeForAttempt(input: {
 /**
  * Run-budget attempts this settled outcome spends.
  *
- * A waiting stage is parked outside the engine, and a terminal failure
- * already ends the slice, so neither spends an attempt. Every other settled
- * outcome spends one. The checkpoint records it; a replay of that attempt
+ * A waiting stage is parked outside the engine, a terminal failure already
+ * ends the slice, and a stage the model provider refused did no work, so
+ * none of them spends an attempt. Every other settled outcome spends one. The checkpoint records it; a replay of that attempt
  * records zero.
  */
 export function runBudgetAttempts(outcome: StageOutcome): number {
   if (outcome.kind === "WAITING") return 0;
   if (outcome.kind === "FAILED" && !outcome.retryable) return 0;
+  if (waitsForProvider(outcome)) return 0;
   return 1;
 }
 
@@ -88,7 +90,8 @@ export function budgetStopReason(
   budget: { exhausted: boolean; reason: string | null } | null,
 ): string | null {
   if (!budget?.exhausted) return null;
-  if (runBudgetAttempts(outcome) === 0) return null;
+  if (runBudgetAttempts(outcome) === 0 && !waitsForProvider(outcome))
+    return null;
   return budget.reason ?? "budget";
 }
 

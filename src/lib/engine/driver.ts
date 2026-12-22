@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   EngineSessionMissing,
   EngineUnavailable,
@@ -61,6 +61,10 @@ export type EngineState = {
   repair?: { text: string; told: boolean; after: string | undefined };
   /** The working time ended before the engine was done. */
   unfinished?: boolean;
+  /** How long the working engine has shown nothing new (`mark`), in ms. */
+  quiet?: { mark: string; ms: number };
+  /** Hung turns that were ended, and the steps done by the last of them. */
+  stalls?: { count: number; steps: number };
   /** The engine was told that the run's working time ends soon. */
   wrapUp?: boolean;
   answer?: string;
@@ -117,6 +121,8 @@ export type EngineDriverDeps = {
   /** The person's notes after this sequence. */
   notes: (after: number) => Promise<Array<{ sequence: number; text: string }>>;
   step: (step: EngineStep) => Promise<void>;
+  /** A line for the person about the run itself. */
+  tell?: (line: string) => Promise<void>;
   keepAlive?: () => Promise<void>;
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -143,6 +149,15 @@ const LOST_PROMPT_MS = 45_000;
 const MAX_RESTARTS = 2;
 const MAX_REPROMPTS = 2;
 const RECORDED_CAP = 4_000;
+/** At work this long with nothing new from it, a turn hangs. */
+export const STALL_MS = 12 * 60_000;
+const STALL_LOOK_MS = 30_000;
+/** A command may ask for more time than that, up to this much. */
+const LONGEST_COMMAND_MS = 60 * 60_000;
+/** Hanging this often in a row, the engine gives the run to the loop. */
+const MAX_STALLS = 2;
+/** A turn that did this many steps since it hung had recovered. */
+const STALL_OVER_STEPS = 10;
 /** So long before the working time ends the engine hears that it does. */
 export const WRAP_UP_MS = 5 * 60_000;
 /** What closing the work and delivering it need of a slice. */
@@ -150,6 +165,9 @@ export const CLOSE_ROOM_MS = 60_000;
 
 export const CONTINUE_TEXT =
   "Die Arbeitsumgebung wurde neu gestartet. Mach dort weiter, wo du aufgehört hast: prüfe kurz den Stand der Dateien und schließe die Aufgabe ab.";
+
+export const STALLED_TEXT =
+  "Der letzte Schritt kam zu lange nicht voran und wurde abgebrochen. Wiederhole ihn nicht genauso: Starte Server und andere Programme, die nicht von selbst enden, im Hintergrund und gib langen Befehlen ein Zeitlimit. Mach dann dort weiter, wo du aufgehört hast.";
 
 export const WRAP_UP_TEXT =
   "Die Arbeitszeit für diesen Lauf endet in wenigen Minuten. Beginne nichts Neues: bring die Änderungen in einen lauffähigen Zustand, führe die wichtigsten Tests aus und beende die Aufgabe mit einer kurzen Zusammenfassung, was fertig ist und was offen bleibt.";
@@ -211,6 +229,19 @@ export function readEngineState(value: unknown): EngineState | undefined {
       ? row.recorded.slice(-RECORDED_CAP)
       : [],
   } as EngineState;
+}
+
+/** The longest time a running command was given, in ms. */
+function commandTime(messages: EngineMessage[]) {
+  const times = messages
+    .flatMap((message) => message.parts)
+    .map((part) => {
+      const state = (part as { state?: { status?: string; input?: unknown } })
+        .state;
+      if (part.type !== "tool" || state?.status !== "running") return 0;
+      return Number((state.input as { timeout?: unknown })?.timeout) || 0;
+    });
+  return Math.min(Math.max(0, ...times), LONGEST_COMMAND_MS);
 }
 
 /** What the engine is told when the person turned a call down. */
@@ -336,12 +367,14 @@ export async function driveEngine(input: {
   };
 
   // Until the session is idle (bounded): a prompt right after an abort
-  // hangs the engine (seen locally with its 1.19.6 server).
+  // hangs the engine (seen locally with its 1.19.6 server). False when it
+  // still is not.
   const settle = async (engine: EngineClient, sessionId: string) => {
     for (let waited = 0; waited < SETTLE_MS; waited += 250) {
-      if (!(await engine.status())[sessionId]) return;
+      if (!(await engine.status())[sessionId]) return true;
       await sleep(250, signal);
     }
+    return false;
   };
 
   // The working time is over: the turn ends, and what is there gets
@@ -484,7 +517,7 @@ export async function driveEngine(input: {
     await openSession(true);
     return true;
   };
-  const restartEngine = async () => {
+  const restartEngine = async (text = CONTINUE_TEXT) => {
     ({ client } = await deps.start({
       restart: true,
       password: state.password,
@@ -492,7 +525,7 @@ export async function driveEngine(input: {
     state.grantAt = now();
     try {
       await client.prompt(state.sessionId!, {
-        text: CONTINUE_TEXT,
+        text,
         model: ENGINE_MODEL,
       });
     } catch (error) {
@@ -553,6 +586,62 @@ export async function driveEngine(input: {
     };
     await tellRepair();
 
+    // Whether the working engine has shown nothing new for too long. Its
+    // helpers work in sessions of their own: what they do counts too. Only
+    // the time watched counts, not a pause between two slices.
+    let lastLook = now();
+    const hangs = async (
+      status: Record<string, unknown>,
+      messages: EngineMessage[],
+    ) => {
+      const elapsed = now() - lastLook;
+      if (elapsed < STALL_LOOK_MS) return false;
+      lastLook = now();
+      const helpers = await Promise.all(
+        Object.keys(status)
+          .filter((id) => id !== state.sessionId)
+          .map((id) => client.messages(id, 5).catch(() => [])),
+      );
+      const latest = [messages.slice(-5), ...helpers];
+      const mark = createHash("sha1")
+        .update(JSON.stringify(latest))
+        .digest("base64url");
+      const ms = state.quiet?.mark === mark ? state.quiet.ms + elapsed : 0;
+      state.quiet = { mark, ms };
+      return ms >= Math.max(STALL_MS, commandTime(latest.flat()) + 60_000);
+    };
+    // End a turn that hangs and have the engine go on another way. False
+    // when it hung before and got nowhere since.
+    const endStall = async () => {
+      const before = state.stalls;
+      const count =
+        before && state.steps - before.steps < STALL_OVER_STEPS
+          ? before.count + 1
+          : 1;
+      state.stalls = { count, steps: state.steps };
+      state.quiet = undefined;
+      if (count >= MAX_STALLS) return false;
+      await deps
+        .tell?.("Ein Schritt kam nicht voran, Code versucht es anders")
+        .catch(() => undefined);
+      const sessionId = state.sessionId!;
+      await client.abort(sessionId);
+      if (!(await settle(client, sessionId))) {
+        // Not even the abort got through: a new process, same session.
+        if (state.restarts >= MAX_RESTARTS) return false;
+        state.restarts += 1;
+        await restartEngine(STALLED_TEXT);
+        return true;
+      }
+      await client.prompt(sessionId, {
+        text: [STALLED_TEXT, ...(state.repair ? [state.repair.text] : [])].join(
+          "\n\n",
+        ),
+        model: ENGINE_MODEL,
+      });
+      return true;
+    };
+
     let full = true;
     let failures = 0;
     let lastRules = now();
@@ -582,10 +671,20 @@ export async function driveEngine(input: {
 
         await record(messages);
 
-        const ask = asks.find((candidate) => candidate.sessionID === sessionId);
+        // The engine serves this run alone. A helper it gave a part of the
+        // work asks from a session of its own, and waits like the rest.
+        const ask =
+          asks.find((candidate) => candidate.sessionID === sessionId) ??
+          asks[0];
         if (ask) {
           idleSince = null;
-          const call = askAsToolCall(ask, messages, root);
+          const call = askAsToolCall(
+            ask,
+            ask.sessionID === sessionId
+              ? messages
+              : await client.messages(ask.sessionID, 40).catch(() => []),
+            root,
+          );
           const verdict = await deps.approve(call);
           if (verdict === "pending") {
             state.pending = { askId: ask.id, ...call };
@@ -631,7 +730,14 @@ export async function driveEngine(input: {
             });
             idleSince = null;
           }
-        } else idleSince = null;
+        } else {
+          idleSince = null;
+          if (await hangs(status, messages)) {
+            if (!(await endStall()))
+              return done({ kind: "unavailable", reason: "engine_stalled" });
+            continue;
+          }
+        }
 
         if (
           input.workUntil !== undefined &&

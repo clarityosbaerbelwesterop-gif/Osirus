@@ -448,9 +448,32 @@ describe("agent loop", () => {
       transient: true,
       retryAfterMs: 3_600_000,
     });
-    // The refused call produced nothing, so it is not counted as one.
+    // The refused call produced nothing, so it is not counted as one, nor
+    // as a step: a run that waits has as many left for its work after it.
     expect(result.state.modelCalls).toBe(0);
-    expect(result.state.steps.at(-1)?.detail).toBe("provider:rate_limited");
+    expect(result.state.steps).toEqual([]);
+  });
+
+  it("records a refusal that will not pass as the step it ended on", async () => {
+    const { decide } = scripted([
+      Object.assign(new Error("no credit"), {
+        name: "ProviderError",
+        code: "insufficient_credit",
+      }),
+    ]);
+
+    const result = await runAgentLoop({
+      objective: "What is the capital of France?",
+      directives: [],
+      context: [],
+      tools: registry(),
+      toolContext: context,
+      decide,
+    });
+
+    expect(result.state.steps.at(-1)?.detail).toBe(
+      "provider:insufficient_credit",
+    );
   });
 
   it("still treats a malformed model reply as a correctable decision failure", async () => {

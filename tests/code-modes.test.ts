@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BillingPlan } from "@/lib/billing/config";
 import type { QuotaStatus } from "@/lib/billing/quota";
 import type { ModelAccess } from "@/lib/gateway/access";
+import { automaticPick } from "@/lib/gateway/auto-pick";
 import {
   codeModeEntries,
   codeModeOfPublicId,
@@ -33,9 +34,9 @@ import {
 // out the steps. Ultra, chosen in the picker on Ultra 100 and Ultra 200:
 // Claude Fable 5.2 and GPT-6.2 Astra plan and review in turn, the newest
 // Claude Opus writes the code, Grok and GPT-6.1 Sol answer the other steps.
-// A mode is offered only while its services' balances are known to pay: an
+// A mode is offered only while its executors' services are known to pay: an
 // unfunded account would refuse every call, and a customer's run must not be
-// the one that finds out.
+// the one that finds out. A missing planner is stood in for.
 
 const ASTRA = "unorouter:gpt-6-astra";
 const SOL61 = "unorouter:gpt-6.1-sol";
@@ -255,6 +256,67 @@ describe("Hybrid on a paid plan", () => {
   });
 });
 
+describe("a mode whose planner is missing", () => {
+  const kimi = model("nvidia:moonshotai/kimi-k3", { free: true });
+
+  it("has the strongest model with credit plan and review, and keeps its executor", async () => {
+    // Arrange: GPT-6 Astra is not listed.
+    await fundUnoRouter(20);
+    const pool = [FREE, kimi, model(SOL61)];
+
+    // Act
+    const mode = resolveCodeMode("hybrid", pool, NONE, on("pro"));
+
+    // Assert: what Osirus Auto would take from the same models.
+    const auto = automaticPick(pool, NONE, { coding: true })!.ref;
+    expect(mode).toMatchObject({
+      id: "hybrid",
+      pin: auto,
+      roles: { THINKING: [auto], VERIFY: [auto], CODING: [SOL61] },
+    });
+  });
+
+  it("passes over a planner production measures failing", async () => {
+    await fundUnoRouter(20);
+    const measured = new Map<string, MeasuredStat>([
+      [ASTRA, { calls: 12, failed: 6, p50Ms: 4_000 }],
+    ]);
+
+    const mode = resolveCodeMode("hybrid", HYBRID_POOL, measured, on("pro"));
+
+    expect(mode?.pin).toBeDefined();
+    expect(mode?.pin).not.toBe(ASTRA);
+    expect(mode?.roles.CODING).toEqual([SOL61]);
+  });
+
+  it("never takes a paid model whose service is not known to pay", async () => {
+    // Arrange: only UnoRouter has credit; OpenRouter's planner is stronger.
+    await fundUnoRouter(20);
+    const pool = [model(OR_ASTRA62), model(OPUS55), model(SOL61)];
+
+    const mode = resolveCodeMode("hybrid", pool, NONE, on("pro"));
+
+    expect(mode?.pin).toBe(SOL61);
+  });
+
+  it("keeps two different planners in Ultra, and the picker names neither", async () => {
+    // Arrange: no Fable.
+    await fundUnoRouter(20);
+    await fundOpenRouter(20);
+    const pool = ULTRA_POOL.filter((entry) => entry.ref !== FABLE);
+
+    // Act
+    const mode = resolveCodeMode("ultra", pool, NONE, on("ultra_100"));
+    const [entry] = codeModeEntries(pool, NONE, on("ultra_100"));
+
+    // Assert
+    expect(new Set(mode?.roles.THINKING).size).toBe(2);
+    expect(mode?.roles.THINKING).toContain(ASTRA62);
+    expect(entry?.name).toBe("Ultra");
+    expect(entry?.description).not.toMatch(/Fable|Astra/);
+  });
+});
+
 describe("Ultra", () => {
   it("is on Ultra 100, Ultra 200 and the owner's account, not on Pro or Developer", async () => {
     // Arrange
@@ -406,8 +468,12 @@ describe("Ultra", () => {
       on("ultra_200"),
     );
 
-    // Assert
-    expect([withoutFable, withoutOpus]).toEqual([null, null]);
+    // Assert: another model plans in Fable's place, and nothing codes in
+    // Opus's.
+    const planners = withoutFable?.roles.THINKING ?? [];
+    expect(planners).toHaveLength(2);
+    expect(planners.join()).not.toContain("claude-fable");
+    expect(withoutOpus).toBeNull();
   });
 });
 

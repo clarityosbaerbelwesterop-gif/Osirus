@@ -189,10 +189,18 @@ describe("checkpoint budget charge", () => {
     expect(
       runBudgetAttempts({
         kind: "BLOCKED",
-        reason: "rate",
+        reason: "workspace",
         retryAfterSeconds: 1,
       }),
     ).toBe(1);
+    // The model provider refused: the slice did no work.
+    expect(
+      runBudgetAttempts({
+        kind: "BLOCKED",
+        reason: "provider_rate_limited",
+        retryAfterSeconds: 60,
+      }),
+    ).toBe(0);
     expect(
       runBudgetAttempts({
         kind: "FAILED",
