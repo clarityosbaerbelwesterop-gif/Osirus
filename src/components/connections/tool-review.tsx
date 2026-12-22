@@ -92,7 +92,7 @@ export function ToolReview({
               ) : null}
               {tool.flagged ? (
                 <Badge tone="warning">
-                  Beschreibung wollte dem Agenten Anweisungen geben
+                  Beschreibung enthält Anweisungen an die KI
                 </Badge>
               ) : null}
               {tool.serverSaysReads && choiceFor(tool) !== "reads" ? (

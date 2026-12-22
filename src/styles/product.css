@@ -187,6 +187,13 @@
   overflow-wrap: anywhere;
 }
 
+.tool-main .badge {
+  height: auto;
+  padding-block: 3px;
+  line-height: var(--leading-snug, 1.3);
+  white-space: normal;
+}
+
 .tool-about > summary {
   display: -webkit-box;
   overflow: hidden;
