@@ -32,7 +32,7 @@ jobs:
         env:
           OSIRUS_SANDBOX_CREDENTIALS: ci
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID != '' && vars.VERCEL_TEAM_ID || 'team_5KyyWAPW9vLU4EiaKaYZuhaG' }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID != '' && vars.VERCEL_PROJECT_ID || 'prj_fuwXsDnXAfGE4fl4Offo0xBBnZP7' }}
           CHECK: ${{ inputs.check }}
         run: npx vitest run --config vitest.bot-computer.config.ts "$CHECK"
