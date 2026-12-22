@@ -9,6 +9,7 @@ import {
   type CommandResult,
   type SandboxHandle,
 } from "../sandbox/driver";
+import { Workbench } from "./workbench";
 
 // A repository the agent works in.
 //
@@ -55,6 +56,10 @@ const MAX_EDIT_BYTES = 2_000_000;
 const MAX_READ_BYTES = 10_000_000;
 /** What one read hands the agent when it does not ask for more. */
 const PAGE_CHARS = 20_000;
+/** Paths a file list returns. */
+const MAX_PATHS = 800;
+/** Longer than any credential `redact` knows by its form. */
+const CREDENTIAL_CHARS = 300;
 /** Matches a search returns, and the length of each: a minified line is cut. */
 const MAX_MATCHES = 200;
 const MATCH_CHARS = 400;
@@ -105,7 +110,23 @@ type JobState =
       exitCode: number | null;
       startedAt: number;
       endedAt: number;
+      /** What it printed, where that came with its end. */
+      out?: string;
+      err?: string;
     };
+
+/** A folder of the workspace as the repository sees it. */
+function within(cwd: string) {
+  return cwd === REPO_DIR ? "." : cwd.slice(REPO_DIR.length + 1);
+}
+
+/** A repository-relative path as it is used. Refuses what leads elsewhere. */
+function relativePath(path: string) {
+  const relative = path.replace(/^\.\/+/, "") || ".";
+  if (relative !== "." && !isSafeRelativePath(relative))
+    throw new Error("path_outside_repository");
+  return relative;
+}
 
 /** The error a command cut by its signal ends with: the reason, not a code. */
 export function abortedBy(signal: AbortSignal): Error {
@@ -120,11 +141,15 @@ export class CodingWorkspace {
   private rootAbsolute: Promise<string> | null = null;
   /** True once no background install can still be running. */
   private installSettled = false;
+  /** Does the file work in one call each, where it can run. */
+  readonly bench: Workbench;
 
   constructor(
     readonly handle: SandboxHandle,
     private readonly secrets: string[] = [],
-  ) {}
+  ) {
+    this.bench = new Workbench(handle, REPO_DIR);
+  }
 
   get id() {
     return this.handle.sandboxId;
@@ -230,13 +255,16 @@ export class CodingWorkspace {
       Math.ceil((options.timeoutMs ?? 180_000) / 1000),
     );
     const waitedFrom = Date.now();
-    // Started by an earlier slice, finished since, or not there at all.
-    let state = await this.jobState(dir, 0, signal);
-    // A job lost with its machine is started once more, never in a loop.
-    for (let round = 0; state.kind !== "done" && round < 3; round += 1) {
-      if (state.kind !== "running")
-        await this.startJob(dir, cmd, args, cwd, timeoutS);
-      state = await this.jobState(dir, timeoutS + 60, signal);
+    let state = await this.benchJob(dir, cmd, args, cwd, timeoutS, signal);
+    if (state.kind === "lost") {
+      // Started by an earlier slice, finished since, or not there at all.
+      state = await this.jobState(dir, 0, signal);
+      // A job lost with its machine is started once more, never in a loop.
+      for (let round = 0; state.kind !== "done" && round < 3; round += 1) {
+        if (state.kind !== "running")
+          await this.startJob(dir, cmd, args, cwd, timeoutS);
+        state = await this.jobState(dir, timeoutS + 60, signal);
+      }
     }
     const command = this.redact([cmd, ...args].join(" "));
     if (state.kind !== "done") {
@@ -252,7 +280,8 @@ export class CodingWorkspace {
       this.log.push(record);
       return record;
     }
-    const read = (stream: "out" | "err") =>
+    const read = async (stream: "out" | "err", known?: string) =>
+      known ??
       this.handle
         .runCommand({
           cmd: "cat",
@@ -261,7 +290,10 @@ export class CodingWorkspace {
           timeoutMs: 15_000,
         })
         .then((result) => (result.exitCode === 0 ? result.stdout : ""));
-    const [stdout, stderr] = await Promise.all([read("out"), read("err")]);
+    const [stdout, stderr] = await Promise.all([
+      read("out", state.out),
+      read("err", state.err),
+    ]);
     const ran = state.endedAt - state.startedAt;
     const record: CommandRecord = {
       command,
@@ -280,6 +312,49 @@ export class CodingWorkspace {
     return record;
   }
 
+  /**
+   * The job through the workbench: started and waited for at the same
+   * moment, and its output comes with its end. "lost" where that did not
+   * work out; the commands below then look at the same files.
+   */
+  private async benchJob(
+    dir: string,
+    cmd: string,
+    args: string[],
+    cwd: string,
+    timeoutS: number,
+    signal?: AbortSignal,
+  ): Promise<JobState> {
+    try {
+      const state = await this.bench.job(
+        {
+          dir,
+          cmd,
+          args,
+          cwd: within(cwd),
+          timeoutS,
+          outputBytes: JOB_OUTPUT_BYTES,
+          retentionMin: JOB_RETENTION_MIN,
+        },
+        (timeoutS + 60) * 1000,
+        signal,
+      );
+      if (signal?.aborted) throw abortedBy(signal);
+      if (state?.kind !== "done") return state ?? { kind: "lost" };
+      return {
+        kind: "done",
+        exitCode: state.exitCode,
+        startedAt: state.startedAt ?? Number.NaN,
+        endedAt: state.endedAt ?? Number.NaN,
+        out: state.stdout,
+        err: state.stderr,
+      };
+    } catch (error) {
+      if (signal?.aborted) throw abortedBy(signal);
+      throw error;
+    }
+  }
+
   /** Prepare a job's directory, then start it in the background. */
   private async startJob(
     dir: string,
@@ -289,7 +364,6 @@ export class CodingWorkspace {
     timeoutS: number,
   ) {
     const d = shellQuote(dir);
-    const within = cwd === REPO_DIR ? "." : cwd.slice(REPO_DIR.length + 1);
     const command = [cmd, ...args].map(shellQuote).join(" ");
     // The markers exist before the process does, so a wait that starts a
     // moment later can never take a starting job for a missing one.
@@ -309,7 +383,7 @@ export class CodingWorkspace {
       args: [
         "-c",
         `D=${d}; echo $$ > "$D/pid"; ` +
-          `(cd ${shellQuote(within)} && exec timeout -k 10 ${timeoutS} ${command}) > "$D/out.full" 2> "$D/err.full" < /dev/null; code=$?; ` +
+          `(cd ${shellQuote(within(cwd))} && exec timeout -k 10 ${timeoutS} ${command}) > "$D/out.full" 2> "$D/err.full" < /dev/null; code=$?; ` +
           `tail -c ${JOB_OUTPUT_BYTES} "$D/out.full" > "$D/out"; tail -c ${JOB_OUTPUT_BYTES} "$D/err.full" > "$D/err"; ` +
           `rm -f "$D/out.full" "$D/err.full"; date +%s%3N > "$D/ended"; echo $code > "$D/exit.tmp" && mv "$D/exit.tmp" "$D/exit"`,
       ],
@@ -450,9 +524,7 @@ export class CodingWorkspace {
 
   /** Resolve a repository-relative path, refusing traversal and symlink escape. */
   async resolve(path: string) {
-    const relative = path.replace(/^\.\/+/, "") || ".";
-    if (relative !== "." && !isSafeRelativePath(relative))
-      throw new Error("path_outside_repository");
+    const relative = relativePath(path);
     const root = await this.root();
     const result = await this.handle.runCommand({
       cmd: "realpath",
@@ -488,6 +560,12 @@ export class CodingWorkspace {
   }
 
   async read(path: string, maxBytes = 200_000) {
+    const found = await this.bench.one({
+      op: "read",
+      path: relativePath(path),
+      maxBytes,
+    });
+    if (found) return this.redact(found.content);
     const relative = await this.resolve(path);
     const result = await this.whole("head", [
       "-c",
@@ -503,11 +581,62 @@ export class CodingWorkspace {
     return this.redact(result.stdout);
   }
 
+  /** Several files at once. One that cannot be read is left out. */
+  async readMany(paths: string[], maxBytes: number) {
+    const contents: Record<string, string> = {};
+    const parts = Array.from({ length: Math.ceil(paths.length / 40) }, (_, n) =>
+      paths.slice(n * 40, (n + 1) * 40),
+    );
+    const read = await Promise.all(
+      parts.map((part) =>
+        this.bench.run<"read">(
+          part.map((path) => ({
+            op: "read",
+            path: relativePath(path),
+            maxBytes,
+          })),
+        ),
+      ),
+    );
+    const left = parts.flatMap((part, n) => {
+      const answers = read[n];
+      if (!answers) return part;
+      part.forEach((path, index) => {
+        const answer = answers[index]!;
+        if ("ok" in answer) contents[path] = this.redact(answer.ok.content);
+      });
+      return [];
+    });
+    // Without the workbench each read is two calls: ten files at a time.
+    const waiting = left.values();
+    const reader = async () => {
+      for (const path of waiting) {
+        const content = await this.read(path, maxBytes).catch(() => null);
+        if (content !== null) contents[path] = content;
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(10, left.length) }, reader),
+    );
+    return contents;
+  }
+
   /** A file in pages of whole lines, for a reader with limited room. */
   async readPage(
     path: string,
     { fromLine = 1, maxChars = PAGE_CHARS } = {},
   ): Promise<FilePage> {
+    const page = await this.bench.one({
+      op: "page",
+      path: relativePath(path),
+      fromLine,
+      maxChars,
+      maxBytes: MAX_READ_BYTES,
+    });
+    // A line that was cut may end within a credential, which is then not
+    // recognised: that one is read below, redacted before it is cut.
+    if (page && !page.cut)
+      return { ...page, content: this.redact(page.content) };
     // Each line keeps its newline: the pages add up to the file.
     const lines = (await this.read(path, MAX_READ_BYTES)).split(/(?<=\n)/);
     const start = Math.min(Math.max(fromLine, 1), lines.length) - 1;
@@ -555,6 +684,10 @@ export class CodingWorkspace {
   }
 
   async write(path: string, content: string) {
+    if (
+      await this.bench.one({ op: "write", path: relativePath(path), content })
+    )
+      return;
     const relative = await this.resolve(path);
     // A symlink at the target itself is refused outright: writing through it
     // is exactly the escape the realpath check exists to stop.
@@ -568,6 +701,14 @@ export class CodingWorkspace {
 
   /** Exact search-and-replace. Fails unless the search text occurs exactly once. */
   async replace(path: string, search: string, replacement: string) {
+    const done = await this.bench.one({
+      op: "replace",
+      path: relativePath(path),
+      search,
+      replacement,
+      maxBytes: MAX_EDIT_BYTES,
+    });
+    if (done) return { path, ...done };
     const content = await this.exact(await this.resolve(path));
     const first = content.indexOf(search);
     if (first < 0) throw new Error("search_text_not_found");
@@ -601,11 +742,20 @@ export class CodingWorkspace {
   }
 
   async tree(path = ".", depth = 3, { filesOnly = false } = {}) {
+    const levels = Math.min(Math.max(depth, 1), 8);
+    const found = await this.bench.one({
+      op: "tree",
+      path: relativePath(path),
+      depth: levels,
+      filesOnly,
+      limit: MAX_PATHS,
+    });
+    if (found) return found.paths.map((line) => this.redact(line));
     const relative = await this.resolve(path);
     const result = await this.whole("find", [
       relative,
       "-maxdepth",
-      String(Math.min(Math.max(depth, 1), 8)),
+      String(levels),
       ...(filesOnly ? ["-type", "f"] : []),
       "-not",
       "-path",
@@ -622,10 +772,23 @@ export class CodingWorkspace {
       .map((line) => line.replace(/^\.\//, ""))
       .filter((line) => line && line !== ".")
       .sort()
-      .slice(0, 800);
+      .slice(0, MAX_PATHS);
   }
 
   async search(pattern: string, path = ".") {
+    // Longer than shown, so that a credential is whole when it is redacted.
+    const found = await this.bench.one({
+      op: "search",
+      text: pattern,
+      path: relativePath(path),
+      perFile: 20,
+      limit: MAX_MATCHES,
+      lineChars: MATCH_CHARS + CREDENTIAL_CHARS,
+    });
+    if (found)
+      return found.matches.map((line) =>
+        this.redact(line).slice(0, MATCH_CHARS),
+      );
     const relative = await this.resolve(path);
     // Fixed-string search: the pattern is never interpreted as a regex, so a
     // model-written pattern cannot become a catastrophic backtracking case.
@@ -653,6 +816,16 @@ export class CodingWorkspace {
   }
 
   async diff() {
+    const found = await this.bench.one({
+      op: "diff",
+      maxChars: MAX_PATCH_CHARS + CREDENTIAL_CHARS,
+    });
+    if (found)
+      return {
+        stat: this.redact(found.stat),
+        patch: this.redact(found.patch).slice(0, MAX_PATCH_CHARS),
+        untracked: found.untracked.map((line) => this.redact(line)),
+      };
     // This runs in the background after an edit. Without its optional locks
     // it cannot get in the way of a commit the agent makes meanwhile.
     const git = (...args: string[]) =>

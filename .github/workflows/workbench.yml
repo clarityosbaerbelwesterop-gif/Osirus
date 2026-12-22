@@ -1,0 +1,34 @@
+name: Workbench
+
+# The Rust program a Code workspace does its file work with. Its binary is
+# in the repository, so the app's build needs no Rust: this checks that the
+# binary is what the source builds.
+
+on:
+  pull_request:
+    paths: ["native/**", ".github/workflows/workbench.yml"]
+  push:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/workbench.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  workbench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native/workbench
+    steps:
+      - uses: actions/checkout@v7
+      # rust-toolchain.toml names the compiler; rustup installs it.
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: The binary is what the source builds
+        run: |
+          ./build.sh target "$RUNNER_TEMP/workbench"
+          cmp "$RUNNER_TEMP/workbench" dist/workbench ||
+            { echo "::error::Run native/workbench/build.sh and commit dist/workbench"; exit 1; }

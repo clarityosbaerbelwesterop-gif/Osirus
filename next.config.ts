@@ -8,6 +8,11 @@ const trailer = trailerVersion();
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // The program a Code workspace runs for its file work (lib/coding/
+  // workbench.ts), read from disk where runs are worked on.
+  outputFileTracingIncludes: {
+    "/api/**": ["./native/workbench/dist/workbench"],
+  },
   typedRoutes: true,
   // The trailer's files load as ?v=<hash of their content>: a re-recording
   // is a new URL, never mixed with a copy of the old one a browser kept.

@@ -258,26 +258,11 @@ export async function readMapInputs(
   files: string[],
 ) {
   const present = new Set(files);
-  const contents: Record<string, string> = {};
   const wanted = [
     ...MAP_INPUT_FILES,
     ...files.filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file)),
   ].filter((file) => present.has(file));
-  // At once, not one after the other: each read is two calls to a machine
-  // that answers in 150 ms.
-  const read = await Promise.all(
-    wanted.slice(0, 12).map(
-      async (file) =>
-        [
-          file,
-          // Unreadable (binary, symlink out of the repository): left out.
-          await workspace.read(file, 100_000).catch(() => null),
-        ] as const,
-    ),
-  );
-  for (const [file, content] of read)
-    if (content !== null) contents[file] = content;
-  return contents;
+  return workspace.readMany(wanted.slice(0, 12), 100_000);
 }
 
 export async function buildRepositoryMap(workspace: CodingWorkspace) {

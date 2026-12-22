@@ -8,6 +8,7 @@ import {
 import type {
   CommandResult,
   SandboxDriver,
+  SandboxFile,
   SandboxHandle,
 } from "@/lib/sandbox/driver";
 
@@ -17,7 +18,7 @@ import type {
 function fakeDriver(result: Partial<CommandResult> | Error) {
   const calls: {
     created: Array<Record<string, unknown>>;
-    files: Array<{ path: string; content: string }>;
+    files: SandboxFile[];
     commands: Array<{ cmd: string; args?: string[] }>;
     stopped: number;
   } = { created: [], files: [], commands: [], stopped: 0 };

@@ -22,7 +22,12 @@ export type CommandResult = {
   durationMs: number;
 };
 
-export type SandboxFile = { path: string; content: string };
+export type SandboxFile = {
+  path: string;
+  content: string | Uint8Array;
+  /** Permissions, for a program. Else a plain file. */
+  mode?: number;
+};
 
 /**
  * Whether a path stays inside the sandbox working directory.

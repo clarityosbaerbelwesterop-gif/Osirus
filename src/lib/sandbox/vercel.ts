@@ -58,7 +58,11 @@ class VercelSandboxHandle implements SandboxHandle {
     await this.sandbox.writeFiles(
       files.map((file) => ({
         path: file.path,
-        content: Buffer.from(file.content, "utf8"),
+        content:
+          typeof file.content === "string"
+            ? Buffer.from(file.content, "utf8")
+            : Buffer.from(file.content),
+        ...(file.mode ? { mode: file.mode } : {}),
       })),
     );
   }
