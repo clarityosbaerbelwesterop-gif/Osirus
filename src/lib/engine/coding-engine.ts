@@ -2,6 +2,15 @@ import { env } from "@/lib/env";
 import type { Toolbox } from "../agent/toolbox";
 import type { ArmId, ArmStageContext, StageOutcome } from "../arms/types";
 import type { DiscoveredCommand } from "../coding/commands";
+import {
+  AUTONOMOUS_RULES,
+  deliverRun,
+  deliveryTitle,
+  recordRunStep,
+  runsAutonomously,
+  verdictOf,
+} from "../coding/deliver-run";
+import { selfCheck } from "../coding/self-check";
 import type { WorkspaceSession } from "../coding/session";
 import type { ModelProvider, ModelRole } from "../models/provider";
 import type { CodingGrantTarget } from "../product/surfaces";
@@ -11,12 +20,7 @@ import type {
   ToolPolicy,
 } from "../tools/registry";
 import type { EngineAction } from "./config";
-import type {
-  ApprovalVerdict,
-  DeliveryResult,
-  EngineOutcome,
-  EngineState,
-} from "./driver";
+import type { DeliveryResult, EngineOutcome, EngineState } from "./driver";
 import type { EngineStep } from "./steps";
 
 // Osirus Code on the agent engine (engine/flag.ts says for whom). The
@@ -85,73 +89,6 @@ export async function relayChain(provider: ModelProvider, role: ModelRole) {
     .slice(0, 16);
 }
 
-function firstLine(text: string, max: number) {
-  const line =
-    text
-      .split("\n")
-      .map((item) => item.trim())
-      .find(Boolean) ?? "";
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-}
-
-/** The pull request's title: the task in a line. */
-export function deliveryTitle(objective: string) {
-  return firstLine(objective, 120) || "Änderungen von Osirus Code";
-}
-
-/** A new branch per run, never the default one (delivery.ts checks it). */
-export function deliveryBranch(objective: string, runId: string) {
-  const slug = objective
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/ß/g, "ss")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/g, "");
-  const id = runId
-    .replace(/[^a-z0-9]/gi, "")
-    .slice(0, 8)
-    .toLowerCase();
-  return `osirus/${slug || "aenderungen"}-${id}`;
-}
-
-/** Files commands change on their own (installs, resolves): not work. */
-const INCIDENTAL =
-  /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/;
-
-/** The files a workspace diff changes: tracked ones and new ones. */
-export function changedFiles(diff: string) {
-  const files = new Set<string>();
-  const marker = diff.lastIndexOf("\n# Untracked files\n");
-  const patch = marker >= 0 ? diff.slice(0, marker) : diff;
-  for (const match of patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm))
-    files.add(match[2]!);
-  if (marker >= 0)
-    for (const line of diff.slice(marker).split("\n"))
-      if (line.startsWith("+ ")) files.add(line.slice(2).trim());
-  return [...files];
-}
-
-/**
- * Whether a run's changes are work to deliver. A file the engine changed by
- * command counts too (a deleted file, a generated one); a lock file an
- * install touched alone does not.
- */
-export function deliverable(diff: string, edits: number) {
-  const files = changedFiles(diff);
-  return (
-    files.some((file) => !INCIDENTAL.test(file)) ||
-    (edits > 0 && files.length > 0)
-  );
-}
-
-function pullRequestUrl(data: unknown) {
-  const pr = (data as { pullRequest?: { url?: unknown } } | null)?.pullRequest;
-  return typeof pr?.url === "string" ? pr.url : null;
-}
-
 type Dialogue = Array<{ role: string; content: string }>;
 
 /** The first message the engine gets: the task and what Osirus knows. */
@@ -162,6 +99,8 @@ export function engineTask(input: {
   commands: DiscoveredCommand[];
   dialogue: Dialogue;
   delivers: boolean;
+  /** The person let the run work without asking. */
+  autonomous?: boolean;
 }) {
   const lines = [`Aufgabe:\n${input.objective.trim()}`];
   lines.push(
@@ -210,31 +149,8 @@ export function engineTask(input: {
       ? "Wenn du fertig bist, öffnet Osirus aus deinen Änderungen einen Pull Request auf einem neuen Branch. Committe und pushe nicht selbst."
       : "Committe und pushe nicht.",
   );
+  if (input.autonomous) lines.push(AUTONOMOUS_RULES);
   return lines.join("\n\n");
-}
-
-/**
- * Osirus's answer to one call the engine asks about, from what the
- * ToolRegistry threw: waiting for a person, turned down (with what the
- * person wrote) or not allowed here. Null for any other error.
- */
-export function verdictOf(error: unknown): ApprovalVerdict | null {
-  if (!(error instanceof Error)) return null;
-  if (error.name === "ToolApprovalRequired") return "pending";
-  if (error.name !== "ToolPermissionError") return null;
-  const toolId = (error as { toolId?: unknown }).toolId;
-  const reason =
-    (typeof toolId === "string"
-      ? error.message.split(`tool_permission_denied:${toolId}:`)[1]
-      : undefined) ?? "denied";
-  if (reason.startsWith("approval_rejected")) {
-    const adjustment = reason
-      .slice("approval_rejected".length)
-      .replace(/^:/, "")
-      .trim();
-    return { rejected: adjustment || null };
-  }
-  return { denied: reason };
 }
 
 async function engineOff(
@@ -295,7 +211,7 @@ export async function codeEngineAnswer(input: {
   const { workspaceTools } = await import("../coding/tools");
   const { databasePolicy, registryFor } = await import("../tools/runtime");
   const { needsApproval } = await import("../tools/registry");
-  const { failureDetail, sliceDeadlineAbort } = await import("../arms/base");
+  const { sliceDeadlineAbort } = await import("../arms/base");
   const { isPauseAbort } = await import("../runtime/pause");
 
   const toolContext: ToolContext = {
@@ -334,84 +250,38 @@ export async function codeEngineAnswer(input: {
       .catch(() => "ask" as const);
   };
 
-  const recordStep = async (step: EngineStep) => {
-    await runtime.activity(
-      "agent.step",
-      step.summary,
-      {
-        armId,
-        action: "USE_TOOL",
-        toolId: step.toolId,
-        outcome: step.outcome,
-        evidenceRefs: [],
-        ...(step.todos ? { todos: step.todos } : {}),
-        ...failureDetail(step),
-        ...(step.trace ? { trace: step.trace } : {}),
-      },
-      "user",
-    );
-  };
+  const recordStep = (step: EngineStep) => recordRunStep(context, armId, step);
 
+  // Asked of the run as it stands now: the switch can change while it works.
+  const autonomous = () => runsAutonomously(context);
+  const check = async () =>
+    (await autonomous())
+      ? selfCheck({
+          session,
+          state: context.state,
+          stageId: work.stageId,
+          edits: state.edits,
+          workUntil: context.workUntil,
+          signal,
+          report: (type, summary) =>
+            runtime.activity(type, summary, {}, "user").then(() => undefined),
+        })
+      : null;
   const deliver = grant
-    ? async (answer: string, edits: number): Promise<DeliveryResult> => {
-        await session.refresh().catch(() => undefined);
-        // Only work the engine did: a question answered, or an install
-        // that touched a lock file, opens no pull request.
-        if (!deliverable(session.record.diff ?? "", edits)) return "skipped";
-        const title = deliveryTitle(work.objective);
-        try {
-          const result = await toolbox.registry.invoke({
-            toolId: "git.deliver",
-            rawInput: {
-              branch: deliveryBranch(work.objective, work.runId),
-              commitMessage: title,
-              title,
-              body: answer.slice(0, 10_000),
-            },
-            context: toolContext,
-          });
-          if (!result.ok)
-            return {
-              failed: (result.error ?? "unbekannter Fehler").slice(0, 300),
-            };
-          const url = pullRequestUrl(result.data);
-          await recordStep({
-            partId: "delivery",
-            toolId: "git.deliver",
-            outcome: "ok",
-            latencyMs: result.latencyMs,
-            summary: url
-              ? `Pull Request geöffnet: ${url}`
-              : "Pull Request geöffnet",
-          });
-          return { delivered: url };
-        } catch (error) {
-          const verdict = verdictOf(error);
-          if (verdict === "pending") {
-            if (!context.state.engineDeliveryAsked) {
-              context.state.engineDeliveryAsked = true;
-              await recordStep({
-                partId: "delivery-approval",
-                toolId: "git.deliver",
-                outcome: "waiting",
-                latencyMs: 0,
-                summary: "Wartet auf deine Freigabe: Pull Request öffnen",
-              });
-            }
-            return "waiting";
-          }
-          if (verdict && typeof verdict === "object" && "rejected" in verdict)
-            return { failed: "Die Freigabe wurde abgelehnt." };
-          if (verdict && typeof verdict === "object" && "denied" in verdict)
-            return { failed: "In diesem Arbeitsbereich nicht erlaubt." };
-          return {
-            failed: (error instanceof Error
-              ? error.message
-              : String(error)
-            ).slice(0, 300),
-          };
-        }
-      }
+    ? async (
+        answer: string,
+        edits: number,
+        unfinished: boolean,
+      ): Promise<DeliveryResult> =>
+        deliverRun({
+          context,
+          armId,
+          session,
+          toolbox,
+          answer,
+          edits,
+          unfinished: unfinished && (await autonomous()),
+        })
     : undefined;
 
   const dialogue = await runtime.repository
@@ -424,6 +294,7 @@ export async function codeEngineAnswer(input: {
     commands: session.commands,
     dialogue,
     delivers: Boolean(grant),
+    autonomous: await autonomous(),
   });
   const deadline = context.deadlineAt
     ? context.deadlineAt - SLICE_MARGIN_MS
@@ -466,6 +337,7 @@ export async function codeEngineAnswer(input: {
               }),
           }),
         decide,
+        check,
         approve: async (call) => {
           const registry = registryFor({
             repository: runtime.repository,
@@ -518,6 +390,7 @@ export async function codeEngineAnswer(input: {
 
   state.errors = 0;
   context.state.engine = state;
+  if (state.unfinished) context.state.unfinished = true;
   switch (outcome.kind) {
     case "progress":
       return {

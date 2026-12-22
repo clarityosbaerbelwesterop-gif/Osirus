@@ -46,14 +46,21 @@ pub fn files(root: &Path, within: &Path) -> Option<Vec<String>> {
     )
 }
 
-/// The working tree against the last commit, and the files git does not know.
+/// The commit the run started from (START_REF in lib/coding/workspace.ts).
+const START_REF: &str = "refs/osirus/start";
+
+/// The working tree against the start of the run, or against the last commit
+/// where no start was remembered, and the files git does not know.
 pub fn diff(root: &Path, max_chars: usize) -> Answer {
     let text =
-        |args: &[&str]| String::from_utf8_lossy(&git(root, args).unwrap_or_default()).into_owned();
+        |output: Option<Vec<u8>>| String::from_utf8_lossy(&output.unwrap_or_default()).into_owned();
+    let changes = |form: &str| {
+        text(git(root, &["diff", form, START_REF, "--"]).or_else(|| git(root, &["diff", form])))
+    };
     let (stat, patch, untracked) = std::thread::scope(|scope| {
-        let stat = scope.spawn(|| text(&["diff", "--stat"]));
-        let patch = scope.spawn(|| text(&["diff", "--no-color"]));
-        let untracked = text(&["ls-files", "--others", "--exclude-standard"]);
+        let stat = scope.spawn(|| changes("--stat"));
+        let patch = scope.spawn(|| changes("--no-color"));
+        let untracked = text(git(root, &["ls-files", "--others", "--exclude-standard"]));
         (
             stat.join().unwrap_or_default(),
             patch.join().unwrap_or_default(),
@@ -76,23 +83,20 @@ pub mod testing {
     use std::path::Path;
     use std::process::Command;
 
+    pub fn git(root: &Path, args: &[&str]) {
+        let status = Command::new("git").args(args).current_dir(root).status();
+        assert!(status.unwrap().success(), "{args:?}");
+    }
+
     pub fn init(root: &Path) {
-        for args in [
-            &["init", "-q", "-b", "main"][..],
-            &["add", "-A"],
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.com",
-                "commit",
-                "-qm",
-                "start",
-            ],
-        ] {
-            let status = Command::new("git").args(args).current_dir(root).status();
-            assert!(status.unwrap().success(), "{args:?}");
-        }
+        git(root, &["init", "-q", "-b", "main"]);
+        commit(root);
+    }
+
+    pub fn commit(root: &Path) {
+        let person = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        git(root, &["add", "-A"]);
+        git(root, &[&person[..], &["commit", "-qm", "work"]].concat());
     }
 }
 
@@ -116,6 +120,23 @@ mod tests {
         assert!(!patch.contains("b.txt"));
         assert!(diff["stat"].as_str().unwrap().contains("1 file changed"));
         assert_eq!(diff["untracked"], json!(["new file.txt"]));
+    }
+
+    #[test]
+    fn work_that_was_committed_still_shows() {
+        let folder = Folder::with(&[("a.txt", "one\n")]);
+        testing::init(&folder.root);
+        testing::git(&folder.root, &["update-ref", START_REF, "HEAD"]);
+        folder.put("a.txt", b"two\n");
+        folder.put("new.txt", b"new\n");
+        testing::commit(&folder.root);
+
+        let diff = diff(&folder.root, 100_000).unwrap();
+
+        let patch = diff["patch"].as_str().unwrap();
+        assert!(patch.contains("-one\n+two"));
+        assert!(patch.contains("diff --git a/new.txt b/new.txt"));
+        assert_eq!(diff["untracked"], json!([]));
     }
 
     #[test]

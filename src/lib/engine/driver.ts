@@ -5,6 +5,7 @@ import {
   type EngineClient,
   type EngineMessage,
 } from "./client";
+import { deliveryProblem } from "../coding/run-report";
 import {
   ENGINE_MODEL,
   engineRules,
@@ -49,7 +50,17 @@ export type EngineState = {
   reprompts: number;
   /** The call an approval was requested for, answered on resume. */
   pending?: { askId: string; toolId: string; input: Record<string, unknown> };
-  phase: "work" | "deliver";
+  /** At work, its result being checked, or being delivered. */
+  phase: "work" | "check" | "deliver";
+  /** The engine's message that ended the work now being checked. */
+  finishedBy?: string;
+  /**
+   * What the check left to repair. The engine is told once; done is then
+   * only a later message than the one that was checked (`after`).
+   */
+  repair?: { text: string; told: boolean; after: string | undefined };
+  /** The working time ended before the engine was done. */
+  unfinished?: boolean;
   /** The engine was told that the run's working time ends soon. */
   wrapUp?: boolean;
   answer?: string;
@@ -88,10 +99,21 @@ export type EngineDriverDeps = {
     input: Record<string, unknown>;
   }) => Promise<ApprovalVerdict>;
   /**
-   * Deliver the finished work; absent when this run does not deliver.
-   * `edits` is how many file changes the engine made.
+   * Check the finished work before it is delivered: what the engine still
+   * has to repair, or null when it can go out. Throws when the slice ends
+   * first, and is asked again in the next one.
    */
-  deliver?: (answer: string, edits: number) => Promise<DeliveryResult>;
+  check?: () => Promise<string | null>;
+  /**
+   * Deliver the finished work; absent when this run does not deliver.
+   * `edits` is how many file changes the engine made, `unfinished` that the
+   * working time ended before it was done.
+   */
+  deliver?: (
+    answer: string,
+    edits: number,
+    unfinished: boolean,
+  ) => Promise<DeliveryResult>;
   /** The person's notes after this sequence. */
   notes: (after: number) => Promise<Array<{ sequence: number; text: string }>>;
   step: (step: EngineStep) => Promise<void>;
@@ -249,13 +271,17 @@ export async function driveEngine(input: {
   const deliverPhase = async (): Promise<EngineOutcome> => {
     const answer = state.answer ?? "";
     if (!deps.deliver) return { kind: "complete", answer };
-    const result = await deps.deliver(answer, state.edits);
+    const result = await deps.deliver(
+      answer,
+      state.edits,
+      Boolean(state.unfinished),
+    );
     if (result === "waiting") return { kind: "waiting" };
     if (typeof result === "object" && "failed" in result)
       return {
         kind: "complete",
         answer:
-          `${answer}\n\nDer Pull Request konnte nicht geöffnet werden: ${result.failed}`.trim(),
+          `${answer}\n\nDer Pull Request konnte nicht geöffnet werden: ${deliveryProblem(result.failed)}`.trim(),
       };
     if (typeof result === "object" && result.delivered)
       return {
@@ -265,9 +291,28 @@ export async function driveEngine(input: {
     return { kind: "complete", answer };
   };
 
+  // The engine says it is done: its work is checked, and either it repairs
+  // what is red or the work goes out. Null when there is something to repair.
+  const checkPhase = async (): Promise<EngineOutcome | null> => {
+    const repair = (await deps.check?.()) ?? null;
+    if (repair) {
+      state.repair = { text: repair, told: false, after: state.finishedBy };
+      state.phase = "work";
+      return null;
+    }
+    state.repair = undefined;
+    state.phase = "deliver";
+    return deliverPhase();
+  };
+
   // The work is done and only its delivery is open (waiting for the
   // person's approval): no engine needed, whatever became of its process.
   if (state.phase === "deliver") return done(await deliverPhase());
+  // Nor for the checks a slice's end cut off; they run in the workspace.
+  if (state.phase === "check") {
+    const outcome = await checkPhase();
+    if (outcome) return done(outcome);
+  }
 
   const workOver = () =>
     input.workUntil !== undefined && now() >= input.workUntil;
@@ -327,7 +372,9 @@ export async function driveEngine(input: {
       }
     }
     state.pending = undefined;
+    state.repair = undefined;
     state.answer = answer;
+    state.unfinished = answer.startsWith(TIME_OVER_TEXT);
     state.phase = "deliver";
     return deliverPhase();
   };
@@ -422,9 +469,14 @@ export async function driveEngine(input: {
     });
     state.sessionId = session.id;
     await client.prompt(session.id, {
-      text: resumed ? `${input.task}\n\n${RESUME_TEXT}` : input.task,
+      text: [
+        input.task,
+        ...(resumed ? [RESUME_TEXT] : []),
+        ...(state.repair ? [state.repair.text] : []),
+      ].join("\n\n"),
       model: ENGINE_MODEL,
     });
+    if (state.repair) state.repair.told = true;
   };
   const recover = async () => {
     if (state.restarts >= MAX_RESTARTS) return false;
@@ -459,7 +511,7 @@ export async function driveEngine(input: {
         // The ended turn took the call it waited on with it; the turn under
         // the new rules asks again, and Osirus answers that ask.
         if (continued) state.pending = undefined;
-        else if (started && !state.pending)
+        else if (started && !state.pending && state.repair?.told !== false)
           // A new process lost whatever turn the old one was in.
           await client.prompt(state.sessionId, {
             text: CONTINUE_TEXT,
@@ -490,6 +542,16 @@ export async function driveEngine(input: {
           })
           .catch(() => undefined);
     }
+
+    const tellRepair = async () => {
+      if (!state.repair || state.repair.told) return;
+      await client.prompt(state.sessionId!, {
+        text: state.repair.text,
+        model: ENGINE_MODEL,
+      });
+      state.repair.told = true;
+    };
+    await tellRepair();
 
     let full = true;
     let failures = 0;
@@ -535,12 +597,20 @@ export async function driveEngine(input: {
 
         if (!status[sessionId]) {
           const final = finalAnswer(messages);
-          if (final && !final.error) {
+          // Right after the repair was sent, the answer before it is still
+          // the last one: that work was checked already.
+          const news = final && final.id !== state.repair?.after;
+          if (final && !final.error && (news || !state.repair)) {
             state.answer = final.text || "Die Arbeit ist abgeschlossen.";
-            state.phase = "deliver";
-            return done(await deliverPhase());
+            state.finishedBy = final.id;
+            state.phase = "check";
+            const outcome = await checkPhase();
+            if (outcome) return done(outcome);
+            await tellRepair();
+            idleSince = null;
+            continue;
           }
-          if (final?.error) {
+          if (final?.error && (news || !state.repair)) {
             // An aborted turn or a refusal the engine could not get past:
             // the loop takes over with its own handling.
             return done({
@@ -554,7 +624,9 @@ export async function driveEngine(input: {
               return done({ kind: "unavailable", reason: "engine_idle" });
             state.reprompts += 1;
             await client.prompt(sessionId, {
-              text: state.steps ? CONTINUE_TEXT : input.task,
+              text:
+                state.repair?.text ??
+                (state.steps ? CONTINUE_TEXT : input.task),
               model: ENGINE_MODEL,
             });
             idleSince = null;

@@ -387,6 +387,7 @@ export function finalAnswer(messages: EngineMessage[]) {
   // answer; the turn after it goes on with the work.
   if (last.info.error?.name === "MessageAbortedError") return null;
   return {
+    id: last.info.id,
     text: scrubEngineText(textOf(last)),
     error: last.info.error ?? null,
     finish: last.info.finish ?? null,

@@ -9,6 +9,7 @@ import {
   type Usage,
 } from "../models/provider";
 import { defineNode, sequential, type WorkflowGraph } from "../runtime/graph";
+import type { LoopWorkOutcome } from "../coding/deliver-run";
 import { isPauseAbort } from "../runtime/pause";
 import { callsWithin } from "../runtime/run-budget";
 import type { Capability } from "../runtime/types";
@@ -634,6 +635,15 @@ export abstract class BaseArm implements AgentArm {
   protected async loopAnswer(
     context: ArmStageContext,
     toolbox: import("../agent/toolbox").Toolbox,
+    /** What the arm does with the work once the loop is done with it. */
+    finishing?: {
+      directives: string[];
+      finish: (work: {
+        answer: string;
+        steps: import("../agent/loop").AgentStep[];
+        unfinished: boolean;
+      }) => Promise<LoopWorkOutcome>;
+    },
   ): Promise<StageOutcome> {
     const { runtime, work, identity, signal } = context;
     const role = this.modelRole();
@@ -869,11 +879,15 @@ export abstract class BaseArm implements AgentArm {
 
     const loopStartedAt = Date.now();
     const stepsBefore = resumeState?.steps.length ?? 0;
-    const result = await runAgentLoop({
+    // The loop had ended when the slice did, while its work was checked or
+    // delivered: go on there.
+    const ended = resumeState?.answer;
+    const loopInput: import("../agent/loop").LoopInput = {
       objective: work.objective,
       directives: [
         ...SYSTEM_CONTRACT,
         ...this.answerDirectives(routing),
+        ...(finishing?.directives ?? []),
         ...directivesUnder(policy, this.id),
       ],
       context: [
@@ -1077,13 +1091,22 @@ export abstract class BaseArm implements AgentArm {
           }),
         },
       }),
-    });
+    };
+    const result: import("../agent/loop").LoopResult = ended
+      ? {
+          status: "finished",
+          state: resumeState,
+          answer: ended,
+          reason: "decided_to_finish",
+        }
+      : await runAgentLoop(loopInput);
 
-    await afterAgentLoop({
-      lane: pulseLane,
-      result,
-      runId: work.runId,
-    }).catch(() => undefined);
+    if (!ended)
+      await afterAgentLoop({
+        lane: pulseLane,
+        result,
+        runId: work.runId,
+      }).catch(() => undefined);
 
     // Record only the calls this slice added. The loop state keeps the
     // cumulative totals so the next slice can resume; charging those totals
@@ -1260,6 +1283,47 @@ export abstract class BaseArm implements AgentArm {
       if (closing.kind === "refused") return refused(closing.refusal);
       answer = closing.answer;
     }
+    let note = "";
+    if (answer && finishing) {
+      if (result.status === "exhausted") context.state.unfinished = true;
+      const over = { ...result.state, answer };
+      const goOn = (state: import("../agent/loop").LoopState): StageOutcome => {
+        context.state.loopState = state;
+        delete context.state.agentSteps;
+        return {
+          kind: "PROGRESS",
+          output: { steps: state.steps.length },
+          resume: {},
+        };
+      };
+      let outcome: LoopWorkOutcome;
+      try {
+        outcome = await finishing.finish({
+          answer,
+          steps: result.state.steps,
+          unfinished: context.state.unfinished === true,
+        });
+      } catch (error) {
+        if (!sliceDeadlineAbort(signal) && !isPauseAbort(signal)) throw error;
+        return goOn(over);
+      }
+      if (outcome.kind === "waiting") {
+        context.state.loopState = over;
+        return { kind: "WAITING", reason: "approval", output: {} };
+      }
+      if (outcome.kind === "repair") {
+        const { observe } = await import("../agent/loop");
+        return goOn({
+          ...result.state,
+          answer: undefined,
+          observations: [
+            ...result.state.observations,
+            observe("osirus.self_check", outcome.text),
+          ],
+        });
+      }
+      note = outcome.note;
+    }
     delete context.state.loopState;
     await reconcileLoop(context, this.id, result.state.kernel, missionSeed);
 
@@ -1353,6 +1417,7 @@ export abstract class BaseArm implements AgentArm {
       team = formed.outcome;
     }
 
+    if (note) answer = `${answer}\n\n${note}`;
     await runtime.emitDelta(answer);
     const assistantMessageId = await runtime.repository.createMessage({
       organizationId: identity.organizationId,

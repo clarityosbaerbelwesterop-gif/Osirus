@@ -711,7 +711,7 @@ export function sliceBudgetDelta(input: {
   };
 }
 
-function observe(label: string, body: string) {
+export function observe(label: string, body: string) {
   // Loop-generated notes are framed the same way as tool output: as data.
   return asPromptContext({
     toolId: label,

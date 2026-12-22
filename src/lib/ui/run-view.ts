@@ -127,7 +127,7 @@ function duration(stage: unknown, now: number) {
  * the run names itself. Otherwise it is the last attempt of the stage that
  * failed: other stages may have had trouble too, and got over it.
  */
-function failureCause(
+export function failureCause(
   { run, attempts }: RunSnapshot,
   failedStageId: string | undefined,
 ): [string | null | undefined, string | null | undefined] {

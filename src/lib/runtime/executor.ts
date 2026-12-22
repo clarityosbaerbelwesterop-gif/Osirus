@@ -24,6 +24,7 @@ import {
   stampPolicy,
   type RuntimePolicy,
 } from "../strategy/runtime";
+import { reportRun } from "../coding/report-run";
 import { abortLocalRun, registerRunController } from "./cancellation";
 import { abortReason, isPauseAbort } from "./pause";
 import { persistGraph, setBudget } from "./dispatch";
@@ -680,6 +681,7 @@ export async function executeRuntimeRun(input: {
             .requestCancellation(input.runId)
             .catch(() => undefined);
         }
+        await reportRun(repository, input.runId, { outcome: "cancelled" });
         await repository
           .transitionRun(input.runId, "cancelled")
           .catch(() => undefined);
@@ -690,11 +692,16 @@ export async function executeRuntimeRun(input: {
           status: "cancelled",
         });
       } else {
+        const failure = {
+          errorCode: runtimeErrorCode(error),
+          errorMessage: publicRuntimeErrorMessage(error),
+        };
+        await reportRun(repository, input.runId, {
+          outcome: "failed",
+          ...failure,
+        });
         await repository
-          .transitionRun(input.runId, "failed", {
-            errorCode: runtimeErrorCode(error),
-            errorMessage: publicRuntimeErrorMessage(error),
-          })
+          .transitionRun(input.runId, "failed", failure)
           .catch(() => undefined);
         await activity("failed", "Failed").catch(() => undefined);
         await input.emit({

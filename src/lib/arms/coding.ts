@@ -19,6 +19,7 @@ import type {
   StageOutcome,
 } from "./types";
 import type { RepositoryMap } from "../coding/repo-map";
+import { readSelfCheck } from "../coding/self-check";
 import { checkPhaseLabel, counted } from "../ui/labels";
 import { renderSoftwareWorldModel } from "../coding/software-world-model";
 import {
@@ -560,6 +561,9 @@ export class CodingArm extends BaseArm {
               return github.githubCredential(identity, "repo:write");
             },
             openPullRequest: github.openPullRequest,
+            onDelivered: (delivery) => {
+              context.state.delivery = delivery;
+            },
           }),
           ...computerTools(() => session.workspace.handle, {
             onScreenshots: async (url, collection) => {
@@ -597,7 +601,29 @@ export class CodingArm extends BaseArm {
         grant,
       });
       if (engine) return engine;
-      return await this.loopAnswer(context, toolbox);
+      const { AUTONOMOUS_RULES, finishLoopWork, runsAutonomously } =
+        await import("../coding/deliver-run");
+      return await this.loopAnswer(context, toolbox, {
+        directives: (await runsAutonomously(context))
+          ? [
+              AUTONOMOUS_RULES,
+              ...(grant
+                ? [
+                    "Danach öffnet Osirus selbst den Pull Request: Rufe git.deliver nicht auf.",
+                  ]
+                : []),
+            ]
+          : [],
+        finish: (work) =>
+          finishLoopWork({
+            ...work,
+            context,
+            armId: this.id,
+            session,
+            toolbox,
+            delivers: Boolean(grant),
+          }),
+      });
     } finally {
       await toolbox.dispose();
       await session.refresh().catch(() => undefined);
@@ -615,11 +641,19 @@ export class CodingArm extends BaseArm {
       // Keyed by this stage: a slice that ends mid-way hands the stage back,
       // and the next one reuses the phases that finished and waits for the
       // one still running in the workspace (a large repository's checks
-      // take longer than a slice).
-      runs = await session.runChecks(
-        context.signal,
-        `checks:${context.work.stageId}`,
-      );
+      // take longer than a slice). What the self-check found on these same
+      // files stands: the work was delivered since, not changed.
+      const checked = readSelfCheck(context.state.selfCheck);
+      const known =
+        checked?.runs.length &&
+        checked.files !== null &&
+        checked.files === (await session.workspace.filesId());
+      runs = known
+        ? checked.runs
+        : await session.runChecks(
+            context.signal,
+            `checks:${context.work.stageId}`,
+          );
     } catch (error) {
       if (!sliceDeadlineAbort(context.signal)) throw error;
       return { kind: "PROGRESS", output: { checks: "running" }, resume: {} };

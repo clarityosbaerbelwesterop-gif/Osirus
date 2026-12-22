@@ -9,6 +9,7 @@ import { driveSlices, finalizeRun } from "@/lib/runtime/worker";
 import type { RunSnapshot } from "@/lib/runtime/types";
 import { recordAccessRefused } from "@/lib/security/access";
 import { releaseRunWorkspace } from "@/lib/coding/release";
+import { settleCancellation } from "@/lib/coding/report-run";
 
 /**
  * Still waiting for a person. An expired request keeps the status
@@ -95,7 +96,7 @@ export async function GET(
     request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site";
   if (!crossSite && nudge.settleCancel) {
     // Nobody holds the run, so nobody would ever acknowledge the cancel.
-    if (await repository.settleCancellationWithoutWorker(parsed.data.runId)) {
+    if (await settleCancellation(repository, parsed.data.runId)) {
       snapshot = await repository.getSnapshot(parsed.data.runId);
       // A run that is over has no use for its workspace (coding/release.ts).
       const runId = parsed.data.runId;

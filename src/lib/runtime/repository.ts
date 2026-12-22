@@ -492,6 +492,20 @@ export class RuntimeRepository {
     return rows.reverse();
   }
 
+  /** Whether the run's final report is written (coding/report-run.ts). */
+  async hasRunReport(runId: string) {
+    const rows = await queryAs<{ id: string }>(
+      this.actorId,
+      `select id from osirus.messages
+        where run_id = $1::uuid
+          and role = 'assistant'
+          and metadata->>'runReport' = 'true'
+        limit 1`,
+      [runId],
+    );
+    return rows.length > 0;
+  }
+
   async createMessage(input: {
     organizationId: string;
     workspaceId: string;
