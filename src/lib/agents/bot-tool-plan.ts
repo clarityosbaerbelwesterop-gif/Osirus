@@ -175,6 +175,11 @@ export type BotToolStep = {
  */
 export type BotToolBundle = {
   id: string;
+  /**
+   * Who gave the task. The calls use this person's connections, so only
+   * they decide; missing on cards from before it was recorded.
+   */
+  askedBy?: string;
   status: "pending" | "running" | "settled";
   steps: BotToolStep[];
   actions: BotToolRequest[];
@@ -417,9 +422,18 @@ export function publicToolAction(request: BotToolRequest) {
   };
 }
 
-export function publicToolBundle(bundle: BotToolBundle) {
+/** Whether this person may decide the card. */
+export function mayDecide(
+  bundle: { askedBy?: unknown },
+  userId: string | null,
+) {
+  return typeof bundle.askedBy !== "string" || bundle.askedBy === userId;
+}
+
+export function publicToolBundle(bundle: BotToolBundle, viewerId: string) {
   return {
     id: bundle.id,
+    ...(mayDecide(bundle, viewerId) ? {} : { othersCard: true as const }),
     status: bundle.status,
     steps: bundle.steps.map(publicToolStep),
     actions: bundle.actions.map(publicToolAction),

@@ -209,7 +209,7 @@ describe("what the planner, the answer and the browser are given", () => {
 
   it("never sends a tool result to the browser", () => {
     // Act
-    const shown = JSON.stringify(publicToolBundle(bundle));
+    const shown = JSON.stringify(publicToolBundle(bundle, "anna"));
 
     // Assert
     expect(shown).not.toContain("SECRET-MAIL-BODY");
@@ -280,32 +280,62 @@ describe("what the planner, the answer and the browser are given", () => {
 });
 
 describe("a card in the thread", () => {
+  it.each([
+    ["the person who asked", "anna", undefined],
+    ["another member", "ben", true],
+    ["a shared copy", null, true],
+  ])("shows %s whose decision it is", (_, viewer, othersCard) => {
+    const message = toChatMessage(
+      {
+        id: "m-2",
+        role: "assistant",
+        content: "Eine Aktion wartet auf deine Freigabe.",
+        created_at: "2026-12-21T10:00:00.000Z",
+        metadata: { toolBundle: { ...bundleFixture(), askedBy: "anna" } },
+      },
+      viewer,
+    )!;
+
+    expect(message.toolBundle?.othersCard).toBe(othersCard);
+    // Who asked is not for the browser.
+    expect(JSON.stringify(message)).not.toContain("askedBy");
+  });
+
   it("shows the card without tool output and keeps it before its answer", () => {
     // Arrange
-    const card = toChatMessage({
-      id: "m-2",
-      role: "assistant",
-      content: "Eine Aktion wartet auf deine Freigabe.",
-      created_at: "2026-12-21T10:00:00.000Z",
-      metadata: {
-        botId: "bot-1",
-        toolBundle: JSON.parse(JSON.stringify(bundleFixture())),
+    const card = toChatMessage(
+      {
+        id: "m-2",
+        role: "assistant",
+        content: "Eine Aktion wartet auf deine Freigabe.",
+        created_at: "2026-12-21T10:00:00.000Z",
+        metadata: {
+          botId: "bot-1",
+          toolBundle: JSON.parse(JSON.stringify(bundleFixture())),
+        },
       },
-    })!;
-    const answer = toChatMessage({
-      id: "m-3",
-      role: "assistant",
-      content: "Erledigt.",
-      created_at: "2026-12-21T10:00:05.000Z",
-      metadata: {},
-    })!;
-    const question = toChatMessage({
-      id: "m-1",
-      role: "user",
-      content: "Antworte Anna.",
-      created_at: "2026-12-21T09:59:59.000Z",
-      metadata: {},
-    })!;
+      "anna",
+    )!;
+    const answer = toChatMessage(
+      {
+        id: "m-3",
+        role: "assistant",
+        content: "Erledigt.",
+        created_at: "2026-12-21T10:00:05.000Z",
+        metadata: {},
+      },
+      "anna",
+    )!;
+    const question = toChatMessage(
+      {
+        id: "m-1",
+        role: "user",
+        content: "Antworte Anna.",
+        created_at: "2026-12-21T09:59:59.000Z",
+        metadata: {},
+      },
+      "anna",
+    )!;
 
     // Act
     const thread = collapseRegenerations([question, card, answer]);

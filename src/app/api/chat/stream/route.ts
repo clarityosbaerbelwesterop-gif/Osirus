@@ -690,6 +690,7 @@ async function answerChat({
       );
       if (loop.actions.length) {
         const bundle = newToolBundle({
+          askedBy: identity.userId,
           steps: loop.steps,
           actions: loop.actions,
           catalog,
@@ -711,7 +712,7 @@ async function answerChat({
           send({
             type: "tool_bundle",
             messageId: saved.id,
-            bundle: publicToolBundle(bundle),
+            bundle: publicToolBundle(bundle, identity.userId),
           });
         } catch (error) {
           console.error(

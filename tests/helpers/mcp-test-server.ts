@@ -25,6 +25,10 @@ export type TestMcpServer = {
   url: string;
   port: number;
   token: string;
+  /** Which bearer tokens count, when it is not the fixed one. */
+  accepts: ((bearer: string) => boolean) | null;
+  /** The WWW-Authenticate header of a 401. */
+  challenge: string | null;
   tools: TestTool[];
   requests: RecordedRequest[];
   /** Answer every request with this HTTP status instead (e.g. 503). */
@@ -50,6 +54,8 @@ export async function startTestMcpServer(
 ): Promise<TestMcpServer> {
   const state: Omit<TestMcpServer, "url" | "port" | "close" | "calls"> = {
     token,
+    accepts: null,
+    challenge: null,
     tools: [],
     requests: [],
     failWith: null,
@@ -71,8 +77,10 @@ export async function startTestMcpServer(
       response.writeHead(400).end();
       return;
     }
-    const authorized =
-      request.headers.authorization === `Bearer ${state.token}`;
+    const bearer = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
+    const authorized = state.accepts
+      ? state.accepts(bearer)
+      : bearer === state.token;
     state.requests.push({
       method: String(rpc.method),
       authorized,
@@ -85,7 +93,12 @@ export async function startTestMcpServer(
       return;
     }
     if (!authorized) {
-      response.writeHead(401, { "content-type": "application/json" }).end("{}");
+      response
+        .writeHead(401, {
+          "content-type": "application/json",
+          ...(state.challenge ? { "www-authenticate": state.challenge } : {}),
+        })
+        .end("{}");
       return;
     }
     if (rpc.id === undefined) {

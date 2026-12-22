@@ -36,6 +36,8 @@ export type SecretPurpose =
   | "connector:supabase"
   | "mcp"
   | "mcp-url"
+  | "mcp-oauth"
+  | "mcp-oauth-flow"
   | "webhook"
   | "provider-key";
 

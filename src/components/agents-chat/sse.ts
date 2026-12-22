@@ -37,6 +37,8 @@ export type ToolActionView = {
 /** A bot's card: the reads it ran, the actions that wait for approval. */
 export type ToolBundleView = {
   id: string;
+  /** Somebody else gave the task: they decide, this card only shows. */
+  othersCard?: true;
   status: "pending" | "running" | "settled";
   steps: ToolStepView[];
   actions: ToolActionView[];

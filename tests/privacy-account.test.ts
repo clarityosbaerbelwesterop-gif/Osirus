@@ -27,6 +27,13 @@ vi.mock("../src/lib/db/client", () => ({
 vi.mock("../src/lib/billing/store", () => ({
   currentSubscription: async () => subscription,
 }));
+// Ending the access at each service has its own tests (mcp-sign-in.test.ts).
+const accessEnded: number[] = [];
+vi.mock("../src/lib/connectors/oauth-tokens", () => ({
+  signInFor: () => undefined,
+  endAccess: async () => false,
+  endAllAccess: async () => void accessEnded.push(calls.length),
+}));
 
 const {
   recentlySignedIn,
@@ -45,6 +52,7 @@ const identity = {
 
 beforeEach(() => {
   calls.length = 0;
+  accessEnded.length = 0;
   subscription = null;
 });
 
@@ -116,6 +124,13 @@ describe("account deletion (Art. 17)", () => {
       "delete from osirus.organizations",
       "select osirus.delete_own_auth_user()",
     ]);
+  });
+
+  it("ends the access at connected services while their tokens still exist", async () => {
+    await deleteAccount(identity, { endSubscription: false });
+
+    // Once, before the first statement that deletes anything.
+    expect(accessEnded).toEqual([0]);
   });
 
   it("stops at a running paid plan unless the person confirmed ending it", async () => {

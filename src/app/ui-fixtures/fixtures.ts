@@ -756,6 +756,8 @@ export function connectionsFixture() {
           name: "Docs search",
           url: "https://mcp.docs.example.com/mcp",
           hasToken: true,
+          personal: false,
+          signIn: null,
           enabled: true,
           status: "healthy" as const,
           serverName: "docs-mcp",

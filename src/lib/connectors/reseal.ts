@@ -49,6 +49,12 @@ const SOURCES: Source[] = [
     purpose: () => "mcp-url",
   },
   {
+    name: "mcpSignIns",
+    table: "mcp_oauth_connections",
+    column: "tokens_sealed",
+    purpose: () => "mcp-oauth",
+  },
+  {
     name: "webhooks",
     table: "webhook_endpoints",
     column: "secret_sealed",

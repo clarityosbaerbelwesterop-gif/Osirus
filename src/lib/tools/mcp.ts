@@ -49,6 +49,15 @@ export type McpServer = {
   url: string;
   /** Sent as a bearer token. Never logged and never shown to a model. */
   token?: string;
+  /** Instead of a fixed token: the access of the person who signed in. */
+  signIn?: McpSignIn;
+};
+
+/** Bearer tokens that run out (connectors/oauth-tokens.ts). */
+export type McpSignIn = {
+  token: () => Promise<string>;
+  /** Another one in place of a token the server no longer takes. */
+  renew: (stale: string) => Promise<string>;
 };
 
 export type DiscoveredTool = {
@@ -230,29 +239,35 @@ async function rpc(input: {
 }) {
   const { outboundFetch } = await import("../security/outbound");
   const id = crypto.randomUUID();
-  const response = await outboundFetch(input.server.url, {
-    method: "POST",
-    signal: input.signal,
-    // A tool's answer can be a whole document (a repository wiki, a log);
-    // it is cut to what a prompt holds afterwards, so allow more than the
-    // 1 MB every other outbound read gets. Handshakes keep the default.
-    ...(input.method === "tools/call" ? { maxBytes: TOOL_RESULT_BYTES } : {}),
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": PROTOCOL_VERSION,
-      ...(input.sessionId ? { "mcp-session-id": input.sessionId } : {}),
-      ...(input.server.token
-        ? { authorization: `Bearer ${input.server.token}` }
-        : {}),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      ...(input.notification ? {} : { id }),
-      method: input.method,
-      params: input.params,
-    }),
-  });
+  const send = (token: string | undefined) =>
+    outboundFetch(input.server.url, {
+      method: "POST",
+      signal: input.signal,
+      // A tool's answer can be a whole document (a repository wiki, a log);
+      // it is cut to what a prompt holds afterwards, so allow more than the
+      // 1 MB every other outbound read gets. Handshakes keep the default.
+      ...(input.method === "tools/call" ? { maxBytes: TOOL_RESULT_BYTES } : {}),
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": PROTOCOL_VERSION,
+        ...(input.sessionId ? { "mcp-session-id": input.sessionId } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        ...(input.notification ? {} : { id }),
+        method: input.method,
+        params: input.params,
+      }),
+    });
+  const { signIn } = input.server;
+  const token = signIn ? await signIn.token() : input.server.token;
+  let response = await send(token);
+  // A refused token means the request was not carried out: once more with a
+  // new one, before the person is asked to sign in again.
+  if (response.status === 401 && signIn)
+    response = await send(await signIn.renew(token!));
   if (response.status === 401 || response.status === 403)
     throw new Error(`mcp_unauthorized:${response.status}`);
   if (response.status < 200 || response.status >= 300)
