@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     if ("bundleId" in body) {
       const bundle = await decideToolBundle(guard.identity, body);
       if (!bundle) return json(GONE, 404);
-      return json({ bundle: publicToolBundle(bundle) });
+      return json({ bundle: publicToolBundle(bundle, guard.identity.userId) });
     }
     const decided = await decideToolRequest(guard.identity, body);
     if (!decided) return json(GONE, 404);

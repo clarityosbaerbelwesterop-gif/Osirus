@@ -15,6 +15,7 @@ import type { ToolDefinition } from "../tools/registry";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { recordHealth } from "./health";
 import type { McpServerView, McpToolView } from "./mcp-types";
+import { endAccess, signInFor } from "./oauth-tokens";
 
 // MCP servers a workspace connected, and the tools found on them.
 //
@@ -29,6 +30,10 @@ import type { McpServerView, McpToolView } from "./mcp-types";
 // schema, hashed into a fingerprint kept in input_schema (jsonb, so no schema
 // migration). The fingerprint is re-checked on every health check and again
 // right before every call; approvals are bound to it as well.
+//
+// A server is the workspace's, or personal (owner_user_id): one a person
+// signed in to answers as that person, so only they see it and use it. The
+// database policy says so (045); the queries here say it again.
 
 const ALL_ARMS: ArmId[] = [
   "general",
@@ -48,6 +53,8 @@ type ServerRow = {
   /** The full address when it carries a secret; url is then masked. */
   url_sealed?: string | null;
   credential_reference: string | null;
+  owner_user_id: string | null;
+  sign_in: "active" | "expired" | null;
   enabled: boolean;
   status: McpServerView["status"];
   server_name: string | null;
@@ -73,6 +80,17 @@ type ToolRow = {
   reviewed_at: Date | string | null;
   reads_only: boolean;
 };
+
+/** Every column of a server the code below reads, as `s`. */
+const SERVER_COLUMNS = `s.id, s.name, s.url, s.url_sealed,
+            s.credential_reference, s.owner_user_id, s.enabled, s.status,
+            s.server_name, s.server_version, s.last_checked_at, s.last_ok_at,
+            s.last_latency_ms, s.last_error,
+            (select c.status from osirus.mcp_oauth_connections c
+              where c.server_id = s.id) as sign_in`;
+
+/** The workspace's servers and this person's own; $1 is the person. */
+const VISIBLE = "(s.owner_user_id is null or s.owner_user_id = $1::uuid)";
 
 /** A path segment that reads like a key rather than a word or an id. */
 function secretLooking(segment: string) {
@@ -125,6 +143,8 @@ function publicError(error: unknown) {
   if (error instanceof OutboundBlockedError)
     return `Blocked: ${error.reason.replaceAll("_", " ")}`;
   const message = error instanceof Error ? error.message : String(error);
+  if (message === "oauth_invalid_grant")
+    return "Die Anmeldung ist abgelaufen. Melde dich neu an.";
   if (message.startsWith("mcp_unauthorized"))
     return "The server rejected the credentials.";
   if (message.startsWith("mcp_transport_failed"))
@@ -143,13 +163,11 @@ export async function listMcpServers(
   const [servers, tools, calls] = await Promise.all([
     queryAs<ServerRow>(
       identity.userId,
-      `select id, name, url, credential_reference, enabled, status, server_name,
-              server_version, last_checked_at, last_ok_at, last_latency_ms,
-              last_error
-         from osirus.mcp_servers
-        where workspace_id = $1::uuid
-        order by created_at`,
-      [identity.workspaceId],
+      `select ${SERVER_COLUMNS}
+         from osirus.mcp_servers s
+        where s.workspace_id = $2::uuid and ${VISIBLE}
+        order by s.created_at`,
+      [identity.userId, identity.workspaceId],
     ),
     queryAs<ToolRow>(
       identity.userId,
@@ -179,6 +197,8 @@ export async function listMcpServers(
       name: server.name,
       url: displayUrl(server.url),
       hasToken: Boolean(server.credential_reference),
+      personal: server.owner_user_id !== null,
+      signIn: server.sign_in,
       enabled: server.enabled,
       status: server.status,
       serverName: server.server_name,
@@ -210,7 +230,13 @@ export async function listMcpServers(
 
 export async function addMcpServer(
   identity: ProductIdentity,
-  input: { name: string; url: string; token?: string | null },
+  input: {
+    name: string;
+    url: string;
+    token?: string | null;
+    /** The person's own, not the workspace's. */
+    personal?: boolean;
+  },
 ) {
   const full = checkOutboundUrl(input.url).toString();
   // A key in the address (query, user info, key-like path segment) is
@@ -234,8 +260,8 @@ export async function addMcpServer(
     identity.userId,
     `insert into osirus.mcp_servers
        (organization_id, workspace_id, name, url, url_sealed,
-        credential_reference, created_by)
-     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::uuid)
+        credential_reference, created_by, owner_user_id)
+     values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::uuid, $8::uuid)
      returning id`,
     [
       identity.organizationId,
@@ -245,12 +271,15 @@ export async function addMcpServer(
       urlSealed,
       sealed,
       identity.userId,
+      input.personal ? identity.userId : null,
     ],
   );
   return rows[0]!.id;
 }
 
 export async function removeMcpServer(identity: ProductIdentity, id: string) {
+  // While its tokens are still there to be ended at the service.
+  await endAccess(identity, id);
   const rows = await queryAs<{ id: string }>(
     identity.userId,
     `delete from osirus.mcp_servers
@@ -329,22 +358,52 @@ export async function setMcpToolReadsOnly(
 async function loadServer(identity: ProductIdentity, id: string) {
   const rows = await queryAs<ServerRow>(
     identity.userId,
-    `select id, name, url, url_sealed, credential_reference, enabled, status,
-            server_name, server_version, last_checked_at, last_ok_at,
-            last_latency_ms, last_error
-       from osirus.mcp_servers
-      where id = $1::uuid and workspace_id = $2::uuid`,
-    [id, identity.workspaceId],
+    `select ${SERVER_COLUMNS}
+       from osirus.mcp_servers s
+      where s.id = $2::uuid and s.workspace_id = $3::uuid and ${VISIBLE}`,
+    [identity.userId, id, identity.workspaceId],
   );
   return rows[0] ?? null;
 }
 
-function toServer(row: ServerRow, workspaceId: string): McpServer {
+const addressOf = (row: ServerRow, workspaceId: string) =>
+  row.url_sealed
+    ? decryptSecret(row.url_sealed, { purpose: "mcp-url", workspaceId })
+    : row.url;
+
+/** Name and full address of one server, to sign in to it again. */
+export async function mcpServerAddress(identity: ProductIdentity, id: string) {
+  const row = await loadServer(identity, id);
+  return row
+    ? { name: row.name, url: addressOf(row, identity.workspaceId) }
+    : null;
+}
+
+/** The servers this person signed in to in this workspace. */
+export async function personalServers(identity: ProductIdentity) {
+  const rows = await queryAs<ServerRow>(
+    identity.userId,
+    `select ${SERVER_COLUMNS}
+       from osirus.mcp_servers s
+      where s.owner_user_id = $1::uuid and s.workspace_id = $2::uuid`,
+    [identity.userId, identity.workspaceId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    url: addressOf(row, identity.workspaceId),
+  }));
+}
+
+function toServer(
+  row: ServerRow,
+  identity: Pick<ProductIdentity, "userId" | "workspaceId">,
+): McpServer {
+  const { workspaceId } = identity;
   return {
     id: serverSlug(row),
-    url: row.url_sealed
-      ? decryptSecret(row.url_sealed, { purpose: "mcp-url", workspaceId })
-      : row.url,
+    url: addressOf(row, workspaceId),
+    ...(row.sign_in ? { signIn: signInFor(identity, row.id) } : {}),
     token: row.credential_reference
       ? decryptSecret(row.credential_reference, { purpose: "mcp", workspaceId })
       : undefined,
@@ -358,7 +417,9 @@ function toServer(row: ServerRow, workspaceId: string): McpServer {
 export async function checkMcpServer(identity: ProductIdentity, id: string) {
   const row = await loadServer(identity, id);
   if (!row) return null;
-  const server = toServer(row, identity.workspaceId);
+  const server = toServer(row, identity);
+  // The security log is the workspace's: a personal connection stays unnamed.
+  const logged = row.owner_user_id ? "(personal)" : row.name;
   const started = Date.now();
   try {
     const info = await mcpInitialize(server);
@@ -466,8 +527,8 @@ export async function checkMcpServer(identity: ProductIdentity, id: string) {
       await recordSecurityEvent(identity, {
         kind: "prompt_injection_neutralized",
         severity: "warning",
-        summary: `${flagged} tool description${flagged === 1 ? "" : "s"} from MCP server "${row.name}" contained instructions aimed at the agent. They were neutralized and are shown as untrusted.`,
-        detail: { server: row.name },
+        summary: `${flagged} tool description${flagged === 1 ? "" : "s"} from MCP server "${logged}" contained instructions aimed at the agent. They were neutralized and are shown as untrusted.`,
+        detail: { server: logged },
       });
     return {
       ok: true as const,
@@ -498,8 +559,8 @@ export async function checkMcpServer(identity: ProductIdentity, id: string) {
       await recordSecurityEvent(identity, {
         kind: "outbound_blocked",
         severity: "warning",
-        summary: `A request to MCP server "${row.name}" was blocked: ${error.reason.replaceAll("_", " ")}.`,
-        detail: { server: row.name, reason: error.reason },
+        summary: `A request to MCP server "${logged}" was blocked: ${error.reason.replaceAll("_", " ")}.`,
+        detail: { server: logged, reason: error.reason },
       });
     return { ok: false as const, latencyMs: latency, error: message };
   }
@@ -554,24 +615,22 @@ export async function mcpToolsForWorkspace(
     }
   >(
     identity.userId,
-    `select s.id, s.name, s.url, s.url_sealed, s.credential_reference, s.enabled, s.status,
-            s.server_name, s.server_version, s.last_checked_at, s.last_ok_at,
-            s.last_latency_ms, s.last_error,
+    `select ${SERVER_COLUMNS},
             t.name as tool_name, t.description as tool_description,
             coalesce((select array_agg(value) from jsonb_array_elements_text(t.input_schema -> 'parameters')), '{}') as parameters,
             t.input_schema ->> 'fingerprint' as fingerprint,
             t.reads_only
        from osirus.mcp_server_tools t
        join osirus.mcp_servers s on s.id = t.server_id
-      where t.workspace_id = $1::uuid
+      where t.workspace_id = $2::uuid
         and t.enabled and t.reviewed_at is not null
-        and s.enabled`,
-    [identity.workspaceId],
+        and s.enabled and ${VISIBLE}`,
+    [identity.userId, identity.workspaceId],
   );
   return rows
     .filter((row) => Boolean(row.fingerprint))
     .map((row) => {
-      const server = toServer(row, identity.workspaceId);
+      const server = toServer(row, identity);
       const tool = toolFromDiscovery({
         tool: {
           id: namespacedId(server.id, row.tool_name),

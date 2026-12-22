@@ -1,5 +1,6 @@
 import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
+import { endAllAccess } from "../connectors/oauth-tokens";
 import { displayUrl } from "../connectors/mcp-store";
 import { queryAs } from "../db/client";
 import { currentSubscription } from "../billing/store";
@@ -353,6 +354,8 @@ export async function deleteAccount(
   // Before the database rows go: the customer id is read from them. A
   // failure stops the deletion, so nothing is left half done.
   if (deps.deleteCustomer) await deps.deleteCustomer();
+  // Services the person signed in to: their access ends there as well.
+  await endAllAccess(identity.userId);
   // Workspace content first: organizations.created_by restricts the user row.
   await queryAs(
     identity.userId,

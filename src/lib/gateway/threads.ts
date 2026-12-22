@@ -1,6 +1,7 @@
 import "server-only";
 import { queryAs } from "@/lib/db/client";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
+import { mayDecide } from "@/lib/agents/bot-tool-plan";
 
 // Chat threads of the Agents surface: osirus.sessions with surface "ai" or
 // "bot", their messages, and the per-message metadata the chat shows
@@ -53,6 +54,8 @@ export type ChatMessage = {
    */
   toolBundle?: {
     id: string;
+    /** Somebody else gave the task: only they decide. */
+    othersCard?: true;
     status: "pending" | "running" | "settled";
     steps: ToolStepView[];
     actions: Array<NonNullable<ChatMessage["toolRequest"]>>;
@@ -107,7 +110,11 @@ function text(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
-export function toChatMessage(row: MessageRow): ChatMessage | null {
+export function toChatMessage(
+  row: MessageRow,
+  /** Null: a shared copy, which nobody can act on. */
+  viewerId: string | null,
+): ChatMessage | null {
   if (row.role !== "user" && row.role !== "assistant") return null;
   const meta = row.metadata ?? {};
   return {
@@ -139,7 +146,7 @@ export function toChatMessage(row: MessageRow): ChatMessage | null {
       ? { toolSteps: toolStepsView(meta.toolSteps) }
       : {}),
     ...(meta.toolBundle && typeof meta.toolBundle === "object"
-      ? { toolBundle: toolBundleView(meta.toolBundle) }
+      ? { toolBundle: toolBundleView(meta.toolBundle, viewerId) }
       : {}),
   };
 }
@@ -160,11 +167,15 @@ function toolStepsView(value: readonly unknown[]): ToolStepView[] {
 }
 
 /** The stored card without any tool output, which stays on the server. */
-function toolBundleView(value: object): NonNullable<ChatMessage["toolBundle"]> {
+function toolBundleView(
+  value: object,
+  viewerId: string | null,
+): NonNullable<ChatMessage["toolBundle"]> {
   const row = value as Record<string, unknown>;
   const status = String(row.status ?? "pending");
   return {
     id: String(row.id ?? ""),
+    ...(mayDecide(row, viewerId) ? {} : { othersCard: true as const }),
     status: (["pending", "running", "settled"].includes(status)
       ? status
       : "pending") as NonNullable<ChatMessage["toolBundle"]>["status"],
@@ -242,7 +253,9 @@ export async function loadChatThread(
     sessionId: session.id,
     title: session.title,
     messages: collapseRegenerations(
-      rows.map(toChatMessage).filter((m): m is ChatMessage => m !== null),
+      rows
+        .map((row) => toChatMessage(row, identity.userId))
+        .filter((m): m is ChatMessage => m !== null),
     ),
   };
 }

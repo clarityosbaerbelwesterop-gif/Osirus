@@ -26,6 +26,10 @@ export type McpServerView = {
   /** The server URL with query values masked (they often carry keys). */
   url: string;
   hasToken: boolean;
+  /** Belongs to the person who sees it; nobody else in the workspace does. */
+  personal: boolean;
+  /** Set for a server the person signed in to; "expired": sign in again. */
+  signIn: "active" | "expired" | null;
   enabled: boolean;
   status: "unchecked" | "healthy" | "degraded" | "failed";
   serverName: string | null;

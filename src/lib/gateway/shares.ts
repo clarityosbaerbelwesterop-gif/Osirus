@@ -137,7 +137,7 @@ export async function sharedThread(token: string) {
   );
   const messages = collapseRegenerations(
     rows
-      .map(toChatMessage)
+      .map((row) => toChatMessage(row, null))
       .filter((message): message is ChatMessage => message !== null)
       .filter((message) => message.content.trim() && !message.partial),
   ).map((message): SharedMessage => ({

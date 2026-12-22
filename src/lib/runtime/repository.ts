@@ -1448,6 +1448,10 @@ export class RuntimeRepository {
    *
    * An expired approval is not decidable: letting a stale request through
    * after its window closed is the same as having no window.
+   *
+   * A connected service answers as somebody: a personal connection only its
+   * person may let act. The one who gave the task always decides; another
+   * member only where they see the connection themselves.
    */
   async resolveApproval(input: {
     approvalId: string;
@@ -1470,6 +1474,23 @@ export class RuntimeRepository {
             and run_id = $2::uuid
             and status = 'requested'
             and (expires_at is null or expires_at > now())
+            and (
+              action not like 'tool:mcp:%'
+              or exists (
+                select 1 from osirus.runs asked
+                 where asked.id = $2::uuid and asked.requested_by = $4::uuid
+              )
+              or exists (
+                -- A tool id carries the first characters of its server's id
+                -- (serverSlug).
+                select 1 from osirus.mcp_servers server
+                 where server.workspace_id = approvals.workspace_id
+                   and right(split_part(action, '/', 1), 6)
+                       = left(server.id::text, 6)
+                   and (server.owner_user_id is null
+                        or server.owner_user_id = $4::uuid)
+              )
+            )
           returning id, stage_id
        ), released as (
          -- Either decision hands the stage back to its loop: its next claim

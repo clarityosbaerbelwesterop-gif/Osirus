@@ -213,6 +213,10 @@ function ActionArguments(props: {
 
 function cardTitle(bundle: ToolBundleView) {
   const total = bundle.actions.length;
+  if (bundle.status === "pending" && bundle.othersCard)
+    return total === 1
+      ? "Eine Aktion wartet auf Freigabe"
+      : `${total} Aktionen warten auf Freigabe`;
   if (bundle.status === "pending")
     return total === 1
       ? "Eine Aktion wartet auf deine Freigabe"
@@ -238,7 +242,9 @@ export function ToolBundleCard(props: {
   onDecide: (decisions: ToolDecisionInput[]) => void;
 }) {
   const { bundle } = props;
-  const pending = bundle.status === "pending";
+  const waiting = bundle.status === "pending";
+  // Only the person who gave the task decides: it is their connection.
+  const pending = waiting && !bundle.othersCard;
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
   const [edits, setEdits] = useState<Record<string, Edits>>({});
   const chosen = bundle.actions.filter((action) => !skipped.has(action.id));
@@ -308,7 +314,7 @@ export function ToolBundleCard(props: {
                 ) : (
                   <span className="ac-card-action-label">{action.label}</span>
                 )}
-                {pending ? null : (
+                {waiting ? null : (
                   <span
                     className={cx(
                       "ac-card-status",
@@ -370,6 +376,11 @@ export function ToolBundleCard(props: {
             Verwerfen
           </button>
         </div>
+      ) : null}
+      {waiting && !pending ? (
+        <p className="ac-tool-status">
+          Das entscheidet die Person, die den Auftrag gegeben hat.
+        </p>
       ) : null}
       {bundle.status === "running" ? (
         <p className="ac-tool-status" role="status">

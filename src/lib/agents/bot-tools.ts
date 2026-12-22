@@ -9,6 +9,7 @@ import {
 } from "../tools/registry";
 import {
   WORK_LIMITS,
+  mayDecide,
   parseToolPlan,
   toolErrorText,
   toolPlanMessages,
@@ -295,12 +296,14 @@ export function toolMaterial(request: BotToolRequest | null) {
 
 /** A card for the actions a turn planned, with the reads that came first. */
 export function newToolBundle(input: {
+  askedBy: string;
   steps: BotToolStep[];
   actions: PlannedCall[];
   catalog: ToolDefinition[];
 }): BotToolBundle {
   return {
     id: randomUUID(),
+    askedBy: input.askedBy,
     status: "pending",
     steps: input.steps,
     actions: input.actions.flatMap((call) => {
@@ -378,7 +381,8 @@ const EDITED_INPUT_CHARS = 8_000;
  * Decide a card. Each approved action runs once, in the order planned,
  * with the input the person approved; the rest are recorded as not run. A
  * card that is not pending any more (a double click, a second tab) is
- * returned as it is now and runs nothing.
+ * returned as it is now and runs nothing. So is the card of somebody else's
+ * task: it would use their connections.
  */
 export async function decideToolBundle(
   identity: ProductIdentity,
@@ -395,7 +399,8 @@ export async function decideToolBundle(
     input.messageId,
   );
   if (!bundle || bundle.id !== input.bundleId) return null;
-  if (bundle.status !== "pending") return bundle;
+  if (bundle.status !== "pending" || !mayDecide(bundle, identity.userId))
+    return bundle;
   const decided = new Map(input.decisions.map((entry) => [entry.id, entry]));
   const running: BotToolBundle = {
     ...bundle,
