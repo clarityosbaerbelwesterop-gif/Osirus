@@ -535,11 +535,16 @@ describe("an autonomous Code run that says it is done", () => {
         [run.stages.get("answer")],
       );
     }
+    const [{ slice_count: slices }] = await db.raw<{ slice_count: number }>(
+      "select slice_count from osirus.run_stages where id = $1",
+      [run.stages.get("answer")],
+    );
     await run.work();
     await run.finish();
 
-    // Assert
+    // Assert: the wait took no slice of the work's, only the work did.
     expect(waited).toEqual([1, 2, 4]);
+    expect(slices).toBe(0);
     expect(
       (await run.activities()).filter((line) => /Modellanbieter/.test(line)),
     ).toEqual([

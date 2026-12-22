@@ -29,6 +29,7 @@ import {
   runIsPaused,
   heartbeatAttempt,
   nextRetryInMs,
+  returnSlice,
   type BudgetOutcome,
   type ClaimedWork,
 } from "./dispatch";
@@ -501,6 +502,9 @@ async function executeStage(
       .catch(() => undefined);
     return { settled: false, outcome, budget: null };
   }
+
+  if (waitsForProvider(outcome))
+    await returnSlice(work.stageId).catch(() => undefined);
 
   // Charge and checkpoint together. The pending delta stays off the
   // durable state: the resume computes a fresh delta from the loop counts

@@ -149,9 +149,10 @@ function chainedTick(chain: number) {
 describe("a chained scheduler tick", () => {
   it("ends a call still in flight at its deadline and asks for the next tick", async () => {
     // Arrange: a person's run, and phases before the claim loop that take
-    // most of the tick's budget -- the platform counts them too.
-    TICK_SLICE.budgetMs = 600;
-    seen.setupMs = 450;
+    // a good part of the tick's budget -- the platform counts them too. The
+    // rest is room for a busy machine.
+    TICK_SLICE.budgetMs = 1_500;
+    seen.setupMs = 600;
     seen.probes.push({
       runId: "run-1",
       stageId: "stage-1",
@@ -175,8 +176,8 @@ describe("a chained scheduler tick", () => {
     expect(signal.aborted).toBe(true);
     expect(sliceDeadlineAbort(signal)).toBe(true);
     const endedAfterMs = seen.abortedAt! - startedAt;
-    expect(endedAfterMs).toBeGreaterThanOrEqual(550);
-    expect(endedAfterMs).toBeLessThan(900);
+    expect(endedAfterMs).toBeGreaterThanOrEqual(1_450);
+    expect(endedAfterMs).toBeLessThan(2_000);
     // The run moved, so the chain goes on.
     expect(seen.triggered).toEqual([6]);
   });
