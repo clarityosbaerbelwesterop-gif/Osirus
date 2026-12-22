@@ -49,6 +49,30 @@ const NEEDS_NO_INSTALL = new Set([
   "echo",
 ]);
 
+/** The largest file the agent edits. A larger one is refused, never cut. */
+const MAX_EDIT_BYTES = 2_000_000;
+/** How far into a file the pages of a read go. */
+const MAX_READ_BYTES = 10_000_000;
+/** What one read hands the agent when it does not ask for more. */
+const PAGE_CHARS = 20_000;
+/** Matches a search returns, and the length of each: a minified line is cut. */
+const MAX_MATCHES = 200;
+const MATCH_CHARS = 400;
+/** The patch kept for the page and the checks, from its start. */
+export const MAX_PATCH_CHARS = 100_000;
+
+/** Part of a file, in whole lines. */
+export type FilePage = {
+  content: string;
+  fromLine: number;
+  toLine: number;
+  totalLines: number;
+  /** Where the next page starts; null when this one reaches the end. */
+  nextLine: number | null;
+  /** The page is one line that is longer than a page, without its end. */
+  cut: boolean;
+};
+
 /** POSIX single-quote a word for sh -c. */
 export function shellQuote(word: string) {
   return `'${word.replace(/'/g, `'\\''`)}'`;
@@ -93,7 +117,7 @@ export function abortedBy(signal: AbortSignal): Error {
 export class CodingWorkspace {
   /** Every command run, in order: the Terminal tab and the evidence for tests. */
   readonly log: CommandRecord[] = [];
-  private rootAbsolute: string | null = null;
+  private rootAbsolute: Promise<string> | null = null;
   /** True once no background install can still be running. */
   private installSettled = false;
 
@@ -407,19 +431,21 @@ export class CodingWorkspace {
     } as CommandRecord);
   }
 
-  private async root() {
-    if (this.rootAbsolute) return this.rootAbsolute;
-    const result = await this.handle.runCommand({
-      cmd: "pwd",
-      args: [],
-      cwd: REPO_DIR,
-      timeoutMs: 10_000,
-    });
-    const root = result.stdout.trim();
-    if (result.exitCode !== 0 || !root.startsWith("/"))
-      throw new Error("workspace_root_unavailable");
-    this.rootAbsolute = root;
-    return root;
+  /** The repository's absolute path, asked for once. */
+  private root() {
+    this.rootAbsolute ??= this.handle
+      .runCommand({ cmd: "pwd", args: [], cwd: REPO_DIR, timeoutMs: 10_000 })
+      .then((result) => {
+        const root = result.stdout.trim();
+        if (result.exitCode !== 0 || !root.startsWith("/"))
+          throw new Error("workspace_root_unavailable");
+        return root;
+      })
+      .catch((error: unknown) => {
+        this.rootAbsolute = null;
+        throw error;
+      });
+    return this.rootAbsolute;
   }
 
   /** Resolve a repository-relative path, refusing traversal and symlink escape. */
@@ -447,17 +473,85 @@ export class CodingWorkspace {
     return relative;
   }
 
+  /**
+   * All a command printed that only reads the repository. `exec` keeps the
+   * end of an output, as a log should. Taken for content, that lost the
+   * start of every file, file list and diff over 20,000 characters.
+   */
+  private whole(cmd: "find" | "git" | "grep" | "head", args: string[]) {
+    return this.handle.runCommand({
+      cmd,
+      args,
+      cwd: REPO_DIR,
+      timeoutMs: 180_000,
+    });
+  }
+
   async read(path: string, maxBytes = 200_000) {
     const relative = await this.resolve(path);
-    const result = await this.exec(
-      "head",
-      ["-c", String(maxBytes), "--", relative],
-      { record: false },
-    );
+    const result = await this.whole("head", [
+      "-c",
+      String(maxBytes),
+      "--",
+      relative,
+    ]);
     if (result.exitCode !== 0)
-      throw new Error(`read_failed:${result.stderr.slice(0, 120)}`);
+      throw new Error(
+        `read_failed:${this.redact(result.stderr).slice(0, 120)}`,
+      );
     if (result.stdout.includes("\u0000")) throw new Error("binary_file");
-    return result.stdout;
+    return this.redact(result.stdout);
+  }
+
+  /** A file in pages of whole lines, for a reader with limited room. */
+  async readPage(
+    path: string,
+    { fromLine = 1, maxChars = PAGE_CHARS } = {},
+  ): Promise<FilePage> {
+    // Each line keeps its newline: the pages add up to the file.
+    const lines = (await this.read(path, MAX_READ_BYTES)).split(/(?<=\n)/);
+    const start = Math.min(Math.max(fromLine, 1), lines.length) - 1;
+    let end = start;
+    let size = 0;
+    while (end < lines.length) {
+      size += lines[end]!.length;
+      if (size > maxChars && end > start) break;
+      end += 1;
+    }
+    const content = lines.slice(start, end).join("");
+    return {
+      content: content.slice(0, maxChars),
+      fromLine: start + 1,
+      toLine: end,
+      totalLines: lines.length,
+      nextLine: end < lines.length ? end + 1 : null,
+      cut: content.length > maxChars,
+    };
+  }
+
+  /**
+   * The exact text of a file that is about to be written back: the whole
+   * file, nothing redacted, and refused where it is not text.
+   */
+  private async exact(relative: string) {
+    const target = `${REPO_DIR}/${relative}`;
+    const bytes = this.handle.readBytes
+      ? await this.handle.readBytes(target)
+      : await this.handle
+          .readFile(target)
+          .then((text) => (text === null ? null : Buffer.from(text, "utf8")));
+    if (!bytes) throw new Error("read_failed:no such file");
+    if (bytes.length > MAX_EDIT_BYTES)
+      throw new Error("file_too_large_to_edit");
+    if (bytes.includes(0)) throw new Error("binary_file");
+    try {
+      // `ignoreBOM` keeps a byte order mark where it is.
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        bytes,
+      );
+    } catch {
+      throw new Error("binary_file");
+    }
   }
 
   async write(path: string, content: string) {
@@ -474,7 +568,7 @@ export class CodingWorkspace {
 
   /** Exact search-and-replace. Fails unless the search text occurs exactly once. */
   async replace(path: string, search: string, replacement: string) {
-    const content = await this.read(path, 2_000_000);
+    const content = await this.exact(await this.resolve(path));
     const first = content.indexOf(search);
     if (first < 0) throw new Error("search_text_not_found");
     if (content.indexOf(search, first + search.length) >= 0)
@@ -508,26 +602,22 @@ export class CodingWorkspace {
 
   async tree(path = ".", depth = 3, { filesOnly = false } = {}) {
     const relative = await this.resolve(path);
-    const result = await this.exec(
-      "find",
-      [
-        relative,
-        "-maxdepth",
-        String(Math.min(Math.max(depth, 1), 8)),
-        ...(filesOnly ? ["-type", "f"] : []),
-        "-not",
-        "-path",
-        "*/.git/*",
-        "-not",
-        "-path",
-        "*/node_modules/*",
-        "-not",
-        "-name",
-        ".git",
-      ],
-      { record: false },
-    );
-    return result.stdout
+    const result = await this.whole("find", [
+      relative,
+      "-maxdepth",
+      String(Math.min(Math.max(depth, 1), 8)),
+      ...(filesOnly ? ["-type", "f"] : []),
+      "-not",
+      "-path",
+      "*/.git/*",
+      "-not",
+      "-path",
+      "*/node_modules/*",
+      "-not",
+      "-name",
+      ".git",
+    ]);
+    return this.redact(result.stdout)
       .split("\n")
       .map((line) => line.replace(/^\.\//, ""))
       .filter((line) => line && line !== ".")
@@ -539,45 +629,45 @@ export class CodingWorkspace {
     const relative = await this.resolve(path);
     // Fixed-string search: the pattern is never interpreted as a regex, so a
     // model-written pattern cannot become a catastrophic backtracking case.
-    const result = await this.exec(
-      "grep",
-      [
-        "-rnIF",
-        "--exclude-dir=.git",
-        "--exclude-dir=node_modules",
-        "-m",
-        "20",
-        "--",
-        pattern,
-        relative,
-      ],
-      { record: false },
-    );
-    return result.stdout.split("\n").filter(Boolean).slice(0, 200);
+    const result = await this.whole("grep", [
+      "-rnIF",
+      "--exclude-dir=.git",
+      "--exclude-dir=node_modules",
+      "-m",
+      "20",
+      "--",
+      pattern,
+      relative,
+    ]);
+    return this.redact(result.stdout)
+      .split("\n")
+      .filter(Boolean)
+      .slice(0, MAX_MATCHES)
+      .map((line) => line.replace(/^\.\//, "").slice(0, MATCH_CHARS));
   }
 
   async gitStatus() {
-    return (
-      await this.exec("git", ["status", "--porcelain=v1"], { record: false })
-    ).stdout;
+    return this.redact(
+      (await this.whole("git", ["status", "--porcelain=v1"])).stdout,
+    );
   }
 
   async diff() {
-    const stat = await this.exec("git", ["--no-pager", "diff", "--stat"], {
-      record: false,
-    });
-    const patch = await this.exec("git", ["--no-pager", "diff", "--no-color"], {
-      record: false,
-    });
-    const untracked = await this.exec(
-      "git",
-      ["ls-files", "--others", "--exclude-standard"],
-      { record: false },
-    );
+    // This runs in the background after an edit. Without its optional locks
+    // it cannot get in the way of a commit the agent makes meanwhile.
+    const git = (...args: string[]) =>
+      this.whole("git", ["--no-optional-locks", "--no-pager", ...args]);
+    const [stat, patch, untracked] = (
+      await Promise.all([
+        git("diff", "--stat"),
+        git("diff", "--no-color"),
+        git("ls-files", "--others", "--exclude-standard"),
+      ])
+    ).map((result) => this.redact(result.stdout));
     return {
-      stat: stat.stdout,
-      patch: patch.stdout.slice(0, 200_000),
-      untracked: untracked.stdout.split("\n").filter(Boolean),
+      stat: stat!,
+      patch: patch!.slice(0, MAX_PATCH_CHARS),
+      untracked: untracked!.split("\n").filter(Boolean),
     };
   }
 

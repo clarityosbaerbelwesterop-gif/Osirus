@@ -414,6 +414,10 @@ export class CodingArm extends BaseArm {
             : (context.runtime.stores?.fixture?.() ??
               fixtureOf(context.work.stageInput)),
         engine,
+        // Only a policy that puts the model in front of the loop needs it now.
+        worldModel:
+          (policyOfStage(context.work.stageInput).genome.coding?.worldModel ??
+            "none") !== "none",
         signal: context.signal,
       });
       const map = session.record.repositoryMap;
@@ -528,11 +532,11 @@ export class CodingArm extends BaseArm {
           ...workspaceTools(
             async () => session.workspace,
             () => session.commands,
-            async (changedFiles) => {
-              await session.refresh(changedFiles).catch(() => undefined);
+            () => {
+              void session.refresh().catch(() => undefined);
             },
             {
-              worldModel: () => session.record.softwareWorldModel,
+              worldModel: () => session.worldModel(),
               onReproduction: persistReproduction,
               task: grant
                 ? { repository: grant.repository, branch: grant.branch }
