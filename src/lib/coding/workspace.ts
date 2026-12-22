@@ -851,7 +851,7 @@ export class CodingWorkspace {
       "sh",
       [
         "-c",
-        `cp "$(git rev-parse --git-path index)" ${index} 2>/dev/null; ` +
+        `cp -p "$(git rev-parse --git-path index)" ${index} 2>/dev/null; ` +
           `export GIT_INDEX_FILE=${index}; git add -A && git write-tree`,
       ],
       { record: false, timeoutMs: 60_000 },

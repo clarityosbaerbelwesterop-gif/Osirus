@@ -69,6 +69,9 @@ const { RuntimeRepository } = await import("../src/lib/runtime/repository");
 const { driveSlices, finalizeRun } = await import("../src/lib/runtime/worker");
 const { LocalWorkspaceDriver } = await import("../src/lib/sandbox/local");
 
+// Each run starts real test runners, one after the other.
+vi.setConfig({ testTimeout: 60_000 });
+
 let db: TestDatabase;
 let tenant: TestIdentity;
 
