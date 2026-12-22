@@ -56,7 +56,6 @@ function snapshot(overrides: Partial<RunSnapshot> = {}): RunSnapshot {
     artifacts: [],
     approvals: [],
     events: [],
-    checkpoints: [],
     messages: [],
     ...overrides,
   };
@@ -98,6 +97,26 @@ describe("labels", () => {
     expect(failureMessage("agent_loop_exhausted", "rate limited")).toContain(
       "drosselt gerade die Anfragen",
     );
+  });
+
+  it("names what the runtime itself ends work for, each in its own words", () => {
+    const codes = [
+      "model_too_slow",
+      "lease_expired",
+      "slice_limit",
+      "workspace_unavailable",
+      "mission_incomplete",
+      "planning_interrupted",
+    ];
+
+    const texts = codes.map((code) => failureMessage(code));
+
+    expect(new Set(texts).size).toBe(codes.length);
+    for (const text of texts) {
+      expect(text).not.toBe(failureMessage("something_else"));
+      // The model provider had no part in any of these.
+      expect(text).not.toContain("Modellanbieter");
+    }
   });
 
   it("tells the truth about provider failures (OSIRUS-01)", () => {
@@ -387,6 +406,59 @@ describe("run view", () => {
     );
     expect(view.failure?.stage).toBe("Answer");
     expect(view.failure?.message).toContain("drosselt gerade die Anfragen");
+  });
+
+  it("names what ended the stage that failed, not trouble another stage got over", () => {
+    // Arrange: the answer waited for a busy provider, then its workers were
+    // lost; the checks after it failed too and were skipped.
+    const failed = snapshot({
+      run: { ...snapshot().run, status: "failed", errorCode: "stage_failed" },
+      stages: [
+        { id: "s1", name: "Answer", status: "failed" },
+        { id: "s2", name: "Checks", status: "skipped" },
+      ],
+      attempts: [
+        { id: "t1", stage_id: "s1", failure_class: "provider_rate_limited" },
+        { id: "t2", stage_id: "s1", failure_class: "lease_expired" },
+        { id: "t3", stage_id: "s2", failure_class: "provider_rate_limited" },
+      ],
+    });
+
+    // Act
+    const { failure } = deriveRunView(failed, NOW);
+
+    // Assert
+    expect(failure).toEqual({
+      stage: "Answer",
+      message: failureMessage("lease_expired"),
+    });
+  });
+
+  it("says the working time was over when that ended the run", () => {
+    // Arrange: an earlier slice had waited for a busy provider.
+    const failed = snapshot({
+      run: {
+        ...snapshot().run,
+        status: "failed",
+        errorCode: "budget_exhausted",
+        errorMessage:
+          "The run stopped because its wall_clock budget was exhausted.",
+      },
+      stages: [{ id: "s1", name: "Answer", status: "pending" }],
+      attempts: [
+        { id: "t1", stage_id: "s1", failure_class: "provider_rate_limited" },
+      ],
+    });
+
+    // Act
+    const { failure } = deriveRunView(failed, NOW);
+
+    // Assert
+    expect(failure).toEqual({
+      stage: null,
+      message:
+        "Die Arbeitszeit für diesen Lauf war zu Ende, bevor er fertig war.",
+    });
   });
 
   it("marks the steps a person can open to their command, output or diff", () => {

@@ -1095,7 +1095,6 @@ export class RuntimeRepository {
     const [
       stages,
       events,
-      checkpoints,
       messages,
       attempts,
       dependencies,
@@ -1117,19 +1116,15 @@ export class RuntimeRepository {
         this.actorId,
         // Polled every two seconds while a run works: a step's trace
         // (command output, diff) stays in the database until a person
-        // opens that step (stepTrace below).
+        // opens that step (stepTrace below), and the runtime's own
+        // bookkeeping, two rows a slice, is not for the browser.
         `select id, run_id, stage_id, sequence, type, visibility, summary,
                 data - 'trace' as data,
                 (data -> 'trace') is not null as traced,
                 created_at, parent_event_id, correlation_id
            from osirus.run_events
-          where run_id = $1::uuid
+          where run_id = $1::uuid and visibility = 'user'
           order by sequence`,
-        [runId],
-      ),
-      queryAs<CheckpointRow>(
-        this.actorId,
-        "select * from osirus.checkpoints where run_id = $1::uuid order by version",
         [runId],
       ),
       queryAs<{
@@ -1152,11 +1147,20 @@ export class RuntimeRepository {
       ),
       queryAs<Record<string, unknown>>(
         this.actorId,
+        // A long run has an attempt per slice. Who holds a stage now and
+        // how it ended is in its newest ones.
         `select id, stage_id, attempt_number, worker_kind, status, lease_owner,
                 lease_expires_at, heartbeat_at, slice_count, failure_class,
                 last_error, started_at, completed_at
-           from osirus.run_attempts
-          where run_id = $1::uuid
+           from (
+             select a.*,
+                    row_number() over (
+                      partition by a.stage_id order by a.attempt_number desc
+                    ) as newest
+               from osirus.run_attempts a
+              where a.run_id = $1::uuid
+           ) recent
+          where newest <= 3
           order by started_at nulls last, attempt_number`,
         [runId],
       ),
@@ -1213,7 +1217,6 @@ export class RuntimeRepository {
       artifacts,
       approvals,
       events: events.map(mapEvent),
-      checkpoints: checkpoints.map(mapCheckpoint),
       messages: messages.map((message) => ({
         id: message.id,
         role: message.role,

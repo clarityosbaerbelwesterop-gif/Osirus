@@ -644,3 +644,27 @@ describe("migration 020", () => {
     expect(sql).toMatch(/no secret primitive/i);
   });
 });
+
+describe("migration 044", () => {
+  const sql = migration("044_long_runs.sql");
+
+  it("replaces the budget checkpoint without breaking the app that is live meanwhile", () => {
+    // The old app calls it with eight arguments until the new one is live.
+    expect(sql).toMatch(
+      /p_attempts integer DEFAULT 0,\s+p_wall_clock_ms bigint DEFAULT 0\s*\)/,
+    );
+    // Dropped and created again, so its grants have to be given again too.
+    expect(sql).toMatch(
+      /REVOKE ALL ON FUNCTION osirus\.checkpoint_stage_budget\([^)]*bigint\s*\)\s*FROM PUBLIC/,
+    );
+    expect(sql).toMatch(
+      /GRANT EXECUTE ON FUNCTION osirus\.checkpoint_stage_budget\([^)]*bigint\s*\)\s*TO osirus_app/,
+    );
+  });
+
+  it("only adds columns, so a run at work while it applies goes on", () => {
+    expect(sql).not.toMatch(/\bDROP (TABLE|COLUMN)\b/);
+    for (const [, column] of sql.matchAll(/ADD COLUMN ([^;]+);/g))
+      expect(column).toMatch(/^IF NOT EXISTS /);
+  });
+});

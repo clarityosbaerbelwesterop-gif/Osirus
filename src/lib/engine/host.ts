@@ -56,6 +56,8 @@ export async function startEngine(input: {
   handle: SandboxHandle;
   password: string;
   restart: boolean;
+  /** Only the engine that runs: throws when none answers. */
+  attachOnly?: boolean;
   /** The configuration to start with; called only when a process starts. */
   config: () => ReturnType<typeof engineConfig>;
   /** Hosts the sandbox needs beyond its usual ones (the relay). */
@@ -83,6 +85,7 @@ export async function startEngine(input: {
     if (health?.healthy && health.version === ENGINE_VERSION)
       return { client, root, started: false };
   }
+  if (input.attachOnly) throw new EngineUnavailable("not_running");
 
   if (handle.setNetwork && input.allowHosts.length) {
     const { WORKSPACE_ALLOWED_DOMAINS } = await import("../coding/session");

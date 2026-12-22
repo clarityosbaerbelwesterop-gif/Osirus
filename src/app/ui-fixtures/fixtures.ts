@@ -434,7 +434,6 @@ export function codingRunFixture(state: "active" | "done"): RunSnapshot {
       : [{ id: "art-1", kind: "pull_request", title: "Pull request #14" }],
     approvals,
     events,
-    checkpoints: [],
     messages,
   };
 }
@@ -533,7 +532,6 @@ export function researchRunFixture(): RunSnapshot {
         minutes(1.6, now),
       ),
     ],
-    checkpoints: [],
     messages: [
       {
         id: "rm-user",

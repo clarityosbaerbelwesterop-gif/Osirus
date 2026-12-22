@@ -29,9 +29,10 @@ vi.mock("../src/lib/db/client", () => ({
   },
 }));
 
-const { recoverStuckRuns, settleStaleCancellations } =
+const { closeFailedRuns, recoverStuckRuns, settleStaleCancellations } =
   await import("../src/lib/runtime/recovery");
 const { claimNextStage } = await import("../src/lib/runtime/dispatch");
+const { finalizeRun } = await import("../src/lib/runtime/worker");
 
 let db: TestDatabase;
 let tenant: TestIdentity;
@@ -108,6 +109,86 @@ describe("recoverStuckRuns", () => {
 
     expect(recovered.map((entry) => entry.runId)).not.toContain(runId);
     expect((await runStatus(runId))?.status).toBe("running");
+  });
+});
+
+// A stage that reaches its limit in the scheduler's own claim ends without
+// anybody hearing of it: the claim hands out nothing of that run. With the
+// page closed the run then stood on "running" until the daily tick.
+describe("closeFailedRuns", () => {
+  it("closes a run whose stage failed, without waiting half an hour", async () => {
+    // Arrange: the stage is at its slice limit, and only a tick claims it.
+    const { runId, stageId } = await db.seedRun(tenant);
+    await db.raw(
+      `update osirus.run_stages
+          set status = 'blocked', slice_count = 3,
+              retry_policy = '{"maxAttempts": 1, "maxSlices": 3}'::jsonb
+        where id = $1`,
+      [stageId],
+    );
+    await claimNextStage({ workerId: "scheduler:test", runId });
+
+    // Act
+    const closed = await closeFailedRuns(50);
+
+    // Assert
+    expect(closed).toContain(runId);
+    expect(await runStatus(runId)).toMatchObject({
+      status: "failed",
+      error_code: "stage_failed",
+    });
+  });
+
+  it("leaves a run alone while another of its stages is at work", async () => {
+    // Arrange
+    const { runId, stageId } = await db.seedRun(tenant);
+    await db.raw(
+      "update osirus.run_stages set status = 'running' where id = $1",
+      [stageId],
+    );
+    await db.raw(
+      `insert into osirus.run_stages
+         (run_id, ordinal, name, capability, status, worker_kind)
+       select run_id, ordinal + 1, 'Broken', capability, 'failed', worker_kind
+         from osirus.run_stages where id = $1`,
+      [stageId],
+    );
+
+    // Act
+    const closed = await closeFailedRuns(50);
+
+    // Assert
+    expect(closed).not.toContain(runId);
+    expect((await runStatus(runId))?.status).toBe("running");
+  });
+});
+
+describe("two workers that close a run at the same time", () => {
+  it("both come back with how it ended", async () => {
+    // Arrange
+    const { runId, stageId } = await db.seedRun(tenant);
+    await db.raw(
+      "update osirus.run_stages set status = 'failed' where id = $1",
+      [stageId],
+    );
+    const identity = {
+      userId: tenant.userId,
+      organizationId: tenant.organizationId,
+      workspaceId: tenant.workspaceId,
+    };
+
+    // Act
+    const [first, second] = await Promise.all([
+      finalizeRun({ identity, runId }),
+      finalizeRun({ identity, runId }),
+    ]);
+
+    // Assert
+    expect([first.status, second.status]).toEqual(["failed", "failed"]);
+    expect([first.reason, second.reason].sort()).toEqual([
+      "already_settled",
+      "stage_failed",
+    ]);
   });
 });
 

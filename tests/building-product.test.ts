@@ -178,6 +178,20 @@ describe("build contract", () => {
     );
   });
 
+  it("keeps the built product when only its checks, preview or clean-up fail", () => {
+    const { nodes } = armFor("building").buildWorkflow({
+      objective,
+      capabilities: [],
+    });
+
+    expect(
+      nodes
+        .filter((node) => node.failurePolicy === "skip_stage")
+        .map((node) => node.key)
+        .sort(),
+    ).toEqual(["finalize-workspace", "qa-preview", "run-checks"]);
+  });
+
   it("requires an acceptance probe on every screen", () => {
     expect(contractProblems(contract)).toEqual([]);
     const withoutProbe = buildContractSchema.parse({

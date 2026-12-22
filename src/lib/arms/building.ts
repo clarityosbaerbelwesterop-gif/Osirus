@@ -14,7 +14,7 @@ import {
 import type { Capability } from "../runtime/types";
 import { secretLeakCheck, structureCheck } from "../verification/checks";
 import { BaseArm, readState } from "./base";
-import { CodingArm, type WorkspaceState } from "./coding";
+import { CodingArm, MAX_LOST_WORKERS, type WorkspaceState } from "./coding";
 import type {
   ArmId,
   ArmStageContext,
@@ -94,8 +94,12 @@ export class BuildingArm extends CodingArm {
         name: "Preview and browser QA",
         capability: "coding",
         dependsOn: ["run-checks"],
-        failurePolicy: "continue",
-        retryPolicy: { maxAttempts: 1, maxSlices: 2 },
+        failurePolicy: "skip_stage",
+        retryPolicy: {
+          maxAttempts: 1,
+          maxSlices: 2,
+          maxLost: MAX_LOST_WORKERS,
+        },
         input: { stageKind: "qa_preview", armId: this.id },
       }),
     );

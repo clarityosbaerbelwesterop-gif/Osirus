@@ -5,9 +5,9 @@ import { finalizeRun } from "./worker";
 
 // Recovery for runs nothing will ever touch again: the process that planned
 // them died mid-plan, the worker that settled their last stage died before
-// closing the run, or a stage failed with no worker left to close the run. Expired stage leases are already reclaimed by
-// claim_next_stage; this closes what that cannot see. Run by the scheduler
-// tick, as the run's own requester.
+// closing the run, or a stage failed with no worker left to close the run.
+// Expired stage leases are already reclaimed by claim_next_stage; this closes
+// what that cannot see. Run by the scheduler tick, as the run's own requester.
 
 const STALE_MINUTES = 30;
 
@@ -77,6 +77,55 @@ export async function recoverStuckRuns(limit = 10) {
     }
   }
   return recovered;
+}
+
+/**
+ * Close the runs whose stage failed in a claim nobody followed up.
+ *
+ * The scheduler claims across runs. A claim that ends a stage at one of its
+ * limits hands out other work or none, so the tick never hears of that run.
+ * recoverStuckRuns finds it once it has been still for half an hour, but with
+ * no page open the next tick may be the daily one. A failed stage is never
+ * claimed again: with no other stage at work there is nothing to wait for.
+ */
+export async function closeFailedRuns(limit = 10) {
+  const rows = await querySystem<{
+    id: string;
+    requested_by: string;
+    organization_id: string;
+    workspace_id: string;
+  }>(
+    `select r.id, r.requested_by, r.organization_id, r.workspace_id
+       from osirus.runs r
+      where r.status in ('queued', 'running')
+        and r.cancel_requested = false
+        and exists (
+          select 1 from osirus.run_stages s
+           where s.run_id = r.id and s.status = 'failed')
+        and not exists (
+          select 1 from osirus.run_stages s
+           where s.run_id = r.id and s.status = 'running')
+      order by r.updated_at
+      limit $1`,
+    [limit],
+  );
+  const closed: string[] = [];
+  for (const row of rows) {
+    try {
+      const completion = await finalizeRun({
+        identity: {
+          userId: row.requested_by,
+          organizationId: row.organization_id,
+          workspaceId: row.workspace_id,
+        },
+        runId: row.id,
+      });
+      if (completion.status === "failed") closed.push(row.id);
+    } catch {
+      // Left for the next tick; one bad row never blocks the others.
+    }
+  }
+  return closed;
 }
 
 // Runs left in "cancelling".

@@ -45,6 +45,18 @@ function graphOf(context: ArmStageContext): GraphAppender {
   };
 }
 
+/**
+ * How often an arm's work may be retried and hand back to a next slice: as
+ * in the arm's own graph. The eight slices written here before ended Code
+ * work in a mission after half an hour, whatever its effort.
+ */
+function answerPolicy(armId: ArmId, objective: string) {
+  const answer = armFor(armId)
+    .buildWorkflow({ objective, capabilities: [] })
+    .nodes.find((node) => node.key === "answer");
+  return answer?.retryPolicy ?? { maxAttempts: 2, maxSlices: 8 };
+}
+
 /** The mission node a stage belongs to: its segment and arm. */
 export function segmentKey(stageInput: Record<string, unknown>) {
   const segment =
@@ -187,6 +199,7 @@ export async function requestCapability(
       (dependency) => `${insertedKey}-${dependency}`,
     ),
     retryPolicy: node.retryPolicy,
+    failurePolicy: node.failurePolicy,
     requiresVerification: node.requiresVerification,
   }));
   const tail = segment.nodes
@@ -212,7 +225,7 @@ export async function requestCapability(
         continuation: true,
       },
       dependsOn: tail,
-      retryPolicy: { maxAttempts: 2, maxSlices: 8 },
+      retryPolicy: answerPolicy(from, context.work.objective),
       requiresVerification: true,
     },
     {
@@ -357,7 +370,7 @@ export async function requestRepair(
           repair: true,
         },
         dependsOn: [],
-        retryPolicy: { maxAttempts: 2, maxSlices: 8 },
+        retryPolicy: answerPolicy(armId, context.work.objective),
         requiresVerification: true,
       },
       {

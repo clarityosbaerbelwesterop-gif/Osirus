@@ -203,7 +203,6 @@ describe("pause and resume the same coding run", () => {
       artifacts: [],
       approvals: [],
       events: [],
-      checkpoints: [],
       messages: [],
     } as unknown as RunSnapshot;
     expect(pollNudge(snapshot)).toEqual({

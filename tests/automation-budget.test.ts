@@ -32,6 +32,7 @@ vi.mock("../src/lib/db/client", () => ({
 }));
 
 const { startAutomationRun } = await import("../src/lib/automations/store");
+const { DEFAULT_RUN_BUDGET } = await import("../src/lib/runtime/run-budget");
 
 let db: TestDatabase;
 let tenant: TestIdentity;
@@ -138,7 +139,7 @@ describe("automation run budgets (RT2-01)", () => {
       max_tool_calls: 100,
       max_attempts: 60,
       max_repair_rounds: 4,
-      max_wall_clock_ms: 30 * 60 * 1000,
+      max_wall_clock_ms: DEFAULT_RUN_BUDGET.maxWallClockMs,
     });
     expect(budget!.max_cost_usd).toBeNull();
   });
@@ -160,7 +161,7 @@ describe("automation run budgets (RT2-01)", () => {
       max_tool_calls: 100,
       max_attempts: 60,
       max_repair_rounds: 4,
-      max_wall_clock_ms: 30 * 60 * 1000,
+      max_wall_clock_ms: DEFAULT_RUN_BUDGET.maxWallClockMs,
     });
     expect(Number(budget!.max_cost_usd)).toBeCloseTo(0.25);
   });

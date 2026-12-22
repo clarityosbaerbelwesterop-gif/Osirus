@@ -484,7 +484,7 @@ export async function runArenaTask(
       notes.push(
         `${key} failed: ${outcome.failureClass}: ${outcome.error.slice(0, 200)}`,
       );
-      if (node.failurePolicy !== "continue") {
+      if (node.failurePolicy !== "skip_stage") {
         status = "failed";
         break;
       }

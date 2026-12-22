@@ -288,7 +288,9 @@ describe("checkpoint budget charge", () => {
     );
     expect(arm).not.toContain("consumeBudget");
     expect(arm).toContain("context.state.pendingBudget = sliceBudgetDelta(");
-    expect(arm).toContain("notePending(1)");
+    // The closing call is not in the loop's own count; it is charged when it
+    // came back, and not when the end of the slice cut it off.
+    expect(arm).toContain("notePending(closing.calls)");
   });
 });
 

@@ -156,8 +156,12 @@ async function tick(request: Request) {
 
   // Runs nothing else will close: a plan that died midway, or a run whose
   // stages all settled while its worker went away.
-  const { recoverStuckRuns, closeAbandonedWaits, settleStaleCancellations } =
-    await import("@/lib/runtime/recovery");
+  const {
+    recoverStuckRuns,
+    closeAbandonedWaits,
+    closeFailedRuns,
+    settleStaleCancellations,
+  } = await import("@/lib/runtime/recovery");
   const recovered = await recoverStuckRuns(10).catch(() => []);
   // Runs whose cancel nobody acknowledged: the page that would have settled
   // them was closed.
@@ -317,6 +321,10 @@ async function tick(request: Request) {
 
   clearTimeout(budget);
 
+  // A claim that ended a stage at its limit handed out nothing of that run,
+  // so the loop above never touched it. Nobody else would close it today.
+  const closedFailed = await closeFailedRuns(10).catch(() => [] as string[]);
+
   // Keep going while there is Foundry work that moved in this tick: another
   // tick is requested from the server, after this response, within the
   // day's continuation envelope. A tick that moved nothing (every Foundry
@@ -360,6 +368,7 @@ async function tick(request: Request) {
       failed,
       automationsStarted: automationsStarted.length,
       recovered: recovered.length,
+      failedClosed: closedFailed.length,
       abandonedClosed: abandoned.length,
       cancellationsSettled: cancelled.length,
       workspacesReleased: workspacesReleased.length,

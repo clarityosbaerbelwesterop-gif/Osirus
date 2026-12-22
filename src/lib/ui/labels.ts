@@ -351,9 +351,30 @@ export function failureMessage(
   );
 }
 
+/**
+ * What the runtime itself ends work for, by its exact name. Looked up before
+ * any pattern: "workspace_unavailable" is no outage of the model provider.
+ */
+const RUNTIME_FAILURE: Record<string, string> = {
+  model_too_slow:
+    "Das Modell hat mehrmals hintereinander minutenlang nicht geantwortet. Starte die Aufgabe mit einem anderen Modell noch einmal.",
+  lease_expired:
+    "Dieser Schritt wurde mehrmals unterbrochen, bevor er fertig war. Starte die Aufgabe noch einmal.",
+  slice_limit:
+    "Dieser Schritt hat länger gedauert, als er darf. Teile die Aufgabe am besten in kleinere auf.",
+  workspace_unavailable:
+    "Die Arbeitsumgebung ließ sich nicht öffnen. Starte die Aufgabe noch einmal.",
+  mission_incomplete:
+    "Die Arbeit ist beendet, aber für einen Teil der Aufgabe fehlt der Nachweis.",
+  planning_interrupted:
+    "Die Planung wurde unterbrochen, bevor die Arbeit begann. Starte die Aufgabe noch einmal.",
+};
+
 function classifyFailureText(
   raw: string,
 ): { message: string; provider: boolean } | null {
+  const runtime = RUNTIME_FAILURE[raw];
+  if (runtime) return { message: runtime, provider: false };
   const provider = providerFailureText(raw);
   if (provider) return { message: provider, provider: true };
   const generic = genericFailureText(raw);
@@ -391,6 +412,8 @@ function providerFailureText(raw: string): string | null {
 function genericFailureText(raw: string): string | null {
   const text = raw.toLowerCase();
   if (!text.trim()) return null;
+  if (/wall_clock budget/.test(text))
+    return "Die Arbeitszeit für diesen Lauf war zu Ende, bevor er fertig war.";
   if (/timeout|timed out|wall_clock/.test(text))
     return "Für diesen Schritt hat die Zeit nicht gereicht.";
   if (/budget/.test(text)) return "Dieser Lauf hat sein Budget erreicht.";

@@ -26,7 +26,6 @@ function snapshot(
     artifacts: [],
     approvals: [],
     events: [],
-    checkpoints: [],
     messages: [],
   };
 }

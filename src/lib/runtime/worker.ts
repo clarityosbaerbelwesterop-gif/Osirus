@@ -38,6 +38,7 @@ import {
   runBudgetAttempts,
   settlementFor,
 } from "./settlement";
+import { workUntil } from "./run-budget";
 import type { RuntimePacket } from "./types";
 import { policyOfStage } from "../strategy/runtime";
 import { forUser } from "../billing/enforce";
@@ -59,10 +60,11 @@ import { forUser } from "../billing/enforce";
 //   2. A stage only ever changes status through finish_attempt, which is
 //      fenced on the lease token. A worker cannot leave a stage in a state the
 //      claim scan disagrees with.
-//   3. Model, tool and attempt consumption for a slice commits in the same
-//      transaction as that slice's checkpoint, and only after the lease still
-//      holds. A crash cannot record the charge while the resume still sees the
-//      previous checkpoint, and it cannot leave a settled slice uncounted.
+//   3. Model, tool, attempt and time consumption for a slice commits in the
+//      same transaction as that slice's checkpoint, and only after the lease
+//      still holds. A crash cannot record the charge while the resume still
+//      sees the previous checkpoint, and it cannot leave a settled slice
+//      uncounted.
 
 /** Renewal cadence as a fraction of the lease. */
 const HEARTBEAT_DIVISOR = 3;
@@ -114,8 +116,13 @@ export type DriveInput = {
   identity?: RuntimeIdentity;
 };
 
-/** The subset of run state that survives a checkpoint and a resume. */
-const DURABLE_STATE_KEYS = new Set([
+/**
+ * The subset of run state that survives a checkpoint and a resume, from one
+ * slice to the next and from one stage to the next. A key that is not here is
+ * gone with the slice that wrote it (tests/durable-state.test.ts finds every
+ * key the arms write and holds it against this list).
+ */
+export const DURABLE_STATE_KEYS: ReadonlySet<string> = new Set([
   "analysis",
   "plan",
   "answer",
@@ -153,6 +160,15 @@ const DURABLE_STATE_KEYS = new Set([
   "researchPlan",
   "researchClaims",
   "researchCoverage",
+  "researchLedger",
+  "mathFormalization",
+  // What a bug-fix run reproduced, for the verifier's gate.
+  "reproductionArtifacts",
+  // The agent engine's session (lib/engine). Without it every slice opened a
+  // new one: the engine at work was ended and the task began again.
+  "engine",
+  "engineOff",
+  "engineDeliveryAsked",
 ]);
 
 function durableState(state: Record<string, unknown>) {
@@ -226,6 +242,11 @@ class LeaseGuard {
   get leaseLost() {
     return this.lost;
   }
+}
+
+/** A stage whose failure the run survives: its policy says to skip it. */
+function skippable(work: ClaimedWork) {
+  return work.failurePolicy === "skip_stage";
 }
 
 type ClaimedStageInput = {
@@ -336,12 +357,14 @@ async function executeStage(
 
   const armId = (work.stageInput.armId as ArmId | undefined) ?? "general";
   const arm = armFor(armId);
+  const startedAt = Date.now();
   const context: ArmStageContext = {
     identity,
     work,
     runtime,
     signal: guard.controller.signal,
     deadlineAt: input.deadlineAt,
+    workUntil: workUntil(work.budget, startedAt),
     state,
   };
 
@@ -385,6 +408,7 @@ async function executeStage(
   } finally {
     guard.stop();
   }
+  const workedMs = Date.now() - startedAt;
 
   // Production 2026-11-25: a free-plan run ended "stage_failed" in 9 s and
   // nothing said why; its rows went with the deleted test account. A failed
@@ -424,6 +448,7 @@ async function executeStage(
       attemptNumber: work.attemptNumber,
       maxAttempts: work.maxAttempts,
     }),
+    skippable(work),
   );
   const settled = await finishAttempt({
     attemptId: work.attemptId,
@@ -466,6 +491,7 @@ async function executeStage(
     modelCalls: pending.modelCalls,
     toolCalls: pending.toolCalls,
     attempts: runBudgetAttempts(outcome),
+    wallClockMs: workedMs,
   }).catch(() => null);
 
   await runtime
@@ -601,7 +627,7 @@ export async function driveSlices(input: DriveInput): Promise<SliceResult> {
     }
     if (outcome.kind === "FAILED") {
       result.failed += 1;
-      if (!outcome.retryable) break;
+      if (!outcome.retryable && !skippable(work)) break;
     } else if (outcome.kind === "COMPLETE") {
       result.completed += 1;
     } else if (outcome.kind === "WAITING") {
@@ -859,7 +885,13 @@ export async function finalizeRun(input: {
   runId: string;
   exhausted?: string | null;
 }): Promise<RunCompletion> {
-  const completion = await finalizeRunCore(input);
+  const completion = await finalizeRunCore(input).catch((error: unknown) => {
+    // Another worker settled the run between this one's read and its write.
+    // What it wrote stands; the second look finds it.
+    if (error instanceof Error && error.message === "run_transition_conflict")
+      return finalizeRunCore(input);
+    throw error;
+  });
   // A run that is over has no use for its workspace, and a stopped one
   // keeps an ~850 MB snapshot for a week (coding/release.ts).
   if (isSettledRun(completion.status))

@@ -13,6 +13,9 @@ import {
   GRANT_REFRESH_MS,
   RESUME_TEXT,
   RULES_TEXT,
+  TIME_OVER_TEXT,
+  WRAP_UP_MS,
+  WRAP_UP_TEXT,
   driveEngine,
   newEngineState,
   noteText,
@@ -250,13 +253,20 @@ function harness(
 function drive(
   run: ReturnType<typeof harness>,
   state: EngineState | undefined,
-  options: { seconds?: number; signal?: AbortSignal; isYield?: boolean } = {},
+  options: {
+    seconds?: number;
+    signal?: AbortSignal;
+    isYield?: boolean;
+    /** When the run's working time ends (epoch ms of the fake clock). */
+    workUntil?: number;
+  } = {},
 ) {
   return driveEngine({
     state,
     title: "Behebe den Fehler im Login.",
     task: TASK,
     deadline: run.now() + (options.seconds ?? 30) * 1000,
+    workUntil: options.workUntil,
     signal: options.signal ?? new AbortController().signal,
     isYield: () => options.isYield ?? true,
     deps: run.deps,
@@ -783,5 +793,176 @@ describe("a Code run on the engine", () => {
     expect(run.starts).toEqual([true]);
     expect(after.grantAt).toBe(START);
     expect(engine.prompts).toEqual([{ session: "ses_1", text: CONTINUE_TEXT }]);
+  });
+});
+
+describe("when the run's working time ends", () => {
+  const says = (id: string, text: string): EnginePart => ({
+    id,
+    messageID: "a1",
+    type: "text",
+    text,
+  });
+  /** An engine in the middle of its work: one edit done, one command running. */
+  function working() {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [says("t1", "Der Login prüft jetzt den Token.")]),
+      assistant("a2", [edit("e1"), bash("b1", "npm test", "running")]),
+    ];
+    return engine;
+  }
+
+  it("tells the engine once, some minutes before, to bring its work to an end", async () => {
+    const engine = working();
+    const run = harness(engine);
+    const workUntil = START + WRAP_UP_MS + 3_000;
+
+    const first = await drive(run, undefined, { seconds: 10, workUntil });
+    const second = await drive(run, first.state, { seconds: 10, workUntil });
+
+    expect(second.outcome).toEqual({ kind: "progress" });
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([
+      TASK,
+      WRAP_UP_TEXT,
+      // The fake says "started" on every attach: a new process goes on.
+      CONTINUE_TEXT,
+    ]);
+    expect(engine.aborted).toEqual([]);
+  });
+
+  it("ends the turn, keeps its last words and delivers what is there", async () => {
+    const engine = working();
+    const delivered: string[] = [];
+    const run = harness(engine, {
+      deps: {
+        deliver: async (answer) => {
+          delivered.push(answer);
+          return { delivered: "https://github.com/acme/app/pull/8" };
+        },
+      },
+    });
+
+    const { outcome, state } = await drive(run, undefined, {
+      seconds: 200,
+      workUntil: START + 5_000,
+    });
+
+    const answer = `${TIME_OVER_TEXT} Das ist der letzte Stand:\n\nDer Login prüft jetzt den Token.`;
+    expect(engine.aborted).toEqual(["ses_1"]);
+    expect(delivered).toEqual([answer]);
+    expect(outcome).toEqual({
+      kind: "complete",
+      answer: `${answer}\n\nPull Request: https://github.com/acme/app/pull/8`,
+    });
+    expect(run.steps.map((step) => step.partId)).toEqual(["e1"]);
+    expect(state.phase).toBe("deliver");
+  });
+
+  it("leaves the closing to the next slice when this one has too little time for it", async () => {
+    const engine = working();
+    const first = harness(engine);
+    const workUntil = START + 5_000;
+    const slice = await drive(first, undefined, { seconds: 30, workUntil });
+    const prompts = engine.prompts.length;
+    const second = harness(engine, { started: false });
+    second.advance(60_000);
+
+    const closed = await drive(second, slice.state, {
+      seconds: 200,
+      workUntil,
+    });
+
+    expect(slice.outcome).toEqual({ kind: "progress" });
+    expect(first.now()).toBe(START + 30_000);
+    expect(closed.outcome).toMatchObject({ kind: "complete" });
+    expect(engine.aborted).toEqual(["ses_1"]);
+    // Nothing new is asked of an engine whose time is over.
+    expect(engine.prompts).toHaveLength(prompts);
+  });
+
+  it("waits out a slice too short to close in instead of handing it back at once", async () => {
+    const engine = working();
+    engine.sessions = 1;
+    const state: EngineState = { ...newEngineState(), sessionId: "ses_1" };
+    const run = harness(engine, { started: false });
+
+    const { outcome } = await drive(run, state, {
+      seconds: 20,
+      workUntil: START - 1,
+    });
+
+    expect(outcome).toEqual({ kind: "progress" });
+    expect(run.now()).toBe(START + 20_000);
+    expect(engine.aborted).toEqual([]);
+  });
+
+  it("delivers the files without an engine that no longer answers", async () => {
+    const engine = working();
+    const state: EngineState = {
+      ...newEngineState(),
+      sessionId: "ses_1",
+      edits: 2,
+    };
+    const asked: boolean[] = [];
+    const delivered: Array<{ answer: string; edits: number }> = [];
+    const run = harness(engine, {
+      deps: {
+        start: async ({ attachOnly }) => {
+          asked.push(attachOnly ?? false);
+          throw new EngineUnavailable("not_running");
+        },
+        deliver: async (answer, edits) => {
+          delivered.push({ answer, edits });
+          return { delivered: null };
+        },
+      },
+    });
+
+    const { outcome } = await drive(run, state, {
+      seconds: 200,
+      workUntil: START - 1,
+    });
+
+    expect(asked).toEqual([true]);
+    expect(delivered).toEqual([{ answer: TIME_OVER_TEXT, edits: 2 }]);
+    expect(outcome).toEqual({ kind: "complete", answer: TIME_OVER_TEXT });
+  });
+
+  it("gives the answer of an engine that finished between two slices as it is", async () => {
+    const engine = fakeEngine();
+    engine.sessions = 1;
+    engine.messages = answered("Fehler behoben.");
+    const state: EngineState = { ...newEngineState(), sessionId: "ses_1" };
+    const run = harness(engine, { started: false });
+
+    const { outcome } = await drive(run, state, {
+      seconds: 200,
+      workUntil: START - 1,
+    });
+
+    expect(outcome).toEqual({ kind: "complete", answer: "Fehler behoben." });
+    expect(engine.aborted).toEqual([]);
+  });
+
+  it("tells a session opened again in the last minutes that they are the last", async () => {
+    const engine = working();
+    engine.missing = true;
+    engine.sessions = 1;
+    const state: EngineState = {
+      ...newEngineState(),
+      sessionId: "ses_1",
+      wrapUp: true,
+    };
+    const run = harness(engine, { started: false });
+
+    await drive(run, state, { seconds: 5, workUntil: START + 60_000 });
+
+    expect(engine.prompts).toEqual([
+      { session: "ses_2", text: `${TASK}\n\n${RESUME_TEXT}` },
+      { session: "ses_2", text: WRAP_UP_TEXT },
+    ]);
   });
 });
