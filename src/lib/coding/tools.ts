@@ -327,7 +327,7 @@ export function workspaceTools(
       id: "workspace.diff",
       title: "Show the diff",
       summary:
-        "The working-tree diff against the last commit, plus untracked files.",
+        "Everything changed since the run started, committed or not, plus untracked files.",
       inputSchema: z.object({}),
       run: async () => {
         const diff = await (await workspace()).diff();

@@ -1,4 +1,5 @@
 import "server-only";
+import { reportRun, settleCancellation } from "../coding/report-run";
 import { querySystem } from "../db/client";
 import { RuntimeRepository } from "./repository";
 import { finalizeRun } from "./worker";
@@ -51,15 +52,14 @@ export async function recoverStuckRuns(limit = 10) {
     };
     try {
       if (Number(row.total) === 0) {
-        await new RuntimeRepository(identity.userId).transitionRun(
-          row.id,
-          "failed",
-          {
-            errorCode: "planning_interrupted",
-            errorMessage:
-              "Planning stopped before the run had any steps; start it again.",
-          },
-        );
+        const repository = new RuntimeRepository(identity.userId);
+        const failure = {
+          errorCode: "planning_interrupted",
+          errorMessage:
+            "Planning stopped before the run had any steps; start it again.",
+        };
+        await reportRun(repository, row.id, { outcome: "failed", ...failure });
+        await repository.transitionRun(row.id, "failed", failure);
         recovered.push({ runId: row.id, action: "failed_unplanned" });
       } else {
         // A queued run whose stages all settled never saw a worker start
@@ -153,9 +153,10 @@ export async function settleStaleCancellations(limit = 10) {
   for (const row of rows) {
     try {
       if (
-        await new RuntimeRepository(
-          row.requested_by,
-        ).settleCancellationWithoutWorker(row.id)
+        await settleCancellation(
+          new RuntimeRepository(row.requested_by),
+          row.id,
+        )
       )
         settled.push(row.id);
     } catch {
@@ -239,7 +240,7 @@ export async function closeAbandonedWaits(limit = 10) {
       const run = await repository.requestCancellation(row.id);
       if (
         run?.status === "cancelling" &&
-        (await repository.settleCancellationWithoutWorker(row.id))
+        (await settleCancellation(repository, row.id))
       )
         closed.push({ runId: row.id, reason: row.reason });
     } catch {

@@ -213,37 +213,70 @@ export async function openPullRequest(input: {
   base: string;
   title: string;
   body: string;
-}) {
-  const response = await fetch(
-    `https://api.github.com/repos/${input.owner}/${input.name}/pulls`,
-    {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${input.token}`,
-        accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        "user-agent": "osirus",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        title: input.title,
-        body: input.body,
-        head: input.head,
-        base: input.base,
-      }),
-      signal: AbortSignal.timeout(15_000),
-    },
-  );
-  const body = (await response.json().catch(() => ({}))) as {
-    html_url?: string;
-    number?: number;
-    message?: string;
+  /** Open it as a draft, where the repository's plan has drafts. */
+  draft?: boolean;
+}): Promise<OpenedPullRequest> {
+  const pulls = `https://api.github.com/repos/${input.owner}/${input.name}/pulls`;
+  const headers = {
+    ...githubHeaders(input.token),
+    "content-type": "application/json",
   };
-  if (!response.ok)
-    throw new Error(
-      `pull_request_failed:${response.status}:${(body.message ?? "").slice(0, 120)}`,
-    );
-  return { url: body.html_url ?? null, number: body.number ?? null };
+  const response = await fetch(pulls, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      title: input.title,
+      body: input.body,
+      head: input.head,
+      base: input.base,
+      ...(input.draft ? { draft: true } : {}),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await response.json().catch(() => ({}))) as PullRequestReply & {
+    message?: string;
+    errors?: Array<{ message?: string }>;
+  };
+  if (response.ok) return openedPullRequest(body);
+  const reasons = [
+    body.message ?? "",
+    ...(body.errors ?? []).map((error) => error?.message ?? ""),
+  ].join(" ");
+  if (response.status === 422 && input.draft && /draft/i.test(reasons))
+    return openPullRequest({ ...input, draft: false });
+  // The branch has one already: this delivery was cut after opening it, or
+  // more work was pushed to it. That one is the pull request.
+  if (response.status === 422 && /already exists/i.test(reasons)) {
+    const query = new URLSearchParams({
+      head: `${input.owner}:${input.head}`,
+      base: input.base,
+      state: "open",
+    });
+    const found = await fetch(`${pulls}?${query}`, {
+      headers,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const open = (await found.json().catch(() => [])) as PullRequestReply[];
+    if (found.ok && open[0]) return openedPullRequest(open[0]);
+  }
+  throw new Error(
+    `pull_request_failed:${response.status}:${(body.message ?? "").slice(0, 120)}`,
+  );
+}
+
+export type OpenedPullRequest = {
+  url: string | null;
+  number: number | null;
+  draft: boolean;
+};
+type PullRequestReply = { html_url?: string; number?: number; draft?: boolean };
+
+function openedPullRequest(reply: PullRequestReply): OpenedPullRequest {
+  return {
+    url: reply.html_url ?? null,
+    number: reply.number ?? null,
+    draft: reply.draft === true,
+  };
 }
 
 const GITHUB_HEADERS = {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OpenedPullRequest } from "../connectors/github";
 import type { ToolDefinition } from "../tools/registry";
 import { REPO_DIR, type CodingWorkspace } from "./workspace";
 
@@ -32,23 +33,28 @@ export async function commitAll(
 ) {
   const refusal = validBranchName(input.branch, input.base);
   if (refusal) throw new Error(refusal);
-  const status = await workspace.gitStatus();
-  if (!status.trim()) throw new Error("nothing_to_commit");
+  // A clean tree with commits since the start holds work too: the agent
+  // committed it, or an earlier delivery was cut before it was pushed.
+  const clean = !(await workspace.gitStatus()).trim();
+  if (clean && !(await workspace.commitsSinceStart()))
+    throw new Error("nothing_to_commit");
   const checkout = await workspace.exec("git", [
     "checkout",
     "-B",
     input.branch,
   ]);
   if (checkout.exitCode !== 0) throw new Error("checkout_failed");
-  await workspace.exec("git", [...IDENTITY, "add", "-A"]);
-  const commit = await workspace.exec("git", [
-    ...IDENTITY,
-    "commit",
-    "-q",
-    "-m",
-    input.message.slice(0, 2_000),
-  ]);
-  if (commit.exitCode !== 0) throw new Error("commit_failed");
+  if (!clean) {
+    await workspace.exec("git", [...IDENTITY, "add", "-A"]);
+    const commit = await workspace.exec("git", [
+      ...IDENTITY,
+      "commit",
+      "-q",
+      "-m",
+      input.message.slice(0, 2_000),
+    ]);
+    if (commit.exitCode !== 0) throw new Error("commit_failed");
+  }
   const head = await workspace.exec("git", ["rev-parse", "HEAD"], {
     record: false,
   });
@@ -140,7 +146,19 @@ export type DeliveryDependencies = {
     base: string;
     title: string;
     body: string;
-  }) => Promise<{ url: string | null; number: number | null }>;
+    draft?: boolean;
+  }) => Promise<OpenedPullRequest>;
+  /** Told of every pull request, whoever asked for it. */
+  onDelivered?: (delivery: Delivery) => void;
+};
+
+/** What left the workspace, for the run's report and a later delivery. */
+export type Delivery = {
+  branch: string;
+  url: string | null;
+  draft: boolean;
+  /** The files it holds (CodingWorkspace.filesId). */
+  files: string | null;
 };
 
 export function deliveryTool(deps: DeliveryDependencies): ToolDefinition {
@@ -158,6 +176,7 @@ export function deliveryTool(deps: DeliveryDependencies): ToolDefinition {
       commitMessage: z.string().min(1).max(2_000),
       title: z.string().min(1).max(200),
       body: z.string().max(10_000),
+      draft: z.boolean().optional(),
     }),
     run: async (input) => {
       const request = input as {
@@ -165,6 +184,7 @@ export function deliveryTool(deps: DeliveryDependencies): ToolDefinition {
         commitMessage: string;
         title: string;
         body: string;
+        draft?: boolean;
       };
       const repository = deps.repository();
       if (!repository)
@@ -194,6 +214,13 @@ export function deliveryTool(deps: DeliveryDependencies): ToolDefinition {
         base,
         title: request.title,
         body: request.body,
+        draft: request.draft,
+      });
+      deps.onDelivered?.({
+        branch: request.branch,
+        url: pr.url,
+        draft: pr.draft,
+        files: await workspace.filesId().catch(() => null),
       });
       return { branch: request.branch, sha, pullRequest: pr };
     },

@@ -188,6 +188,9 @@ export const REPLAN_TRIGGERS = [
 export type ReplanTrigger = (typeof REPLAN_TRIGGERS)[number];
 
 /** A successful lookup that would teach nothing if repeated on the same evidence. */
+/** Steps that change the repository: what is looked at after one is new. */
+const CHANGES = /^workspace\.(write|replace|delete|rename)$/;
+
 function diagnosticSignature(step: AgentStep): string | null {
   const diagnostic =
     step.action === "RETRIEVE_MEMORY" ||
@@ -235,6 +238,10 @@ export function detectReplanTrigger(input: {
     };
   const diagnosticCounts = new Map<string, number>();
   for (const step of input.steps.slice(-4)) {
+    if (step.outcome === "ok" && CHANGES.test(step.toolId ?? "")) {
+      diagnosticCounts.clear();
+      continue;
+    }
     const key = diagnosticSignature(step);
     if (!key) continue;
     diagnosticCounts.set(key, (diagnosticCounts.get(key) ?? 0) + 1);

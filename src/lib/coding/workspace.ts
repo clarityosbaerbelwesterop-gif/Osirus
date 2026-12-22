@@ -56,6 +56,12 @@ const MAX_EDIT_BYTES = 2_000_000;
 const MAX_READ_BYTES = 10_000_000;
 /** What one read hands the agent when it does not ask for more. */
 const PAGE_CHARS = 20_000;
+/**
+ * The commit the run started from. The changes of a run are what differs
+ * from it, committed or not: against the last commit alone, a run's work
+ * was gone from its diff the moment it was committed.
+ */
+export const START_REF = "refs/osirus/start";
 /** Paths a file list returns. */
 const MAX_PATHS = 800;
 /** Longer than any credential `redact` knows by its form. */
@@ -815,6 +821,45 @@ export class CodingWorkspace {
     );
   }
 
+  /** Remember where the run starts. */
+  async markStart() {
+    await this.exec("git", ["update-ref", START_REF, "HEAD"], {
+      record: false,
+    });
+  }
+
+  /** Commits made since the run started. */
+  async commitsSinceStart() {
+    const result = await this.exec(
+      "git",
+      ["rev-list", "--count", `${START_REF}..HEAD`],
+      { record: false },
+    );
+    // A workspace opened before the start was remembered has none.
+    return result.exitCode === 0 ? Number(result.stdout.trim()) || 0 : 0;
+  }
+
+  /**
+   * A name for the content of all files git keeps or would keep: the same
+   * files have the same name, whatever was committed in between. Null where
+   * git cannot tell. Read through an index of its own, so what the agent
+   * staged stays as it is.
+   */
+  async filesId() {
+    const index = "../.osirus-index";
+    const result = await this.exec(
+      "sh",
+      [
+        "-c",
+        `cp -p "$(git rev-parse --git-path index)" ${index} 2>/dev/null; ` +
+          `export GIT_INDEX_FILE=${index}; git add -A && git write-tree`,
+      ],
+      { record: false, timeoutMs: 60_000 },
+    );
+    const id = result.stdout.trim();
+    return result.exitCode === 0 && /^[0-9a-f]{40,64}$/.test(id) ? id : null;
+  }
+
   async diff() {
     const found = await this.bench.one({
       op: "diff",
@@ -830,10 +875,14 @@ export class CodingWorkspace {
     // it cannot get in the way of a commit the agent makes meanwhile.
     const git = (...args: string[]) =>
       this.whole("git", ["--no-optional-locks", "--no-pager", ...args]);
+    const changes = async (form: string) => {
+      const result = await git("diff", form, START_REF, "--");
+      return result.exitCode === 0 ? result : git("diff", form);
+    };
     const [stat, patch, untracked] = (
       await Promise.all([
-        git("diff", "--stat"),
-        git("diff", "--no-color"),
+        changes("--stat"),
+        changes("--no-color"),
         git("ls-files", "--others", "--exclude-standard"),
       ])
     ).map((result) => this.redact(result.stdout));

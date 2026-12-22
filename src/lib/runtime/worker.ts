@@ -27,6 +27,8 @@ import {
   type BudgetOutcome,
   type ClaimedWork,
 } from "./dispatch";
+import { reportRun } from "../coding/report-run";
+import { isRunReport } from "../coding/run-report";
 import { runtimeErrorCode } from "./errors";
 import { sandboxErrorSummary } from "../sandbox/error-summary";
 import { RuntimeRepository } from "./repository";
@@ -169,6 +171,12 @@ export const DURABLE_STATE_KEYS: ReadonlySet<string> = new Set([
   "engine",
   "engineOff",
   "engineDeliveryAsked",
+  // How a Code run's work stands, for its delivery and its report
+  // (coding/self-check.ts, coding/deliver-run.ts).
+  "selfCheck",
+  "delivery",
+  "deliveryProblem",
+  "unfinished",
 ]);
 
 function durableState(state: Record<string, unknown>) {
@@ -670,6 +678,12 @@ async function finalizeRunCore(input: {
   const repository = new RuntimeRepository(input.identity.userId);
   const progress = await repository.stageProgress(input.runId);
   const run = await repository.getRun(input.runId);
+  // The report comes first: whoever watches the run stops looking when its
+  // status says it is over.
+  const fail = async (error: { errorCode: string; errorMessage: string }) => {
+    await reportRun(repository, input.runId, { outcome: "failed", ...error });
+    await repository.transitionRun(input.runId, "failed", error);
+  };
 
   if (!run || isSettledRun(run.status)) {
     return {
@@ -690,7 +704,7 @@ async function finalizeRunCore(input: {
   }
 
   if (input.exhausted) {
-    await repository.transitionRun(input.runId, "failed", {
+    await fail({
       errorCode: "budget_exhausted",
       errorMessage: `The run stopped because its ${input.exhausted} budget was exhausted.`,
     });
@@ -703,7 +717,7 @@ async function finalizeRunCore(input: {
   }
 
   if (progress.failed > 0) {
-    await repository.transitionRun(input.runId, "failed", {
+    await fail({
       errorCode: "stage_failed",
       errorMessage: "A required stage failed after exhausting its attempts.",
     });
@@ -724,7 +738,7 @@ async function finalizeRunCore(input: {
       input.runId,
     ).catch(() => null);
     if (gate?.status === "failed") {
-      await repository.transitionRun(input.runId, "failed", {
+      await fail({
         errorCode: "mission_incomplete",
         errorMessage:
           `The mission is not complete: ${gate.missing.slice(0, 4).join(" ")}`.slice(
@@ -739,6 +753,7 @@ async function finalizeRunCore(input: {
         total: progress.total,
       };
     }
+    await reportRun(repository, input.runId, { outcome: "completed" });
     await repository.transitionRun(input.runId, "completed");
     // Learning happens where completion happens -- request, poll or
     // scheduler tick alike -- not only on the request path. Foundry trials
@@ -822,7 +837,10 @@ async function learnFromRun(input: {
   const answer =
     [...snapshot.messages]
       .reverse()
-      .find((message) => message.role === "assistant")?.content ?? "";
+      .find(
+        (message) =>
+          message.role === "assistant" && !isRunReport(message.content),
+      )?.content ?? "";
   const checkpoint = await input.repository.loadLatestCheckpoint(input.runId);
   const memory = new MemoryOS(input.identity.userId);
   const committed = await memory

@@ -208,6 +208,7 @@ export class WorkspaceSession {
           record: false,
         }),
         buildRepositoryMap(workspace),
+        workspace.markStart(),
       ]);
       record.branch ??= head.exitCode === 0 ? head.stdout.trim() || null : null;
       record.repositoryMap = map;
@@ -341,6 +342,11 @@ export class WorkspaceSession {
      * key nothing is reused.
      */
     key = `checks:${crypto.randomUUID()}`,
+    /**
+     * A red format or lint check says nothing about the ones after it: with
+     * this they run too, and whoever repairs sees it all at once.
+     */
+    { styleTogether = false } = {},
   ): Promise<CheckRun[]> {
     const runs: CheckRun[] = [];
     for (const command of checkSequence(this.record.commands)) {
@@ -359,7 +365,8 @@ export class WorkspaceSession {
         stderr: record.stderr.slice(-4_000),
         analysis: analyzeFailure(record),
       });
-      if (record.exitCode !== 0) break;
+      const style = command.phase === "format" || command.phase === "lint";
+      if (record.exitCode !== 0 && !(styleTogether && style)) break;
     }
     await this.refresh();
     return runs;

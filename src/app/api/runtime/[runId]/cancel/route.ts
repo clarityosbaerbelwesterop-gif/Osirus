@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
+import { settleCancellation } from "@/lib/coding/report-run";
 import { abortLocalRun } from "@/lib/runtime/cancellation";
 import { RuntimeRepository } from "@/lib/runtime/repository";
 import { hasSameOrigin } from "@/lib/security/request";
@@ -57,7 +58,7 @@ export async function POST(
   // stay `cancelling` until a scheduler tick that may be hours away.
   const settled =
     run.status === "cancelling" &&
-    (await repository.settleCancellationWithoutWorker(parsed.data.runId));
+    (await settleCancellation(repository, parsed.data.runId));
   return Response.json({
     runId: parsed.data.runId,
     status: settled ? "cancelled" : run.status,

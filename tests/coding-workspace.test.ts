@@ -274,6 +274,77 @@ bothWays(() => {
     });
   });
 
+  describe("work the agent committed itself", () => {
+    const commit = (session: WorkspaceSession, message: string) =>
+      session.workspace.exec("git", [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.test",
+        "commit",
+        "-qam",
+        message,
+      ]);
+
+    it("stays in the run's changes and can still be delivered", async () => {
+      // Arrange
+      const { session } = await open();
+      const ws = session.workspace;
+      await ws.replace("src/add.js", "a - b", "a + b");
+      await commit(session, "fix");
+
+      // Act
+      await session.refresh();
+      const { sha } = await commitAll(ws, {
+        branch: "osirus/fix-add",
+        base: "main",
+        message: "Behebe die Addition",
+      });
+      const again = await commitAll(ws, {
+        branch: "osirus/fix-add",
+        base: "main",
+        message: "Behebe die Addition",
+      });
+
+      // Assert: the agent's own commit goes out, and a delivery done twice
+      // makes no second one.
+      expect(session.record.diff).toContain(
+        "+export const add = (a, b) => a + b;",
+      );
+      expect(again.sha).toBe(sha);
+      const log = await ws.exec("git", ["log", "--format=%s"]);
+      expect(log.stdout.trim().split("\n")[0]).toBe("fix");
+    });
+
+    it("names the same files the same, committed or not", async () => {
+      const { session } = await open();
+      const ws = session.workspace;
+      const before = await ws.filesId();
+      await ws.replace("src/add.js", "a - b", "a + b");
+      await ws.write("src/new.js", "export const one = 1;\n");
+      const changed = await ws.filesId();
+      const staged = await ws.exec("git", ["diff", "--cached", "--name-only"]);
+      await ws.exec("git", ["add", "-A"]);
+      await commit(session, "fix");
+
+      expect(changed).toMatch(/^[0-9a-f]{40}$/);
+      expect(changed).not.toBe(before);
+      expect(staged.stdout).toBe("");
+      expect(await ws.filesId()).toBe(changed);
+    });
+
+    it("is not there when nothing changed", async () => {
+      const { session } = await open();
+      await expect(
+        commitAll(session.workspace, {
+          branch: "osirus/nothing",
+          base: "main",
+          message: "x",
+        }),
+      ).rejects.toThrow("nothing_to_commit");
+    });
+  });
+
   describe("command discovery, failure analysis, policy", () => {
     it("does not invent commands for a repository that declares none", () => {
       const map = mapRepository(["README.md", "src/a.ts"], {});

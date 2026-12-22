@@ -351,6 +351,7 @@ describe("the engine's answer", () => {
     ];
 
     expect(finalAnswer(messages)).toEqual({
+      id: "a1",
       text: "Fertig: 2 Dateien geändert.",
       error: null,
       finish: "stop",
