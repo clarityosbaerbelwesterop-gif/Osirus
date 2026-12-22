@@ -272,8 +272,8 @@ const EDITS = new Set([
 export type LoopWorkOutcome =
   /** `note` goes under the answer: where the work is, or why it is not. */
   | { kind: "done"; note: string }
-  /** The checks are red: the agent goes on with this. */
-  | { kind: "repair"; text: string }
+  /** The checks are red: the agent goes on with their output. */
+  | { kind: "repair"; output: string }
   | { kind: "waiting" };
 
 /**
@@ -299,7 +299,7 @@ export async function finishLoopWork(input: {
     (step) => step.outcome === "ok" && EDITS.has(step.toolId ?? ""),
   ).length;
   if (!input.unfinished) {
-    const text = await selfCheck({
+    const repair = await selfCheck({
       session,
       state: context.state,
       stageId: context.work.stageId,
@@ -311,7 +311,7 @@ export async function finishLoopWork(input: {
           .activity(type, summary, {}, "user")
           .then(() => undefined),
     });
-    if (text) return { kind: "repair", text };
+    if (repair) return { kind: "repair", output: repair.output };
   }
   if (!input.delivers) return { kind: "done", note: "" };
   const result = await deliverRun({

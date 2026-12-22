@@ -1318,7 +1318,7 @@ export abstract class BaseArm implements AgentArm {
           answer: undefined,
           observations: [
             ...result.state.observations,
-            observe("osirus.self_check", outcome.text),
+            observe("osirus.self_check", outcome.output),
           ],
         });
       }

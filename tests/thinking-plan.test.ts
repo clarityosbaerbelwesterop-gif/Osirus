@@ -285,6 +285,39 @@ describe("replan triggers from the run's own record", () => {
   });
 });
 
+describe("work on one file, edit after edit", () => {
+  const step = (toolId: string, summary: string) => ({
+    index: 0,
+    action: "USE_TOOL",
+    outcome: "ok",
+    latencyMs: 1,
+    toolId,
+    summary,
+    evidenceRefs: ["src/add.ts"],
+  });
+
+  // 2026-12-22: every second edit to a file counted as a repeated look at
+  // it, and each time the run paid for a new plan it had no use for.
+  it.each([
+    [
+      "two different edits",
+      [step("workspace.replace", "a"), step("workspace.replace", "b")],
+    ],
+    [
+      "a second look after an edit",
+      [
+        step("workspace.read", "a"),
+        step("workspace.replace", "b"),
+        step("workspace.read", "c"),
+      ],
+    ],
+  ])("is no reason for a new plan: %s", (_name, steps) => {
+    expect(
+      detectReplanTrigger({ steps: steps as never, budgetUsed: 0.1 }),
+    ).toBeNull();
+  });
+});
+
 describe("thinking verifier", () => {
   function context(state: Record<string, unknown>) {
     return {

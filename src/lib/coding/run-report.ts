@@ -134,7 +134,9 @@ export function runReport(facts: RunFacts): string | null {
       `**Pull Request:** nicht geöffnet. ${
         facts.deliveryProblem
           ? deliveryProblem(facts.deliveryProblem)
-          : "Der Lauf endete vorher; die Änderungen siehst du unter „Änderungen“."
+          : facts.outcome === "completed"
+            ? "Geändert haben sich nur Dateien, die eine Installation von selbst anpasst."
+            : "Der Lauf endete vorher; die Änderungen siehst du unter „Änderungen“."
       }`,
     );
   const head = {

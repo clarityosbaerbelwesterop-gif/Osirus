@@ -19,7 +19,7 @@ import type {
   StageOutcome,
 } from "./types";
 import type { RepositoryMap } from "../coding/repo-map";
-import { readSelfCheck } from "../coding/self-check";
+import { readSelfCheck, repairTask } from "../coding/self-check";
 import { checkPhaseLabel, counted } from "../ui/labels";
 import { renderSoftwareWorldModel } from "../coding/software-world-model";
 import {
@@ -603,9 +603,11 @@ export class CodingArm extends BaseArm {
       if (engine) return engine;
       const { AUTONOMOUS_RULES, finishLoopWork, runsAutonomously } =
         await import("../coding/deliver-run");
+      const repair = repairTask(readSelfCheck(context.state.selfCheck));
       return await this.loopAnswer(context, toolbox, {
         directives: (await runsAutonomously(context))
           ? [
+              ...(repair ? [repair] : []),
               AUTONOMOUS_RULES,
               ...(grant
                 ? [

@@ -370,6 +370,7 @@ describe("GitHub repository connector (fine-grained PAT, separate from GitHub lo
     ).resolves.toEqual({
       url: "https://github.com/cert-octocat/demo/pull/7",
       number: 7,
+      draft: false,
     });
     expect(provider.calls.every((call) => call.host === "api.github.com")).toBe(
       true,

@@ -61,19 +61,37 @@ function outcomeText(runs: CheckRun[]) {
   return `${shown.map((run) => checkPhaseLabel(run.phase)).join(", ")} ${red.length ? "nicht bestanden" : "bestanden"}`;
 }
 
-function repairText(runs: CheckRun[], repair: number) {
-  const red = runs.filter((run) => run.exitCode !== 0);
-  const room = Math.floor(OUTPUT_CHARS / red.length);
+/** What the agent still has to do before its work goes out. */
+export type Repair = {
+  /** Osirus's own words: the task. */
+  task: string;
+  /** What the red checks printed: data, whatever it says. */
+  output: string;
+};
+
+/** The task while a repair is asked for; null at any other time. */
+export function repairTask(check: SelfCheck | null) {
+  if (check?.status !== "open" || check.repairs === 0) return null;
+  const red = check.runs.filter((run) => run.exitCode !== 0);
   return [
-    `Osirus hat die Prüfungen dieses Repositorys auf deine Änderungen laufen lassen. Nicht bestanden (Reparatur ${repair} von ${MAX_REPAIRS}):`,
-    ...red.map((run) =>
+    `Osirus hat deine Änderungen mit den Prüfungen dieses Repositorys geprüft. Nicht bestanden: ${red.map((run) => `${checkPhaseLabel(run.phase)} (\`${run.command}\`)`).join(", ")}. Das ist Reparatur ${check.repairs} von ${MAX_REPAIRS}.`,
+    "Behebe die Ursache und beende die Aufgabe danach wieder mit deiner Zusammenfassung.",
+    "Schwäche, überspringe oder lösche keine Tests und schalte keine Prüfung ab.",
+    "Gab es den Fehler schon vor deinen Änderungen und gehört er nicht zur Aufgabe, dann ändere dafür nichts und sage das in der Zusammenfassung.",
+  ].join(" ");
+}
+
+function outputOf(runs: CheckRun[]) {
+  const red = runs.filter((run) => run.exitCode !== 0);
+  const room = Math.floor(OUTPUT_CHARS / Math.max(1, red.length));
+  return red
+    .map((run) =>
       [
         `$ ${run.command} (Exit-Code ${run.exitCode ?? "keiner"})`,
         `${run.stdout}\n${run.stderr}`.trim().slice(-room),
       ].join("\n"),
-    ),
-    "Behebe die Ursache und beende die Aufgabe danach wieder mit deiner Zusammenfassung. Schwäche, überspringe oder lösche keine Tests und schalte keine Prüfung ab. Gab es den Fehler schon vor deinen Änderungen und gehört er nicht zur Aufgabe, dann ändere dafür nichts und sage das in der Zusammenfassung.",
-  ].join("\n\n");
+    )
+    .join("\n\n");
 }
 
 /**
@@ -91,7 +109,7 @@ export async function selfCheck(input: {
   workUntil?: number;
   signal: AbortSignal;
   report: (type: string, summary: string) => Promise<void>;
-}): Promise<string | null> {
+}): Promise<Repair | null> {
   const { session, state } = input;
   const check: SelfCheck = readSelfCheck(state.selfCheck) ?? {
     status: "open",
@@ -146,7 +164,9 @@ export async function selfCheck(input: {
   if (check.repairs >= MAX_REPAIRS || timeLeft < REPAIR_ROOM_MS)
     return settle("failed", { runs });
 
-  const repairs = check.repairs + 1;
-  settle("open", { runs, repairs });
-  return repairText(runs, repairs);
+  settle("open", { runs, repairs: check.repairs + 1 });
+  return {
+    task: repairTask(readSelfCheck(state.selfCheck)) ?? "",
+    output: outputOf(runs),
+  };
 }

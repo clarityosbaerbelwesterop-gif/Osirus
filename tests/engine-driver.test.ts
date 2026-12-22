@@ -966,3 +966,174 @@ describe("when the run's working time ends", () => {
     ]);
   });
 });
+
+describe("the check of an engine's finished work", () => {
+  const RED = "Nicht bestanden: Tests. Behebe die Ursache.";
+
+  /** An engine that starts on a prompt a moment after it took it. */
+  function slowToStart(engine: Engine, reply: () => EngineMessage[]) {
+    let countdown = -1;
+    engine.onPrompt = (text) => {
+      if (text === RED) countdown = 3;
+    };
+    return () => {
+      if (countdown > 0) countdown -= 1;
+      else if (countdown === 0) {
+        engine.messages = reply();
+        countdown = -1;
+      }
+    };
+  }
+
+  it("comes before the delivery", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    const order: string[] = [];
+    const run = harness(engine, {
+      deps: {
+        check: async () => {
+          order.push("check");
+          return null;
+        },
+        deliver: async () => {
+          order.push("deliver");
+          return { delivered: "https://github.com/acme/shop/pull/1" };
+        },
+      },
+    });
+
+    const { outcome } = await drive(run, undefined);
+
+    expect(order).toEqual(["check", "deliver"]);
+    expect(outcome).toEqual({
+      kind: "complete",
+      answer: "Fertig.\n\nPull Request: https://github.com/acme/shop/pull/1",
+    });
+  });
+
+  it("sends what is red back once and waits for a new answer, not the old one", async () => {
+    // Arrange: for a few looks after the repair was sent, the engine is
+    // still idle and its last message is the answer that was just checked.
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    const tick = slowToStart(engine, () => [
+      ...answered("Fertig."),
+      user("u2", RED),
+      assistant(
+        "a3",
+        [{ id: "x3", messageID: "a3", type: "text", text: "Repariert." }],
+        "stop",
+      ),
+    ]);
+    const checks: number[] = [];
+    const run = harness(engine, {
+      script: Array.from({ length: 10 }, () => tick),
+      deps: {
+        check: async () => {
+          checks.push(checks.length + 1);
+          return checks.length === 1 ? RED : null;
+        },
+      },
+    });
+
+    // Act
+    const { outcome } = await drive(run, undefined);
+
+    // Assert
+    expect(outcome).toEqual({ kind: "complete", answer: "Repariert." });
+    expect(checks).toEqual([1, 2]);
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([TASK, RED]);
+  });
+
+  it("sends the repair again when the engine never took it up", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    const run = harness(engine, { deps: { check: async () => RED } });
+
+    await drive(run, undefined, { seconds: 600 });
+
+    const texts = engine.prompts.map((prompt) => prompt.text);
+    expect(texts.slice(0, 3)).toEqual([TASK, RED, RED]);
+    expect(texts).not.toContain(CONTINUE_TEXT);
+  });
+
+  it("goes on in the next slice when this one ends in the middle of it", async () => {
+    // Arrange: the slice's time is up while the checks run.
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    const slice = new AbortController();
+    const first = harness(engine, {
+      deps: {
+        check: async () => {
+          slice.abort(new Error("background_budget"));
+          throw new Error("background_budget");
+        },
+      },
+    });
+
+    // Act
+    const { outcome: cut, state } = await drive(first, undefined, {
+      signal: slice.signal,
+    });
+    const second = harness(engine, {
+      started: false,
+      deps: { check: async () => null },
+    });
+    const { outcome } = await drive(second, structuredClone(state));
+
+    // Assert: the engine is not needed for it, nor told to go on.
+    expect(cut).toEqual({ kind: "progress" });
+    expect(state.phase).toBe("check");
+    expect(outcome).toEqual({ kind: "complete", answer: "Fertig." });
+    expect(second.starts).toEqual([]);
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([TASK]);
+  });
+
+  it("gives a repair asked for at the end of a slice to the engine in the next", async () => {
+    const engine = fakeEngine();
+    engine.messages = answered("Fertig.");
+    const state = {
+      ...newEngineState(),
+      sessionId: "ses_1",
+      phase: "check" as const,
+      answer: "Fertig.",
+      finishedBy: "a2",
+    };
+    engine.sessions = 1;
+    const run = harness(engine, {
+      started: true,
+      deps: { check: async () => RED },
+    });
+
+    const { state: after } = await drive(run, state, { seconds: 2 });
+
+    // A restarted process: the repair is what it goes on with.
+    expect(engine.prompts.map((prompt) => prompt.text)).toEqual([RED]);
+    expect(after.repair).toMatchObject({ told: true, after: "a2" });
+  });
+
+  it("tells a delivery whether the work was cut off by the run's time", async () => {
+    const engine = fakeEngine();
+    engine.busy = true;
+    engine.messages = [
+      user("u1", TASK),
+      assistant("a1", [bash("b1", "npm test", "completed")]),
+    ];
+    const seen: boolean[] = [];
+    const run = harness(engine, {
+      deps: {
+        check: async () => {
+          throw new Error("no time for checks");
+        },
+        deliver: async (_answer, _edits, unfinished) => {
+          seen.push(unfinished);
+          return "skipped";
+        },
+      },
+    });
+
+    await drive(run, undefined, { workUntil: START + 5_000, seconds: 120 });
+
+    expect(seen).toEqual([true]);
+  });
+});
