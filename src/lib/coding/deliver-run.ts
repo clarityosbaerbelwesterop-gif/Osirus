@@ -118,11 +118,15 @@ export const AUTONOMOUS_RULES = [
   "Wenn du fertig bist, lässt Osirus die Prüfungen dieses Repositorys laufen und gibt dir zurück, was nicht besteht.",
 ].join(" ");
 
-/** Whether the person lets this run work without asking, as set right now. */
+/**
+ * Whether the person lets this run work without asking, as set right now.
+ * Throws when that cannot be read: taken for a no, the run would end without
+ * its checks and its pull request, and nobody would know why.
+ */
 export async function runsAutonomously(context: ArmStageContext) {
-  const input = await context.runtime.repository
-    .getRunInput(context.work.runId)
-    .catch(() => null);
+  const input = await context.runtime.repository.getRunInput(
+    context.work.runId,
+  );
   return codingPermissionFromInput(input) === "autonomous";
 }
 

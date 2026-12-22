@@ -42,7 +42,7 @@ const RULES: Rule[] = [
   {
     failureClass: "environment",
     pattern:
-      /command not found|spawn \S+ ENOENT|not recognized as an internal|No such file or directory.*\b(python3?|node|npm|cargo|go)\b|requires? (node|python) (version )?[<>=]|Unsupported engine|EBADENGINE/i,
+      /command not found|\bsh: (?:\d+: |line \d+: )?\S+: not found|spawn \S+ ENOENT|not recognized as an internal|No such file or directory.*\b(python3?|node|npm|cargo|go)\b|requires? (node|python) (version )?[<>=]|Unsupported engine|EBADENGINE/i,
     confidence: 0.85,
   },
   {
