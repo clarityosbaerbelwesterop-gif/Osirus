@@ -23,6 +23,8 @@ export type NotificationView = {
   sessionId: string | null;
   /** The surface the run's conversation lives on, to link to the right page. */
   sessionSurface: string | null;
+  /** The bot whose routine this is about. */
+  botId: string | null;
   read: boolean;
   createdAt: string;
 };
@@ -85,16 +87,19 @@ export async function listNotifications(
     approval_id: string | null;
     session_id: string | null;
     session_surface: string | null;
+    bot_id: string | null;
     read_at: Date | string | null;
     created_at: Date | string;
   }>(
     recipient.userId,
     `select n.id, n.kind, n.title, n.body, n.run_id, n.automation_id,
-            n.approval_id, r.session_id, s.surface as session_surface,
-            n.read_at, n.created_at
+            n.approval_id, s.id as session_id, s.surface as session_surface,
+            a.agent_id as bot_id, n.read_at, n.created_at
        from osirus.notifications n
        left join osirus.runs r on r.id = n.run_id
-       left join osirus.sessions s on s.id = r.session_id
+       left join osirus.automations a
+              on a.id = n.automation_id and a.agent_id is not null
+       left join osirus.sessions s on s.id = coalesce(r.session_id, a.session_id)
       where n.user_id = $1::uuid and n.workspace_id = $2::uuid
         and n.kind <> all($4::text[])
       order by n.created_at desc
@@ -116,6 +121,7 @@ export async function listNotifications(
     approvalId: row.approval_id,
     sessionId: row.session_id,
     sessionSurface: row.session_surface ?? null,
+    botId: row.bot_id ?? null,
     read: Boolean(row.read_at),
     createdAt: new Date(row.created_at).toISOString(),
   }));
@@ -140,5 +146,41 @@ export async function markNotificationsRead(
     `update osirus.notifications set read_at = now()
       where user_id = $1::uuid and id = any($2::uuid[]) and read_at is null`,
     [recipient.userId, ids],
+  );
+}
+
+export type UnreadBotMessages = {
+  /** The notifications opening the bot's room marks as read. */
+  ids: string[];
+  /** The thread the newest one is in. */
+  sessionId: string | null;
+};
+
+/** What each bot wrote first and the person has not seen yet, by bot. */
+export async function unreadBotMessages(
+  recipient: Recipient,
+): Promise<Map<string, UnreadBotMessages>> {
+  const rows = await queryAs<{
+    bot_id: string;
+    ids: string[];
+    session_id: string | null;
+  }>(
+    recipient.userId,
+    `select a.agent_id as bot_id,
+            array_agg(n.id order by n.created_at desc) as ids,
+            (array_agg(a.session_id order by n.created_at desc))[1] as session_id
+       from osirus.notifications n
+       join osirus.automations a on a.id = n.automation_id
+      where n.user_id = $1::uuid and n.workspace_id = $2::uuid
+        and n.kind = 'bot_message' and n.read_at is null
+        and a.agent_id is not null
+      group by a.agent_id`,
+    [recipient.userId, recipient.workspaceId],
+  );
+  return new Map(
+    rows.map((row) => [
+      row.bot_id,
+      { ids: row.ids.slice(0, 100), sessionId: row.session_id },
+    ]),
   );
 }

@@ -26,6 +26,7 @@
     "@neondatabase/auth": "^0.7.0-beta",
     "@neondatabase/serverless": "^1.2.2",
     "@vercel/oidc": "^4.0.9",
+    "@vercel/queue": "0.12.1",
     "@vercel/sandbox": "^4.1.0",
     "acorn": "^8.19.0",
     "jose": "^6.2.18",

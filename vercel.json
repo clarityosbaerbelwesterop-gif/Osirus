@@ -20,6 +20,13 @@
       "permanent": true
     }
   ],
+  "functions": {
+    "src/app/api/queues/bot-routines/route.ts": {
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "bot-routines", "maxDeliveries": 12 }
+      ]
+    }
+  },
   "crons": [
     {
       "path": "/api/scheduler/tick",

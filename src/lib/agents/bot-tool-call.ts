@@ -2,7 +2,13 @@ import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import type { GatewayModel } from "../gateway/models";
 import { completeBot } from "../gateway/bot-request";
-import { estimateTokens, recordGatewayCall } from "../gateway/usage";
+import type { CallUse } from "../gateway/answer";
+import { isOwnProviderId } from "../gateway/providers";
+import {
+  callCostUsd,
+  estimateTokens,
+  recordGatewayCall,
+} from "../gateway/usage";
 import type { ToolDefinition } from "../tools/registry";
 import {
   parseToolPlans,
@@ -31,7 +37,7 @@ export function publicToolRequest(request: BotToolRequest) {
  */
 export async function planBotWork(input: {
   identity: ProductIdentity;
-  sessionId: string;
+  sessionId: string | null;
   models: GatewayModel[];
   botName: string;
   message: string;
@@ -40,9 +46,12 @@ export async function planBotWork(input: {
   left: number;
   autoRuns: (tool: ToolDefinition) => boolean;
   signal?: AbortSignal;
+  /** Longer when nobody is waiting for the answer. */
+  budgetMs?: number;
+  onCall?: (use: CallUse) => void;
 }): Promise<PlannedCall[]> {
   const started = Date.now();
-  const deadline = AbortSignal.timeout(PLAN_BUDGET_MS);
+  const deadline = AbortSignal.timeout(input.budgetMs ?? PLAN_BUDGET_MS);
   const signal = input.signal
     ? AbortSignal.any([deadline, input.signal])
     : deadline;
@@ -71,22 +80,28 @@ export async function planBotWork(input: {
         temperature: 0,
         signal,
       });
+      const usage = {
+        ...result.usage,
+        inputTokens:
+          result.usage.inputTokens ??
+          estimateTokens(messages.map((entry) => entry.content).join("\n")),
+        outputTokens: result.usage.outputTokens ?? estimateTokens(result.text),
+      };
       await recordGatewayCall({
         identity: input.identity,
         model,
         surface: "ai",
         sessionId: input.sessionId,
         status: "completed",
-        usage: {
-          ...result.usage,
-          inputTokens:
-            result.usage.inputTokens ??
-            estimateTokens(messages.map((entry) => entry.content).join("\n")),
-          outputTokens:
-            result.usage.outputTokens ?? estimateTokens(result.text),
-        },
+        usage,
         latencyMs: Date.now() - callStarted,
       }).catch(() => undefined);
+      input.onCall?.({
+        costUsd: isOwnProviderId(model.provider)
+          ? 0
+          : callCostUsd(model, usage),
+        tokens: usage.inputTokens + usage.outputTokens,
+      });
       const calls = parseToolPlans(
         result.text,
         catalog.map((tool) => tool.id),

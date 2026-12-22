@@ -25,6 +25,13 @@ export function higherTier(a: ModelTier, b: ModelTier): ModelTier {
   return TIER_ORDER[a] >= TIER_ORDER[b] ? a : b;
 }
 
+/** This class and the ones below it, best first. */
+export function tiersFrom(tier: ModelTier): ModelTier[] {
+  return (["top", "balanced", "fast"] as const).filter(
+    (other) => TIER_ORDER[other] <= TIER_ORDER[tier],
+  );
+}
+
 // "mini" as a word of its own: inside "gemini" it classed every Gemini
 // model, Gemini Pro included, as small (customer review 2026-12-01).
 const SMALL =

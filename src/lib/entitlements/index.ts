@@ -61,7 +61,7 @@ const COUNT: Record<
   "automations" | "webhookEndpoints" | "attachmentsPerDay",
   string
 > = {
-  automations: `select pg_advisory_xact_lock(hashtextextended($1::text || ':automations', 0)), count(*) as n from osirus.automations where organization_id = $1::uuid`,
+  automations: `select pg_advisory_xact_lock(hashtextextended($1::text || ':automations', 0)), count(*) as n from osirus.automations where organization_id = $1::uuid and agent_id is null`,
   webhookEndpoints: `select pg_advisory_xact_lock(hashtextextended($1::text || ':webhookEndpoints', 0)), count(*) as n from osirus.webhook_endpoints where organization_id = $1::uuid`,
   attachmentsPerDay: `select pg_advisory_xact_lock(hashtextextended($1::text || ':attachmentsPerDay', 0)), count(*) as n from osirus.attachments where organization_id = $1::uuid and created_at > now() - interval '1 day'`,
 };

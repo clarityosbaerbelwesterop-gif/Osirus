@@ -5,7 +5,11 @@ export type NotificationKind =
   | "run_blocked"
   | "connector_expired"
   | "cancellation_received"
-  | "provider_credit_low";
+  | "provider_credit_low"
+  /** A bot wrote first (its routine). */
+  | "bot_message"
+  /** Routines were left out because the quota is used up. */
+  | "routine_skipped";
 
 /**
  * Alerts about running Osirus itself (the platform's own provider credit),

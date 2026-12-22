@@ -157,6 +157,12 @@ async function tick(request: Request) {
     () => [] as string[],
   );
 
+  // The bots' routines are started by delayed messages, not by this tick.
+  // Once a day it sends the ones for the coming day, and again for any whose
+  // message got lost.
+  const { armRoutines } = await import("@/lib/agents/routine-wake");
+  const routinesArmed = await armRoutines().catch(() => 0);
+
   // Runs nothing else will close: a plan that died midway, or a run whose
   // stages all settled while its worker went away.
   const {
@@ -370,6 +376,7 @@ async function tick(request: Request) {
       completed,
       failed,
       automationsStarted: automationsStarted.length,
+      routinesArmed,
       recovered: recovered.length,
       failedClosed: closedFailed.length,
       abandonedClosed: abandoned.length,
