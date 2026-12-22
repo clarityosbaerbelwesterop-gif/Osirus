@@ -1259,6 +1259,28 @@ describe("an engine that hangs", () => {
     expect(engine.aborted).toEqual([]);
   });
 
+  it("is taken for hanging while it only notes that the provider refuses", async () => {
+    const engine = hanging("npm test");
+    let polls = 0;
+    const run = harness(engine, {
+      deps: {
+        notes: async () => {
+          polls += 1;
+          engine.messages[1]!.parts.push({
+            id: `r${polls}`,
+            messageID: "a1",
+            type: "retry",
+          });
+          return [];
+        },
+      },
+    });
+
+    await drive(run, undefined, { seconds: 14 * 60 });
+
+    expect(engine.aborted).toEqual(["ses_1"]);
+  });
+
   it("gets the time it asked for a long command", async () => {
     const engine = hanging("npm run build", 30 * MINUTE);
     const run = harness(engine);

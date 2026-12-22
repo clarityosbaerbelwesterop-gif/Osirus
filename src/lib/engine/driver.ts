@@ -604,7 +604,14 @@ export async function driveEngine(input: {
       );
       const latest = [messages.slice(-5), ...helpers];
       const mark = createHash("sha1")
-        .update(JSON.stringify(latest))
+        // The engine's notes on a provider that refuses are no progress.
+        .update(
+          JSON.stringify(latest, (_key, value: unknown) =>
+            Array.isArray(value)
+              ? value.filter((item) => item?.type !== "retry")
+              : value,
+          ),
+        )
         .digest("base64url");
       const ms = state.quiet?.mark === mark ? state.quiet.ms + elapsed : 0;
       state.quiet = { mark, ms };
