@@ -46,7 +46,7 @@ vi.mock("../src/lib/arms/registry", () => ({
 }));
 
 const { CodingArm } = await import("../src/lib/arms/coding");
-const { claimNextStage, finishAttempt, persistGraph, setBudget } =
+const { appendStages, claimNextStage, finishAttempt, persistGraph, setBudget } =
   await import("../src/lib/runtime/dispatch");
 const { driveSlices, finalizeRun } = await import("../src/lib/runtime/worker");
 const { RuntimeRepository } = await import("../src/lib/runtime/repository");
@@ -374,6 +374,40 @@ describe("a stage that only adds to a finished answer", () => {
   });
 });
 
+describe("a stage added while the run works", () => {
+  it("keeps what its failure means for the run", async () => {
+    // Arrange
+    const { runId, work } = await codeRunAtWork();
+    const added = (key: string, failurePolicy?: string) => ({
+      key,
+      name: key,
+      capability: "coding",
+      input: { stageKind: "answer" },
+      dependsOn: [],
+      failurePolicy,
+    });
+
+    // Act
+    await appendStages({
+      runId,
+      afterStageId: work,
+      nodes: [added("more-work"), added("more-checks", "skip_stage")],
+      tailKey: "more-checks",
+    });
+
+    // Assert
+    const rows = await db.raw<{ name: string; failure_policy: string }>(
+      `select name, failure_policy from osirus.run_stages
+        where run_id = $1 and name like 'more-%' order by name desc`,
+      [runId],
+    );
+    expect(rows).toEqual([
+      { name: "more-work", failure_policy: "fail_run" },
+      { name: "more-checks", failure_policy: "skip_stage" },
+    ]);
+  });
+});
+
 describe("a retry", () => {
   it("is known to be the last one by the worker that makes it", async () => {
     // Arrange: a stage that may fail once and is tried again.
@@ -398,29 +432,38 @@ describe("a retry", () => {
 
 describe("the time a run worked", () => {
   it("counts against its time budget and ends the run when it is spent", async () => {
-    // Arrange: a run allowed 100 ms of work, whose slices take 80 ms.
+    // Arrange: a run allowed an hour, whose slices take a few milliseconds.
     const { runId } = await db.seedRun(tenant);
     await db.raw(
       "update osirus.run_stages set status = 'pending' where run_id = $1",
       [runId],
     );
-    await setBudget({ runId, scope: "run", maxWallClockMs: 100 });
+    await setBudget({ runId, scope: "run", maxWallClockMs: 3_600_000 });
     holder.stage = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await new Promise((resolve) => setTimeout(resolve, 5));
       return { kind: "PROGRESS", output: {}, resume: {} };
     };
+    const used = async () => {
+      const [budget] = await db.raw<{ used: string }>(
+        "select consumed_wall_clock_ms::text as used from osirus.run_budgets where run_id = $1",
+        [runId],
+      );
+      return Number(budget!.used);
+    };
 
-    // Act
+    // Act: one slice, then one more with a millisecond of the hour left.
     const first = await slice(runId);
-    const second = await slice(runId);
-
-    // Assert
-    const [budget] = await db.raw<{ used: string }>(
-      "select consumed_wall_clock_ms::text as used from osirus.run_budgets where run_id = $1",
+    const afterFirst = await used();
+    await db.raw(
+      "update osirus.run_budgets set consumed_wall_clock_ms = 3599999 where run_id = $1",
       [runId],
     );
-    expect(Number(budget!.used)).toBeGreaterThanOrEqual(160);
+    const last = await slice(runId);
+
+    // Assert
+    expect(afterFirst).toBeGreaterThanOrEqual(4);
     expect(first.exhausted ?? null).toBeNull();
-    expect(second.exhausted).toBe("wall_clock");
+    expect(await used()).toBeGreaterThan(3_600_000);
+    expect(last.exhausted).toBe("wall_clock");
   });
 });

@@ -11,7 +11,17 @@ import {
 } from "../src/lib/agent/mission";
 import { createTaskState } from "../src/lib/agent/task-state";
 import { runArenaTask } from "../src/lib/arena/harness";
-import { gateVerdicts } from "../src/lib/arms/mission-runtime";
+import { CodingArm } from "../src/lib/arms/coding";
+import {
+  gateVerdicts,
+  requestCapability,
+  requestRepair,
+} from "../src/lib/arms/mission-runtime";
+import type {
+  AppendedNode,
+  ArmRuntime,
+  ArmStageContext,
+} from "../src/lib/arms/types";
 import type { ModelProvider } from "../src/lib/models/provider";
 import {
   MemoryMissionStore,
@@ -389,4 +399,98 @@ describe("capability switching in a running mission", () => {
     expect(result.mission?.planRevisions).toBeGreaterThanOrEqual(1);
     expect(result.events.join("\n")).toMatch(/mission.capability_added/);
   }, 60_000);
+});
+
+describe("the stages a mission adds while it runs", () => {
+  /** A mission in its research part, and the stages added to its graph. */
+  async function running() {
+    const added: AppendedNode[] = [];
+    const missions = new MemoryMissionStore();
+    await missions.create("run-1", mission());
+    const context = {
+      identity: {
+        userId: "user-1",
+        organizationId: "org-1",
+        workspaceId: "ws-1",
+      },
+      work: {
+        runId: "run-1",
+        stageId: "stage-1",
+        objective: "Find the rate, build the report",
+        stageInput: { armId: "coding", segment: 2 },
+      },
+      runtime: {
+        activity: async () => ({ id: "activity-1" }),
+        stores: {
+          missions: () => missions,
+          graph: () => ({
+            append: async ({ nodes }: { nodes: AppendedNode[] }) => {
+              added.push(...nodes);
+              return nodes.map((node) => node.key);
+            },
+          }),
+        },
+      } as unknown as ArmRuntime,
+      state: {},
+      signal: new AbortController().signal,
+    } as unknown as ArmStageContext;
+    return { context, added };
+  }
+  const ownNode = (key: string) =>
+    new CodingArm().buildWorkflow().nodes.find((node) => node.key === key)!;
+  const node = (added: AppendedNode[], suffix: string) =>
+    added.find((candidate) => candidate.key.endsWith(suffix))!;
+
+  it("let Code work go on for as long as in a run of its own", async () => {
+    // Arrange: Code asks for research in the middle of its work.
+    const { context, added } = await running();
+
+    // Act
+    await requestCapability(context, "coding", {
+      capability: "research",
+      objective: "Check the current rate",
+      reason: "The rate in the repository is old",
+      evidence: ["tool:workspace.read:1"],
+    });
+
+    // Assert
+    expect(node(added, "-coding-answer").retryPolicy).toEqual(
+      ownNode("answer").retryPolicy,
+    );
+  });
+
+  it("give a repair of Code work the same room", async () => {
+    const { context, added } = await running();
+
+    await requestRepair(
+      context,
+      {
+        status: "partial",
+        missing: ["The report has no test."],
+        coverage: { satisfied: 1, required: 2 },
+      },
+      { key: "s2-coding", capability: "coding" },
+    );
+
+    expect(node(added, "-coding-answer").retryPolicy).toEqual(
+      ownNode("answer").retryPolicy,
+    );
+  });
+
+  it("do not end the run when the checks of added Code work fail", async () => {
+    // Arrange: a research part finds that code is needed.
+    const { context, added } = await running();
+
+    // Act
+    await requestCapability(context, "research", {
+      capability: "coding",
+      objective: "Build the report",
+      reason: "The report has to be computed",
+      evidence: ["tool:web.fetch:1"],
+    });
+
+    // Assert
+    expect(node(added, "-run-checks").failurePolicy).toBe("skip_stage");
+    expect(node(added, "-coding-answer").failurePolicy).toBe("fail_run");
+  });
 });

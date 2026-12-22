@@ -438,14 +438,16 @@ export async function codeEngineAnswer(input: {
       title: deliveryTitle(work.objective),
       task,
       deadline,
+      workUntil: context.workUntil,
       signal,
       isYield,
       deps: {
-        start: ({ restart, password }) =>
+        start: ({ restart, password, attachOnly }) =>
           startEngine({
             handle,
             password,
             restart,
+            attachOnly,
             root: state.root,
             allowHosts: [relayHost()],
             config: () =>

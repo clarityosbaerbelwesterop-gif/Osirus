@@ -3,6 +3,7 @@ import {
   EngineSessionMissing,
   EngineUnavailable,
   type EngineClient,
+  type EngineMessage,
 } from "./client";
 import {
   ENGINE_MODEL,
@@ -15,6 +16,7 @@ import {
   engineStep,
   finalAnswer,
   finishedParts,
+  lastText,
   type EngineStep,
 } from "./steps";
 
@@ -48,6 +50,8 @@ export type EngineState = {
   /** The call an approval was requested for, answered on resume. */
   pending?: { askId: string; toolId: string; input: Record<string, unknown> };
   phase: "work" | "deliver";
+  /** The engine was told that the run's working time ends soon. */
+  wrapUp?: boolean;
   answer?: string;
   steps: number;
   /** File changes the engine made (edits and writes that went through). */
@@ -67,10 +71,12 @@ export type EngineDriverDeps = {
   /**
    * Attach to the engine, or start it (with a fresh relay grant) when none
    * answers or `restart` asks for it. `started` says a new process began.
+   * `attachOnly` starts none: it throws when no engine answers.
    */
   start: (input: {
     restart: boolean;
     password: string;
+    attachOnly?: boolean;
   }) => Promise<{ client: EngineClient; root: string; started: boolean }>;
   /** Osirus's decision for a workspace tool in this run, without input. */
   decide: (
@@ -115,9 +121,20 @@ const LOST_PROMPT_MS = 45_000;
 const MAX_RESTARTS = 2;
 const MAX_REPROMPTS = 2;
 const RECORDED_CAP = 4_000;
+/** So long before the working time ends the engine hears that it does. */
+export const WRAP_UP_MS = 5 * 60_000;
+/** What closing the work and delivering it need of a slice. */
+export const CLOSE_ROOM_MS = 60_000;
 
 export const CONTINUE_TEXT =
   "Die Arbeitsumgebung wurde neu gestartet. Mach dort weiter, wo du aufgehört hast: prüfe kurz den Stand der Dateien und schließe die Aufgabe ab.";
+
+export const WRAP_UP_TEXT =
+  "Die Arbeitszeit für diesen Lauf endet in wenigen Minuten. Beginne nichts Neues: bring die Änderungen in einen lauffähigen Zustand, führe die wichtigsten Tests aus und beende die Aufgabe mit einer kurzen Zusammenfassung, was fertig ist und was offen bleibt.";
+
+/** The answer's first line when the time ended before the engine did. */
+export const TIME_OVER_TEXT =
+  "Die Arbeitszeit für diesen Lauf ist vorbei. Die Aufgabe ist noch nicht ganz fertig.";
 
 export const RULES_TEXT =
   "Die Person hat die Berechtigungen geändert. Mach dort weiter, wo du aufgehört hast. Der zuletzt laufende Schritt wurde dabei abgebrochen; prüfe, ob er wiederholt werden muss.";
@@ -212,6 +229,8 @@ export async function driveEngine(input: {
   task: string;
   /** Leave the slice by then (epoch ms). */
   deadline: number;
+  /** When the run's working time ends (epoch ms); absent when it does not. */
+  workUntil?: number;
   signal: AbortSignal;
   /** Whether an abort is a pause or the slice's end, not a cancel. */
   isYield: (signal: AbortSignal) => boolean;
@@ -250,6 +269,89 @@ export async function driveEngine(input: {
   // person's approval): no engine needed, whatever became of its process.
   if (state.phase === "deliver") return done(await deliverPhase());
 
+  const workOver = () =>
+    input.workUntil !== undefined && now() >= input.workUntil;
+
+  /** Every finished call becomes one step, once. */
+  const record = async (messages: EngineMessage[]) => {
+    for (const part of finishedParts(messages)) {
+      if (recorded.has(part.id)) continue;
+      recorded.add(part.id);
+      const step = engineStep(part, state.root ?? "");
+      if (!step) continue;
+      await deps.step(step);
+      state.steps += 1;
+      if (
+        step.outcome === "ok" &&
+        (step.toolId === "workspace.replace" ||
+          step.toolId === "workspace.write")
+      )
+        state.edits += 1;
+    }
+  };
+
+  // Until the session is idle (bounded): a prompt right after an abort
+  // hangs the engine (seen locally with its 1.19.6 server).
+  const settle = async (engine: EngineClient, sessionId: string) => {
+    for (let waited = 0; waited < SETTLE_MS; waited += 250) {
+      if (!(await engine.status())[sessionId]) return;
+      await sleep(250, signal);
+    }
+  };
+
+  // The working time is over: the turn ends, and what is there gets
+  // delivered with the engine's last words. Its part is best effort: the
+  // work is in the files, and delivering them needs no engine.
+  const closeWork = async (engine: EngineClient | null) => {
+    const sessionId = state.sessionId;
+    let answer = TIME_OVER_TEXT;
+    if (engine && sessionId) {
+      try {
+        if ((await engine.status())[sessionId]) {
+          await engine.abort(sessionId);
+          await settle(engine, sessionId);
+        }
+        const messages = await engine.messages(sessionId);
+        await record(messages);
+        const final = finalAnswer(messages);
+        const text = lastText(messages);
+        if (final && !final.error && final.text) answer = final.text;
+        else if (text)
+          answer = `${TIME_OVER_TEXT} Das ist der letzte Stand:\n\n${text}`;
+      } catch (error) {
+        if (
+          !(error instanceof EngineUnavailable) &&
+          !(error instanceof EngineSessionMissing)
+        )
+          throw error;
+      }
+    }
+    state.pending = undefined;
+    state.answer = answer;
+    state.phase = "deliver";
+    return deliverPhase();
+  };
+
+  if (workOver()) {
+    const room = input.deadline - now();
+    if (room < CLOSE_ROOM_MS) {
+      // The next slice closes. Handing back at once would only have this
+      // one claimed again and again until its time is up.
+      await sleep(Math.max(0, room), signal);
+      return done({ kind: "progress" });
+    }
+    const attached = state.sessionId
+      ? await deps
+          .start({
+            restart: false,
+            attachOnly: true,
+            password: state.password,
+          })
+          .catch(() => null)
+      : null;
+    return done(await closeWork(attached?.client ?? null));
+  }
+
   // Attach, or start the engine. A grant nearing its end gets renewed by a
   // restart; the session survives it on the sandbox's disk.
   const stale =
@@ -271,15 +373,6 @@ export async function driveEngine(input: {
   if (started) state.grantAt = now();
   state.root = root;
 
-  // Until the session is idle (bounded): a prompt right after an abort
-  // hangs the engine (seen locally with its 1.19.6 server).
-  const settle = async (sessionId: string) => {
-    for (let waited = 0; waited < SETTLE_MS; waited += 250) {
-      if (!(await client.status())[sessionId]) return;
-      await sleep(250, signal);
-    }
-  };
-
   // The person's permission as the engine's rules. The engine holds a
   // turn's rules until the turn ends: a looser switch needs nothing more
   // (what it still asks, Osirus answers from the new permission), a
@@ -298,7 +391,7 @@ export async function driveEngine(input: {
       state.rulesKey = key;
       if (tightened(before, rules) && (await client.status())[sessionId]) {
         await client.abort(sessionId);
-        await settle(sessionId);
+        await settle(client, sessionId);
         await client.prompt(sessionId, {
           text: RULES_TEXT,
           model: ENGINE_MODEL,
@@ -320,6 +413,8 @@ export async function driveEngine(input: {
   const openSession = async (resumed: boolean) => {
     state.sessionId = undefined;
     state.pending = undefined;
+    // What the lost session was told of the time, this one never heard.
+    state.wrapUp = undefined;
     const { rules } = await applyRules();
     const session = await client.createSession({
       title: input.title.slice(0, 120),
@@ -410,6 +505,8 @@ export async function driveEngine(input: {
         return done({ kind: "aborted" });
       }
       if (now() >= input.deadline) return done({ kind: "progress" });
+      if (workOver() && input.deadline - now() >= CLOSE_ROOM_MS)
+        return done(await closeWork(client));
       const sessionId = state.sessionId!;
 
       try {
@@ -421,20 +518,7 @@ export async function driveEngine(input: {
         failures = 0;
         full = false;
 
-        for (const part of finishedParts(messages)) {
-          if (recorded.has(part.id)) continue;
-          recorded.add(part.id);
-          const step = engineStep(part, root);
-          if (!step) continue;
-          await deps.step(step);
-          state.steps += 1;
-          if (
-            step.outcome === "ok" &&
-            (step.toolId === "workspace.replace" ||
-              step.toolId === "workspace.write")
-          )
-            state.edits += 1;
-        }
+        await record(messages);
 
         const ask = asks.find((candidate) => candidate.sessionID === sessionId);
         if (ask) {
@@ -476,6 +560,19 @@ export async function driveEngine(input: {
             idleSince = null;
           }
         } else idleSince = null;
+
+        if (
+          input.workUntil !== undefined &&
+          !state.wrapUp &&
+          now() >= input.workUntil - WRAP_UP_MS
+        ) {
+          await client.prompt(sessionId, {
+            text: WRAP_UP_TEXT,
+            model: ENGINE_MODEL,
+          });
+          state.wrapUp = true;
+          idleSince = null;
+        }
 
         if (now() - lastNotes >= NOTES_EVERY_MS) {
           lastNotes = now();

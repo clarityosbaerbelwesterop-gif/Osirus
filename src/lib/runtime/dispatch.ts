@@ -586,6 +586,7 @@ export async function appendStages(input: {
     input: Record<string, unknown>;
     dependsOn: string[];
     retryPolicy?: Record<string, unknown>;
+    failurePolicy?: string;
     requiresVerification?: boolean;
   }>;
   tailKey: string;
@@ -596,6 +597,7 @@ export async function appendStages(input: {
     capability: node.capability,
     offset,
     retry_policy: node.retryPolicy ?? { maxAttempts: 1, maxSlices: 64 },
+    failure_policy: node.failurePolicy ?? "fail_run",
     requires_verification: node.requiresVerification ?? false,
     input: node.input,
     depends_on: node.dependsOn,
@@ -608,7 +610,8 @@ export async function appendStages(input: {
      spec as (
        select * from jsonb_to_recordset($2::jsonb) as x(
          key text, name text, capability text, "offset" integer,
-         retry_policy jsonb, requires_verification boolean,
+         retry_policy jsonb, failure_policy text,
+         requires_verification boolean,
          input jsonb, depends_on jsonb
        )
      ),
@@ -619,7 +622,7 @@ export async function appendStages(input: {
        )
        select $1::uuid, base.top + 1 + spec."offset", spec.name,
               spec.capability, 'pending', spec.input, spec.retry_policy,
-              'fail_run', spec.requires_verification, 'inline'
+              spec.failure_policy, spec.requires_verification, 'inline'
          from spec cross join base
        returning id, ordinal
      ),

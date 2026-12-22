@@ -341,6 +341,31 @@ export function finishedParts(messages: EngineMessage[]) {
     );
 }
 
+/** What a message says, without its tool calls. */
+function textOf(message: EngineMessage) {
+  return message.parts
+    .filter(
+      (part): part is Extract<EnginePart, { type: "text" }> =>
+        part.type === "text",
+    )
+    .map((part) => part.text)
+    .join("\n")
+    .trim();
+}
+
+/**
+ * What the engine wrote last, whether or not it was done: the state of the
+ * work when its turn was ended. Null when it wrote nothing.
+ */
+export function lastText(messages: EngineMessage[]) {
+  for (const message of [...messages].reverse()) {
+    if (message.info.role !== "assistant") continue;
+    const text = textOf(message);
+    if (text) return scrubEngineText(text);
+  }
+  return null;
+}
+
 /**
  * The engine's answer to the latest message it was sent: the text of its
  * last assistant message after that message, once it ended its turn
@@ -361,16 +386,8 @@ export function finalAnswer(messages: EngineMessage[]) {
   // An aborted turn (Osirus ended it for a stricter permission) has no
   // answer; the turn after it goes on with the work.
   if (last.info.error?.name === "MessageAbortedError") return null;
-  const text = last.parts
-    .filter(
-      (part): part is Extract<EnginePart, { type: "text" }> =>
-        part.type === "text",
-    )
-    .map((part) => part.text)
-    .join("\n")
-    .trim();
   return {
-    text: scrubEngineText(text),
+    text: scrubEngineText(textOf(last)),
     error: last.info.error ?? null,
     finish: last.info.finish ?? null,
   };

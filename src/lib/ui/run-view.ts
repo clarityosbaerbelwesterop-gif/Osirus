@@ -122,6 +122,32 @@ function duration(stage: unknown, now: number) {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+/**
+ * What ended a failed run, as its class and its text. A ceiling or a gate of
+ * the run names itself. Otherwise it is the last attempt of the stage that
+ * failed: other stages may have had trouble too, and got over it.
+ */
+function failureCause(
+  { run, attempts }: RunSnapshot,
+  failedStageId: string | undefined,
+): [string | null | undefined, string | null | undefined] {
+  if (run.errorCode === "budget_exhausted")
+    return [run.errorMessage ?? run.errorCode, null];
+  if (run.errorCode && run.errorCode !== "stage_failed")
+    return [run.errorCode, run.errorMessage];
+  const attempt = [...attempts]
+    .reverse()
+    .find(
+      (row) =>
+        (!failedStageId || str(row, "stage_id") === failedStageId) &&
+        (str(row, "failure_class") || str(row, "last_error")),
+    );
+  return [
+    str(attempt, "failure_class") ?? run.errorCode,
+    str(attempt, "last_error") ?? run.errorMessage,
+  ];
+}
+
 export function deriveRunView(
   snapshot: RunSnapshot,
   now = Date.now(),
@@ -186,15 +212,9 @@ export function deriveRunView(
   let failure: RunView["failure"] = null;
   if (snapshot.run.status === "failed") {
     const failedStage = stages.find((stage) => stage.state === "failed");
-    const attempt = [...snapshot.attempts]
-      .reverse()
-      .find((row) => str(row, "failure_class") || str(row, "last_error"));
     failure = {
       stage: failedStage?.name ?? null,
-      message: failureMessage(
-        str(attempt, "failure_class") ?? snapshot.run.errorCode,
-        str(attempt, "last_error") ?? snapshot.run.errorMessage,
-      ),
+      message: failureMessage(...failureCause(snapshot, failedStage?.id)),
     };
   }
 

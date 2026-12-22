@@ -2,11 +2,15 @@ import { failureMetadata } from "../models/failure-report";
 import { redact } from "../security/redact";
 import { buildFirstBrain } from "../context/builder";
 import {
+  providerRefusalOf,
   refusalDelaySeconds,
   type ModelRole,
+  type ProviderRefusal,
   type Usage,
 } from "../models/provider";
 import { defineNode, sequential, type WorkflowGraph } from "../runtime/graph";
+import { isPauseAbort } from "../runtime/pause";
+import { callsWithin } from "../runtime/run-budget";
 import type { Capability } from "../runtime/types";
 import { rankSkills, type RankedSkill } from "../skills";
 import {
@@ -597,9 +601,21 @@ export abstract class BaseArm implements AgentArm {
     return [];
   }
 
-  /** How far the loop may run in one stage. */
-  protected loopBounds(): Partial<import("../agent/loop").LoopBounds> {
+  /**
+   * How far the loop may run in one stage, all its slices together. The work
+   * names what the run may spend; an arm whose work can be long goes by it.
+   */
+  protected loopBounds(
+    work?: ArmStageContext["work"],
+  ): Partial<import("../agent/loop").LoopBounds> {
+    void work;
     return {};
+  }
+
+  /** How much of what it saw the loop reads again with every call. */
+  protected observationWindow():
+    import("../agent/loop").ObservationWindow | undefined {
+    return undefined;
   }
 
   /**
@@ -629,11 +645,19 @@ export abstract class BaseArm implements AgentArm {
     };
     const { runAgentLoop, DEFAULT_BOUNDS, sliceBudgetDelta } =
       await import("../agent/loop");
+    // An approval the agent asked for itself (REQUEST_APPROVAL) is a row the
+    // user can decide like any tool approval; on resume the decision is
+    // handed back to the loop as an observation.
+    const resumeState = context.state.loopState as
+      | (import("../agent/loop").LoopState & { agentApprovalId?: string })
+      | undefined;
+    const priorModelCalls = resumeState?.modelCalls ?? 0;
+    const priorToolCalls = resumeState?.toolCalls ?? 0;
     const policy = policyOfStage(work.stageInput);
     // M47: adaptive compute starts the loop at a cheap tier; static keeps
     // the genome's own tier (the default, unchanged behaviour).
     const { nextEscalation, startTier } = await import("../agent/escalation");
-    const bounds = boundsUnder(
+    const armBounds = boundsUnder(
       {
         ...policy,
         genome: {
@@ -641,28 +665,52 @@ export abstract class BaseArm implements AgentArm {
           computeTier: startTier(policy.genome, this.id),
         },
       },
-      this.loopBounds(),
+      this.loopBounds(work),
       DEFAULT_BOUNDS,
     );
+    // The run's own ceilings count every call of the run. The loop stops
+    // short of them: it ends with an answer, and the verdict has calls left.
+    const allowance = work.budget;
+    const bounds = {
+      ...armBounds,
+      maxModelCalls: Math.min(
+        armBounds.maxModelCalls ?? DEFAULT_BOUNDS.maxModelCalls,
+        callsWithin({
+          max: allowance?.maxModelCalls ?? null,
+          used: allowance?.usedModelCalls ?? 0,
+          own: priorModelCalls,
+        }),
+      ),
+      maxToolCalls: Math.min(
+        armBounds.maxToolCalls ?? DEFAULT_BOUNDS.maxToolCalls,
+        callsWithin({
+          max: allowance?.maxToolCalls ?? null,
+          used: allowance?.usedToolCalls ?? 0,
+          own: priorToolCalls,
+        }),
+      ),
+    };
     // The slice's own deadline, when the driver passed one: the loop's wall
     // clock ends before it, so the last model call is not cut off and paid
     // for nothing (it may take a minute on a large model).
     const sliceLeftMs = context.deadlineAt
       ? context.deadlineAt - Date.now() - SLICE_EXIT_MARGIN_MS
       : null;
-    const loopBounds =
+    const armWallMs = bounds.maxWallMs ?? DEFAULT_BOUNDS.maxWallMs;
+    const sliceWallMs =
       sliceLeftMs !== null && bounds.yieldOnWallClock
-        ? {
-            ...bounds,
-            maxWallMs: Math.max(
-              MIN_SLICE_LOOP_MS,
-              Math.min(
-                bounds.maxWallMs ?? DEFAULT_BOUNDS.maxWallMs,
-                sliceLeftMs,
-              ),
-            ),
-          }
-        : bounds;
+        ? Math.max(MIN_SLICE_LOOP_MS, Math.min(armWallMs, sliceLeftMs))
+        : armWallMs;
+    // The run's working time ends in this slice: the loop does not hand back
+    // once more, it stops there and closes with its answer.
+    const workLeftMs =
+      context.workUntil === undefined
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, context.workUntil - Date.now());
+    const loopBounds =
+      bounds.yieldOnWallClock && workLeftMs <= sliceWallMs
+        ? { ...bounds, maxWallMs: workLeftMs, yieldOnWallClock: false }
+        : { ...bounds, maxWallMs: sliceWallMs };
     const policyContext = await this.policyContext(context, policy);
     const modelUse = modelUseUnder(policy);
     const { agentDecisionSchema, coerceAgentDecision } =
@@ -766,14 +814,6 @@ export abstract class BaseArm implements AgentArm {
       return `Plan revision ${stored.revision} (${trigger}): ${reason}\n${renderPlan(revised)}`;
     };
 
-    // An approval the agent asked for itself (REQUEST_APPROVAL) is a row the
-    // user can decide like any tool approval; on resume the decision is
-    // handed back to the loop as an observation.
-    const resumeState = context.state.loopState as
-      | (import("../agent/loop").LoopState & { agentApprovalId?: string })
-      | undefined;
-    const priorModelCalls = resumeState?.modelCalls ?? 0;
-    const priorToolCalls = resumeState?.toolCalls ?? 0;
     if (resumeState?.agentApprovalId) {
       const decision = await runtime.repository
         .approvalStatus(resumeState.agentApprovalId)
@@ -827,6 +867,8 @@ export abstract class BaseArm implements AgentArm {
 
     if (resumeState) resumeState.observations.push(...resumed.observations);
 
+    const loopStartedAt = Date.now();
+    const stepsBefore = resumeState?.steps.length ?? 0;
     const result = await runAgentLoop({
       objective: work.objective,
       directives: [
@@ -869,6 +911,8 @@ export abstract class BaseArm implements AgentArm {
       },
       decide,
       bounds: loopBounds,
+      observationWindow: this.observationWindow(),
+      workUntil: context.workUntil,
       // M48: how the prompt is ordered and tools are described.
       promptStyle: modelUse.promptStyle,
       toolDescriptions: modelUse.toolDescriptions,
@@ -1138,55 +1182,87 @@ export abstract class BaseArm implements AgentArm {
         output: { pending: result.pendingApproval ?? null },
       };
     }
-    if (result.status === "yielded") {
-      context.state.loopState = result.state;
-      return {
-        kind: "PROGRESS",
-        output: { steps: result.state.steps.length },
-        resume: {},
-      };
-    }
-    if (
-      result.status === "failed" &&
-      result.reason === "aborted" &&
-      sliceDeadlineAbort(signal)
-    ) {
-      // The slice ran out of time in the middle of a step (the request's own
-      // deadline), not the work. Everything the loop did stays: the next
-      // slice continues from here instead of starting over and redoing steps
-      // that already changed something (a repository created, files written).
-      // A lost lease writes nothing, so this cannot outlive a reclaimed stage.
-      context.state.loopState = result.state;
-      return {
-        kind: "PROGRESS",
-        output: { steps: result.state.steps.length },
-        resume: {},
-      };
-    }
-    if (result.refusal) {
-      // The provider refused, not the model: keep the loop where it was and
-      // either wait out a transient refusal or fail with its real cause.
-      context.state.loopState = result.state;
-      if (result.refusal.transient)
+    // The next slice goes on from here. Everything the loop did stays, so no
+    // step that already changed something is done again (a repository created,
+    // files written). A lost lease writes nothing, so this cannot outlive a
+    // reclaimed stage.
+    const handBack = (): StageOutcome => {
+      const state = result.state;
+      const moved = state.steps.length > stepsBefore;
+      const idle =
+        !moved &&
+        !state.pendingCall &&
+        !isPauseAbort(signal) &&
+        Date.now() - loopStartedAt >= IDLE_SLICE_MS;
+      const idleSlices = moved ? 0 : (state.idleSlices ?? 0) + (idle ? 1 : 0);
+      if (idleSlices >= MAX_IDLE_SLICES)
         return {
-          kind: "BLOCKED",
-          reason: `provider_${result.refusal.code}`,
-          retryAfterSeconds: refusalDelaySeconds(result.refusal),
+          kind: "FAILED",
+          failureClass: "model_too_slow",
+          error: `No answer from the model within ${idleSlices} work slices in a row.`,
+          retryable: false,
         };
+      context.state.loopState = { ...state, idleSlices };
+      // The loop's state holds its steps until it ends; saved twice, a long
+      // run's checkpoint would carry them twice.
+      delete context.state.agentSteps;
       return {
-        kind: "FAILED",
-        failureClass: `provider_${result.refusal.code}`,
-        error: `The model provider refused the request (${result.refusal.code}).`,
-        retryable: false,
+        kind: "PROGRESS",
+        output: { steps: state.steps.length },
+        resume: {},
       };
-    }
-    delete context.state.loopState;
-    await reconcileLoop(context, this.id, result.state.kernel, missionSeed);
+    };
+    // The provider refused, not the model: keep the loop where it was and
+    // either wait out a transient refusal or fail with its real cause.
+    const refused = (refusal: ProviderRefusal): StageOutcome => {
+      context.state.loopState = result.state;
+      return refusal.transient
+        ? {
+            kind: "BLOCKED",
+            reason: `provider_${refusal.code}`,
+            retryAfterSeconds: refusalDelaySeconds(refusal),
+          }
+        : {
+            kind: "FAILED",
+            failureClass: `provider_${refusal.code}`,
+            error: `The model provider refused the request (${refusal.code}).`,
+            retryable: false,
+          };
+    };
+
+    // The slice's time was up: between two steps, or in the middle of one
+    // (the request's own deadline). Not the work's.
+    if (
+      result.status === "yielded" ||
+      (result.status === "failed" &&
+        result.reason === "aborted" &&
+        sliceDeadlineAbort(signal))
+    )
+      return handBack();
+    if (result.refusal) return refused(result.refusal);
 
     let answer = result.answer;
     const hardStop =
       result.reason === "unusable_model_response" ||
       result.reason === "planner_loop";
+    if (!answer && !hardStop && result.status === "exhausted") {
+      // Before the loop's state goes: when this call is cut off or refused,
+      // the next slice finds the loop at its limit again and only asks for
+      // the answer. It used to fail the run with all its work done.
+      const closing = await this.closingAnswer(context, {
+        decide,
+        result,
+        effectOf: (toolId) =>
+          toolbox.registry.describe(this.id, [toolId])[0]?.effect,
+      });
+      notePending(closing.calls);
+      if (closing.kind === "cut") return handBack();
+      if (closing.kind === "refused") return refused(closing.refusal);
+      answer = closing.answer;
+    }
+    delete context.state.loopState;
+    await reconcileLoop(context, this.id, result.state.kernel, missionSeed);
+
     if (hardStop) {
       // No salvage call. Another model request here is how a useless reply
       // or a planner loop kept spending the quota after the loop had stopped.
@@ -1199,50 +1275,6 @@ export abstract class BaseArm implements AgentArm {
             : "Der Lauf hat nur noch neu geplant, ohne voranzukommen. Er wurde angehalten, damit kein weiteres Kontingent verbraucht wird.",
         retryable: false,
       };
-    }
-    if (!answer && result.status === "exhausted") {
-      // Out of budget without finishing. One last bounded call turns what the
-      // observations support into an answer that says what is incomplete,
-      // instead of returning nothing for all the work already done. It is a
-      // model call the loop counter did not include, so it is part of the
-      // pending delta the checkpoint transaction charges.
-      try {
-        const final = await decide({
-          system: [
-            ...SYSTEM_CONTRACT,
-            "The step budget is spent. RESPOND now with the best answer the observations support.",
-            "State clearly what remains unverified or incomplete.",
-            'Reply with a single JSON object: {"action": "RESPOND", "summary": "...", "answer": "..."}',
-          ].join("\n"),
-          user: `Objective:\n${work.objective}\n\nObservations:\n${result.state.observations.slice(-6).join("\n\n")}`,
-          signal,
-        });
-        answer = final.answer?.trim() || null;
-      } catch {
-        try {
-          const fallback = await runtime.provider.complete({
-            requestId: `${work.runId}:${work.stageId}:${work.attemptNumber}:fallback`,
-            role,
-            signal,
-            messages: [
-              {
-                role: "system",
-                content:
-                  "Provide a clear, complete, and direct answer to the user's objective based on the observations.",
-              },
-              {
-                role: "user",
-                content: `Objective:\n${work.objective}\n\nObservations:\n${result.state.observations.slice(-6).join("\n\n")}`,
-              },
-            ],
-          });
-          answer = fallback.text.trim() || null;
-        } catch {
-          answer = null;
-        }
-      } finally {
-        notePending(1);
-      }
     }
     if (!answer) {
       return {
@@ -1368,6 +1400,93 @@ export abstract class BaseArm implements AgentArm {
         modelCalls: result.state.modelCalls,
       },
     };
+  }
+
+  /**
+   * The answer of a loop that ended at one of its limits. One last call turns
+   * what it did and saw into an answer that says what is open, instead of
+   * returning nothing for all the work done. The loop's counter does not
+   * include it: `calls` is what it adds to the run's budget. A call the end
+   * of the slice cut off adds nothing; the next slice makes it again.
+   */
+  private async closingAnswer(
+    context: ArmStageContext,
+    input: {
+      decide: import("../agent/loop").Decider;
+      result: import("../agent/loop").LoopResult;
+      effectOf: (toolId: string) => string | undefined;
+    },
+  ): Promise<
+    | { kind: "answered"; answer: string | null; calls: number }
+    | { kind: "cut"; calls: number }
+    | { kind: "refused"; refusal: ProviderRefusal; calls: number }
+  > {
+    const { runtime, work, signal } = context;
+    const { stepHistory } = await import("../agent/loop");
+    const { steps, todos, observations } = input.result.state;
+    const user = [
+      `Objective:\n${work.objective}`,
+      steps.length
+        ? `Steps of this run:\n${stepHistory(steps, input.effectOf)}`
+        : "",
+      todos?.length
+        ? `Task list:\n${todos.map((todo) => `- [${todo.done ? "x" : " "}] ${todo.text}`).join("\n")}`
+        : "",
+      `Observations:\n${observations.slice(-6).join("\n\n")}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    let calls = 0;
+    /** How a call that brought no answer ends the attempt, if it does. */
+    const ended = (error: unknown) => {
+      if (sliceDeadlineAbort(signal) || isPauseAbort(signal))
+        return { kind: "cut" as const, calls };
+      const refusal = signal.aborted ? null : providerRefusalOf(error);
+      if (refusal) return { kind: "refused" as const, refusal, calls };
+      calls += 1;
+      return signal.aborted
+        ? { kind: "answered" as const, answer: null, calls }
+        : null;
+    };
+    try {
+      const final = await input.decide({
+        system: [
+          ...SYSTEM_CONTRACT,
+          `${CLOSING_CAUSE[input.result.reason] ?? "The step budget is spent."} RESPOND now with the best answer the steps and observations support.`,
+          "Say what was done. State clearly what remains unverified or incomplete.",
+          "Answer in the language of the objective.",
+          'Reply with a single JSON object: {"action": "RESPOND", "summary": "...", "answer": "..."}',
+        ].join("\n"),
+        user,
+        signal,
+      });
+      calls += 1;
+      const answer = final.answer?.trim();
+      if (answer) return { kind: "answered", answer, calls };
+    } catch (error) {
+      const end = ended(error);
+      if (end) return end;
+    }
+    // No usable decision: the same question without a format to keep.
+    try {
+      const plain = await runtime.provider.complete({
+        requestId: `${work.runId}:${work.stageId}:${work.attemptNumber}:fallback`,
+        role: this.modelRole(),
+        signal,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Provide a clear, complete, and direct answer to the user's objective based on the steps and observations. Say what was done and what remains open. Answer in the language of the objective.",
+          },
+          { role: "user", content: user },
+        ],
+      });
+      calls += 1;
+      return { kind: "answered", answer: plain.text.trim() || null, calls };
+    } catch (error) {
+      return ended(error) ?? { kind: "answered", answer: null, calls };
+    }
   }
 
   /**
@@ -1918,6 +2037,21 @@ export { defineNode };
 const SLICE_EXIT_MARGIN_MS = 15_000;
 /** A loop always gets this long, even late in a slice: one step at least. */
 const MIN_SLICE_LOOP_MS = 15_000;
+
+/** A slice that worked this long without finishing one step was idle. */
+const IDLE_SLICE_MS = 120_000;
+/**
+ * Idle slices in a row before the run ends. The same call was cut off by the
+ * end of every one of them, so the next slice would cut it off too.
+ */
+const MAX_IDLE_SLICES = 4;
+
+/** Why a loop that has to close may not go on, as its model reads it. */
+const CLOSING_CAUSE: Record<string, string> = {
+  "bound_reached:wall_clock": "The working time of this run is over.",
+  "bound_reached:consecutive_failures":
+    "The last steps failed one after the other.",
+};
 
 const SLICE_DEADLINES = new Set([
   "continuation_budget_reached",

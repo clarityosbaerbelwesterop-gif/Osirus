@@ -194,6 +194,8 @@ export type AppendedNode = {
   input: Record<string, unknown>;
   dependsOn: string[];
   retryPolicy?: Record<string, unknown>;
+  /** "fail_run" when it says nothing (runtime/graph.ts). */
+  failurePolicy?: import("../runtime/graph").FailurePolicy;
   requiresVerification?: boolean;
 };
 

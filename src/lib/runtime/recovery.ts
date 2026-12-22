@@ -5,9 +5,9 @@ import { finalizeRun } from "./worker";
 
 // Recovery for runs nothing will ever touch again: the process that planned
 // them died mid-plan, the worker that settled their last stage died before
-// closing the run, or a stage failed with no worker left to close the run. Expired stage leases are already reclaimed by
-// claim_next_stage; this closes what that cannot see. Run by the scheduler
-// tick, as the run's own requester.
+// closing the run, or a stage failed with no worker left to close the run.
+// Expired stage leases are already reclaimed by claim_next_stage; this closes
+// what that cannot see. Run by the scheduler tick, as the run's own requester.
 
 const STALE_MINUTES = 30;
 

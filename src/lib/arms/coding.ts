@@ -112,7 +112,7 @@ const WORKSPACE_OPEN_ATTEMPTS = 3;
  * its failure. A function that crashes or is stopped takes the stage's lease
  * with it; the work so far is in the workspace and the last checkpoint.
  */
-const MAX_LOST_WORKERS = 3;
+export const MAX_LOST_WORKERS = 3;
 /**
  * Slices of up to four minutes the work in the repository may take: more
  * than the longest run's time (runtime/run-budget.ts) ever needs, so what

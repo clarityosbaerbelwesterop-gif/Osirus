@@ -8,6 +8,7 @@ import {
   engineStep,
   finalAnswer,
   finishedParts,
+  lastText,
   shellArgs,
 } from "@/lib/engine/steps";
 
@@ -403,6 +404,29 @@ describe("the engine's answer", () => {
     ];
 
     expect(finalAnswer(messages)?.text.toLowerCase()).not.toContain(U);
+  });
+});
+
+describe("what the engine wrote last", () => {
+  it("is the newest text, also of a turn that only ended in a tool call", () => {
+    const messages = [
+      user("u1", "Aufgabe"),
+      assistant("a1", [text("x1", "Ich lese den Login.")], "tool-calls"),
+      assistant("a2", [text("x2", "Der Login prüft jetzt.")], "tool-calls"),
+      assistant("a3", [], "tool-calls"),
+    ];
+
+    expect(lastText(messages)).toBe("Der Login prüft jetzt.");
+  });
+
+  it("is nothing while only the person wrote", () => {
+    expect(lastText([user("u1", "Aufgabe")])).toBeNull();
+  });
+
+  it("never names the engine", () => {
+    const messages = [assistant("a1", [text("x1", `${U} arbeitet.`)], "stop")];
+
+    expect(lastText(messages)?.toLowerCase()).not.toContain(U);
   });
 });
 
