@@ -314,6 +314,21 @@ export async function finishAttempt(input: {
   return rows[0]?.settled === true;
 }
 
+/**
+ * Give a parked stage back the slice its last claim took: the model provider
+ * refused, so it did no work. Some stages have only four slices, and a
+ * provider busy for a quarter of an hour used them up. What bounds the
+ * refusals is their own count (provider-wait.ts).
+ */
+export async function returnSlice(stageId: string) {
+  await querySystem(
+    `update osirus.run_stages
+        set slice_count = greatest(slice_count - 1, 0)
+      where id = $1::uuid and status = 'blocked'`,
+    [stageId],
+  );
+}
+
 export type BudgetScope = "run" | "stage" | "worker";
 
 export type BudgetOutcome = { exhausted: boolean; reason: string | null };

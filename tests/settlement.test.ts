@@ -189,10 +189,18 @@ describe("checkpoint budget charge", () => {
     expect(
       runBudgetAttempts({
         kind: "BLOCKED",
-        reason: "rate",
+        reason: "workspace",
         retryAfterSeconds: 1,
       }),
     ).toBe(1);
+    // The model provider refused: free, unless the slice had worked first.
+    const refused = {
+      kind: "BLOCKED" as const,
+      reason: "provider_rate_limited",
+      retryAfterSeconds: 60,
+    };
+    expect(runBudgetAttempts(refused)).toBe(0);
+    expect(runBudgetAttempts(refused, true)).toBe(1);
     expect(
       runBudgetAttempts({
         kind: "FAILED",
@@ -267,7 +275,7 @@ describe("checkpoint budget charge", () => {
     // The pending delta is an argument, not a durable key the next slice
     // could charge a second time.
     expect(execute).toContain("pendingBudgetOf(state)");
-    expect(execute).toContain("attempts: runBudgetAttempts(outcome)");
+    expect(execute).toContain("attempts: runBudgetAttempts(outcome, worked)");
     expect(execute).toContain("state: durableState(state)");
     expect(worker).not.toContain('"pendingBudget"');
     expect(execute).not.toContain("consumeBudget");

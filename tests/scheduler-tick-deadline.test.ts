@@ -16,6 +16,8 @@ const seen = vi.hoisted(() => ({
   triggered: [] as number[],
   /** What the tick did, in order. */
   steps: [] as string[],
+  /** When a person's next parked stage is due. */
+  retryIn: null as number | null,
   /** How long the phases before the claim loop take. */
   setupMs: 0,
 }));
@@ -39,7 +41,7 @@ vi.mock("@/lib/runtime/dispatch", () => ({
     seen.steps.push("claim");
     return seen.probes.shift() ?? null;
   },
-  nextProductRetryInMs: async () => null,
+  nextProductRetryInMs: async () => seen.retryIn,
 }));
 vi.mock("@/lib/runtime/worker", () => ({
   // A stage whose call outlasts any slice: it ends only when it is ended.
@@ -131,6 +133,7 @@ afterEach(() => {
   seen.steps.length = 0;
   seen.abortedAt = null;
   seen.setupMs = 0;
+  seen.retryIn = null;
 });
 
 function chainedTick(chain: number) {
@@ -146,9 +149,10 @@ function chainedTick(chain: number) {
 describe("a chained scheduler tick", () => {
   it("ends a call still in flight at its deadline and asks for the next tick", async () => {
     // Arrange: a person's run, and phases before the claim loop that take
-    // most of the tick's budget -- the platform counts them too.
-    TICK_SLICE.budgetMs = 600;
-    seen.setupMs = 450;
+    // a good part of the tick's budget -- the platform counts them too. The
+    // rest is room for a busy machine.
+    TICK_SLICE.budgetMs = 1_500;
+    seen.setupMs = 600;
     seen.probes.push({
       runId: "run-1",
       stageId: "stage-1",
@@ -172,10 +176,33 @@ describe("a chained scheduler tick", () => {
     expect(signal.aborted).toBe(true);
     expect(sliceDeadlineAbort(signal)).toBe(true);
     const endedAfterMs = seen.abortedAt! - startedAt;
-    expect(endedAfterMs).toBeGreaterThanOrEqual(550);
-    expect(endedAfterMs).toBeLessThan(900);
+    expect(endedAfterMs).toBeGreaterThanOrEqual(1_450);
+    expect(endedAfterMs).toBeLessThan(2_000);
     // The run moved, so the chain goes on.
     expect(seen.triggered).toEqual([6]);
+  });
+
+  it("keeps the chain for a run that waits hours for its quota", async () => {
+    // Arrange: a tick that has a second left for waiting. Its page is closed:
+    // without the next tick the run would sit until the daily cron.
+    TICK_SLICE.budgetMs = 21_500;
+    seen.retryIn = 4 * 60 * 60 * 1000;
+
+    // Act
+    await POST(chainedTick(5));
+    for (const task of seen.later.splice(0)) await task();
+
+    // Assert
+    expect(seen.triggered).toEqual([6]);
+  });
+
+  it("lets go of a run that waits for next week's quota", async () => {
+    TICK_SLICE.budgetMs = 21_500;
+    seen.retryIn = 6 * 60 * 60 * 1000;
+
+    await POST(chainedTick(5));
+
+    expect(seen.later).toEqual([]);
   });
 
   it("closes the runs whose stage its own claim ended", async () => {

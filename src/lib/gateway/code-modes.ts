@@ -1,6 +1,8 @@
 import type { BillingPlan } from "@/lib/billing/config";
 import type { ModelRole } from "@/lib/models/provider";
+import { unoRouterMayCarry } from "@/lib/models/catalog";
 import type { ModelAccess } from "./access";
+import { automaticPick } from "./auto-pick";
 import { MIN_MEASURED_CALLS, type MeasuredStat } from "./measured";
 import { modelPenalty, publicModelId, type GatewayModel } from "./models";
 import {
@@ -19,9 +21,11 @@ import { isGatewayRef } from "./providers";
  *   5.2 and GPT-6.2 Astra plan and review in turn; the newest Claude Opus
  *   writes the code, Grok and GPT-6.1 Sol answer the other steps.
  *
- * A mode is offered and run only while every one of its models is listed
- * for the plan, on a service whose balance is known to pay, and not
- * failing. Otherwise Code runs as before.
+ * A mode is offered and run only while each of its executors is listed for
+ * the plan, on a service whose balance is known to pay, and not failing.
+ * Otherwise Code runs as before. A planner that is missing does not end the
+ * mode: the strongest model with credit plans and reviews in its place, as
+ * Osirus Auto picks it (auto-pick.ts), and the picker then names none.
  *
  * The picker (owner's decision 2026-12-15) offers Auto and Osirus Standard,
  * plus Ultra on the plans that include it. Hybrid has no entry of its own:
@@ -80,7 +84,12 @@ type ModeSpec = {
   roles: Record<ModelRole, readonly ModelPick[]>;
   /** The executors, in order: a failing executor hands its step to the next. */
   executors: readonly ModelPick[];
+  /** What the picker says while another model plans than the named ones. */
+  standIn: { name: string; description: string };
 };
+
+/** The roles another model may take while the named one is missing. */
+const PLANNING: readonly ModelRole[] = ["THINKING", "VERIFY"];
 
 export const CODE_MODES = {
   hybrid: {
@@ -98,6 +107,11 @@ export const CODE_MODES = {
       MATH: [SOL],
     },
     executors: [SOL],
+    standIn: {
+      name: "Hybrid",
+      description:
+        "Das stärkste verfügbare Modell plant und prüft, GPT-6.1 Sol führt aus",
+    },
   },
   ultra: {
     name: "Ultra · Fable, Astra, Opus, Grok, Sol",
@@ -117,6 +131,11 @@ export const CODE_MODES = {
       RESEARCH: [GROK],
     },
     executors: [SOL_ANY, OPUS, GROK],
+    standIn: {
+      name: "Ultra",
+      description:
+        "Die stärksten verfügbaren Modelle planen und prüfen, Opus schreibt den Code, Grok und Sol führen aus",
+    },
   },
 } as const satisfies Record<string, ModeSpec>;
 
@@ -226,8 +245,33 @@ function resolvePick(
 }
 
 /**
+ * The model that plans in a missing planner's place: Osirus Auto's pick
+ * among the models that can be paid and are not failing.
+ */
+function standIn(
+  pool: readonly GatewayModel[],
+  measured: ReadonlyMap<string, MeasuredStat>,
+  taken: ReadonlySet<string>,
+) {
+  return automaticPick(
+    pool.filter((model) => {
+      if (taken.has(model.ref) || failing(model.ref, measured)) return false;
+      if (model.provider === "unorouter")
+        return knownFunded("unorouter") && unoRouterMayCarry(model.id);
+      return (
+        model.provider !== "openrouter" ||
+        model.free ||
+        knownFunded("openrouter")
+      );
+    }),
+    measured,
+    { coding: true },
+  );
+}
+
+/**
  * The mode's models for this plan, or null when the plan does not include
- * it or one of its models is not available now.
+ * it or one of its executors is not available now.
  */
 export function resolveCodeMode(
   id: CodeModeId,
@@ -235,16 +279,44 @@ export function resolveCodeMode(
   measured: ReadonlyMap<string, MeasuredStat>,
   access: ModelAccess,
 ): ResolvedCodeMode | null {
+  return resolveWithNames(id, pool, measured, access)?.mode ?? null;
+}
+
+/** The same, and whether the models the mode is named after do the work. */
+function resolveWithNames(
+  id: CodeModeId,
+  pool: readonly GatewayModel[],
+  measured: ReadonlyMap<string, MeasuredStat>,
+  access: ModelAccess,
+): { mode: ResolvedCodeMode; asNamed: boolean } | null {
   const spec: ModeSpec = CODE_MODES[id];
   if (!planIncludes(spec, access)) return null;
   const chosen = new Map<ModelPick, string>();
   for (const pick of new Set([
-    ...Object.values(spec.roles).flat(),
+    ...ROLES.filter((role) => !PLANNING.includes(role)).flatMap(
+      (role) => spec.roles[role],
+    ),
     ...spec.executors,
   ])) {
     const model = resolvePick(pick, pool, measured);
     if (!model) return null;
     chosen.set(pick, model.ref);
+  }
+  const planners = [...new Set(PLANNING.flatMap((role) => spec.roles[role]))];
+  const taken = new Set<string>();
+  for (const pick of planners) {
+    const model = resolvePick(pick, pool, measured);
+    if (!model) continue;
+    chosen.set(pick, model.ref);
+    taken.add(model.ref);
+  }
+  const missing = planners.filter((pick) => !chosen.has(pick));
+  for (const pick of missing) {
+    // A second planner is a second view: never the same model twice.
+    const model = standIn(pool, measured, taken);
+    if (!model) return null;
+    chosen.set(pick, model.ref);
+    taken.add(model.ref);
   }
   const refOf = (pick: ModelPick) => chosen.get(pick)!;
   const executors = spec.executors.map(refOf);
@@ -257,7 +329,10 @@ export function resolveCodeMode(
     if (panel.some((ref) => executors.includes(ref)) && next.length)
       fallbacks[role] = next;
   }
-  return { id, pin: roles.THINKING![0], roles, fallbacks };
+  return {
+    mode: { id, pin: roles.THINKING![0], roles, fallbacks },
+    asNamed: missing.length === 0,
+  };
 }
 
 /** The picker's entries for the listed modes this plan can run now. */
@@ -266,19 +341,26 @@ export function codeModeEntries(
   measured: ReadonlyMap<string, MeasuredStat>,
   access: ModelAccess,
 ) {
-  return MODE_IDS.filter(
-    (id) =>
-      CODE_MODES[id].listed && resolveCodeMode(id, pool, measured, access),
-  ).map((id) => ({
-    id: codeModePublicId(id),
-    name: CODE_MODES[id].name,
-    description: CODE_MODES[id].description,
-    tier: "top" as const,
-    free: false,
-    reasoning: true,
-    contextLength: null,
-    mode: true as const,
-  }));
+  return MODE_IDS.flatMap((id) => {
+    const spec: ModeSpec = CODE_MODES[id];
+    const resolved = spec.listed
+      ? resolveWithNames(id, pool, measured, access)
+      : null;
+    if (!resolved) return [];
+    const { name, description } = resolved.asNamed ? spec : spec.standIn;
+    return [
+      {
+        id: codeModePublicId(id),
+        name,
+        description,
+        tier: "top" as const,
+        free: false,
+        reasoning: true,
+        contextLength: null,
+        mode: true as const,
+      },
+    ];
+  });
 }
 
 /**

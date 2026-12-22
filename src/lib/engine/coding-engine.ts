@@ -366,6 +366,9 @@ export async function codeEngineAnswer(input: {
         deliver,
         notes: (after) => runtime.repository.userNotes(work.runId, after),
         step: recordStep,
+        tell: async (line) => {
+          await runtime.activity("engine.stalled", line, {}, "user");
+        },
         keepAlive: async () => {
           await handle.keepAlive?.(KEEPALIVE_MS);
         },

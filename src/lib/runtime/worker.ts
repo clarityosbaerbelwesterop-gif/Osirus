@@ -9,6 +9,11 @@ import type {
 } from "../arms/types";
 import { MemoryOS } from "../memory/os";
 import { providerRefusalOf, refusalDelaySeconds } from "../models/provider";
+import {
+  providerWait,
+  readProviderWait,
+  waitsForProvider,
+} from "./provider-wait";
 import { freeRoleModels } from "../models/free";
 import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
@@ -24,6 +29,7 @@ import {
   runIsPaused,
   heartbeatAttempt,
   nextRetryInMs,
+  returnSlice,
   type BudgetOutcome,
   type ClaimedWork,
 } from "./dispatch";
@@ -177,6 +183,8 @@ export const DURABLE_STATE_KEYS: ReadonlySet<string> = new Set([
   "delivery",
   "deliveryProblem",
   "unfinished",
+  // How often in a row the model provider refused (runtime/provider-wait.ts).
+  "providerWait",
 ]);
 
 function durableState(state: Record<string, unknown>) {
@@ -439,6 +447,24 @@ async function executeStage(
     return { settled: false, outcome, budget: null };
   }
 
+  // A provider's refusal parks the stage, longer each time it repeats, and
+  // the person reads why nothing moves. A slice that worked before it was
+  // refused counts like any other, and its refusal is the first in a row.
+  const pending = pendingBudgetOf(state);
+  const worked = pending.modelCalls + pending.toolCalls > 0;
+  if (waitsForProvider(outcome)) {
+    const waiting = providerWait(
+      outcome,
+      worked ? null : readProviderWait(state.providerWait),
+    );
+    outcome = waiting.outcome;
+    state.providerWait = waiting.wait;
+    if (waiting.line)
+      await runtime
+        .activity("stage.waiting", waiting.line, {}, "user")
+        .catch(() => undefined);
+  } else delete state.providerWait;
+
   if (outcome.kind === "COMPLETE" && outcome.verdict) {
     await persistVerdict({
       repository,
@@ -483,12 +509,14 @@ async function executeStage(
     return { settled: false, outcome, budget: null };
   }
 
+  if (waitsForProvider(outcome) && !worked)
+    await returnSlice(work.stageId).catch(() => undefined);
+
   // Charge and checkpoint together. The pending delta stays off the
   // durable state: the resume computes a fresh delta from the loop counts
   // this write persists, and the attempt id makes a replay of this commit
   // charge nothing. The run-budget attempt is part of that charge, so a
   // crash after the checkpoint cannot leave the slice uncounted.
-  const pending = pendingBudgetOf(state);
   const budget = await checkpointStageBudget({
     runId: work.runId,
     stageId: work.stageId,
@@ -498,7 +526,7 @@ async function executeStage(
     state: durableState(state),
     modelCalls: pending.modelCalls,
     toolCalls: pending.toolCalls,
-    attempts: runBudgetAttempts(outcome),
+    attempts: runBudgetAttempts(outcome, worked),
     wallClockMs: workedMs,
   }).catch(() => null);
 

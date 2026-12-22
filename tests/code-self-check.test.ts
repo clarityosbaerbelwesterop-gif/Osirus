@@ -182,7 +182,13 @@ const identity = () => ({
   workspaceId: tenant.workspaceId,
 });
 
-type Turn = AgentDecision | ((prompt: string) => AgentDecision);
+type Turn = AgentDecision | Error | ((prompt: string) => AgentDecision);
+
+/** What the model provider answers while it is overloaded. */
+const BUSY = Object.assign(new Error("busy"), {
+  name: "ProviderError",
+  code: "rate_limited",
+});
 
 /** A Code run whose repository is open and whose work is about to start. */
 async function codeRun(options: {
@@ -254,6 +260,7 @@ async function codeRun(options: {
             prompts.push(prompt);
             const turn = turns.shift();
             if (!turn) throw new Error("the model was asked once too often");
+            if (turn instanceof Error) throw turn;
             return {
               value: request.validate(
                 typeof turn === "function" ? turn(prompt) : turn,
@@ -297,6 +304,25 @@ async function codeRun(options: {
     session,
     slice,
     stages,
+    /** One slice the provider refuses: how long the run waits, and the slices
+     * its work has used. The wait is over when this returns. */
+    refused: async () => {
+      await slice();
+      const [stage] = await db.raw<{ seconds: string; slice_count: number }>(
+        `select extract(epoch from (runnable_after - now())) as seconds,
+                slice_count
+           from osirus.run_stages where id = $1 and status = 'blocked'`,
+        [answer],
+      );
+      await db.raw(
+        "update osirus.run_stages set runnable_after = null where id = $1",
+        [answer],
+      );
+      return {
+        minutes: Math.ceil(Number(stage!.seconds) / 60),
+        slices: stage!.slice_count,
+      };
+    },
     /** Slices until the work is answered for. */
     work: async () => {
       for (let count = 0; count < 12; count += 1) {
@@ -500,6 +526,67 @@ describe("an autonomous Code run that says it is done", () => {
 
     expect(repair).toBeNull();
     expect(state.selfCheck).toMatchObject({ status: "failed", repairs: 0 });
+  });
+
+  it("waits out a busy model provider, says so once and finishes its work", async () => {
+    // Arrange: refused three times in a row before the work begins.
+    const run = await codeRun({
+      turns: [
+        BUSY,
+        BUSY,
+        BUSY,
+        replace("a - b", "a + b"),
+        respond("Die Addition stimmt jetzt."),
+      ],
+    });
+    await run.slice(); // opens the workspace
+
+    // Act
+    const waits = [];
+    for (let refusal = 0; refusal < 3; refusal += 1)
+      waits.push(await run.refused());
+    await run.work();
+    await run.finish();
+
+    // Assert: the waits took no slice of the work's, only the work did.
+    expect(waits).toEqual([
+      { minutes: 1, slices: 0 },
+      { minutes: 2, slices: 0 },
+      { minutes: 4, slices: 0 },
+    ]);
+    expect(
+      (await run.activities()).filter((line) => /Modellanbieter/.test(line)),
+    ).toEqual([
+      "Der Modellanbieter ist ausgelastet. Der Lauf wartet und geht in etwa einer Minute von selbst weiter.",
+    ]);
+    expect(github.opened).toHaveLength(1);
+    expect((await run.messages()).at(-1)).toContain("### Abschlussbericht");
+  });
+
+  it("waits a minute again when it got something done between two refusals", async () => {
+    // Arrange: a provider that lets a call through now and then.
+    const run = await codeRun({
+      turns: [
+        BUSY,
+        BUSY,
+        replace("a - b", "a + b"),
+        BUSY,
+        respond("Die Addition stimmt jetzt."),
+      ],
+    });
+    await run.slice(); // opens the workspace
+
+    // Act
+    const waits = [];
+    for (let refusal = 0; refusal < 3; refusal += 1)
+      waits.push(await run.refused());
+
+    // Assert: the last slice did work, so it counts as one.
+    expect(waits).toEqual([
+      { minutes: 1, slices: 0 },
+      { minutes: 2, slices: 0 },
+      { minutes: 1, slices: 1 },
+    ]);
   });
 
   it("goes on with the same check when the slice ends in the middle of it", async () => {

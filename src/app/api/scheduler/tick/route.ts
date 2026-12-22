@@ -47,10 +47,13 @@ const MAX_STAGES_PER_TICK = 12;
 
 /**
  * A person's parked stage due within this is waited for (in this tick and,
- * past its budget, the next): a provider's refusal parks a stage for about a
- * minute, a rate limit for a few.
+ * past its budget, the next): a provider's refusal parks a stage for minutes,
+ * a spent 5-hour quota for up to five hours. It was ten minutes: past that
+ * the chain ended, and a run whose page was closed sat until the daily cron.
+ * A week's quota is not waited for: its stage is parked for six hours at a
+ * time (models/provider.ts), just beyond this.
  */
-const PRODUCT_RETRY_HORIZON_MS = 10 * 60 * 1000;
+const PRODUCT_RETRY_HORIZON_MS = 5.25 * 60 * 60 * 1000;
 const MAX_RUNS_PER_TICK = 6;
 
 function matches(supplied: string, expected: string) {

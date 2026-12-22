@@ -273,9 +273,10 @@ export async function startProductRun(input: {
     // a model that is slow or failing steps back, even among verified ones.
     const measured = listing ? await measuredModelStats() : null;
     // Code on a paid plan: GPT-6 Astra plans and reviews, GPT-6.1 Sol
-    // carries out the steps (owner's decision 2026-12-08). Only while their
-    // service's balance is known to pay; else one model, as before. The
-    // plan decides: the free plan includes neither.
+    // carries out the steps (owner's decision 2026-12-08). Only while Sol's
+    // service's balance is known to pay; else one model, as before. Without
+    // Astra the strongest model with credit plans. The plan decides: the
+    // free plan includes neither.
     const hybrid =
       listing && measured && surface === "coding" && !standard
         ? resolveCodeMode(

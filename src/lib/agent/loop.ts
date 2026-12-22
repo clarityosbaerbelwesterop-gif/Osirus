@@ -911,15 +911,19 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
       const refusal = providerRefusalOf(error);
       if (refusal) {
         state.modelCalls -= 1;
-        await record(
-          {
-            action: "RESPOND",
-            summary: "Der Modellanbieter hat die Anfrage abgelehnt",
-            outcome: "error",
-            detail: `provider:${refusal.code}`,
-          },
-          stepStartedAt,
-        );
+        // One that passes is no step: a run that waits ten times would have
+        // ten fewer for its work. The wait itself is said once
+        // (runtime/provider-wait.ts).
+        if (!refusal.transient)
+          await record(
+            {
+              action: "RESPOND",
+              summary: "Der Modellanbieter hat die Anfrage abgelehnt",
+              outcome: "error",
+              detail: `provider:${refusal.code}`,
+            },
+            stepStartedAt,
+          );
         return {
           status: "failed",
           state,
