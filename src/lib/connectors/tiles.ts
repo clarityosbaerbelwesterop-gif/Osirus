@@ -109,6 +109,22 @@ export function registeredApp(
   return id && secret ? { id, secret } : null;
 }
 
+/**
+ * The secret of one of our own apps, by its id. Read where it is used and
+ * never stored with a connection: replaced at the service and here, every
+ * connection goes on with the new one.
+ */
+export function appSecret(
+  clientId: string,
+  variables?: Record<string, string | undefined>,
+) {
+  for (const tile of TILES) {
+    const app = registeredApp(tile, variables);
+    if (app?.id === clientId) return app.secret;
+  }
+  return null;
+}
+
 /** Whether a tap can lead anywhere. */
 export function tileReady(
   tile: Tile,

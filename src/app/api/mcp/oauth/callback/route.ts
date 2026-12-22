@@ -43,7 +43,13 @@ export async function GET(request: Request) {
     const code = error instanceof OAuthError ? error.code : "failed";
     // The class alone: what a service wrote stays out of the log.
     if (code !== "denied")
-      console.warn(JSON.stringify({ event: "mcp.sign_in_failed", code }));
+      console.warn(
+        JSON.stringify({
+          event: "mcp.sign_in_failed",
+          code,
+          error: error instanceof Error ? error.name : "unknown",
+        }),
+      );
     return to(`/app/connections?signin=${code}`);
   }
 }

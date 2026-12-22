@@ -3,11 +3,11 @@ import { createHash, randomBytes } from "node:crypto";
 import type { ProductIdentity } from "../auth/bootstrap";
 import { queryAs } from "../db/client";
 import { publicSiteUrl } from "@/app/site-url";
+import { checkOutboundUrl } from "../security/outbound";
 import { decryptSecret, encryptSecret } from "./crypto";
 import {
   addMcpServer,
   checkMcpServer,
-  mcpServerAddress,
   personalServers,
   removeMcpServer,
 } from "./mcp-store";
@@ -78,19 +78,32 @@ export function clientDocument(origin: string) {
   };
 }
 
+/** An address as the store keeps it, so that equal ones compare equal. */
+const written = (url: string) => checkOutboundUrl(url).toString();
+
+const tileAt = (url: string) =>
+  TILES.find((entry) => written(entry.url) === url);
+
 async function requested(identity: ProductIdentity, request: SignInRequest) {
   if ("tile" in request) {
     const tile = TILES.find((entry) => entry.id === request.tile);
     if (!tile) throw new OAuthError("not_offered");
-    return { name: tile.name, url: tile.url, serverId: null, tile };
+    return { name: tile.name, url: written(tile.url), serverId: null, tile };
   }
-  if ("url" in request) return { ...request, serverId: null, tile: undefined };
-  const server = await mcpServerAddress(identity, request.serverId);
+  if ("url" in request) {
+    const url = written(request.url);
+    return { name: request.name, url, serverId: null, tile: tileAt(url) };
+  }
+  // Their own only: a server everyone uses must not answer as one person.
+  const server = (await personalServers(identity)).find(
+    (entry) => entry.id === request.serverId,
+  );
   if (!server) throw new OAuthError("not_offered");
   return {
-    ...server,
-    serverId: request.serverId,
-    tile: TILES.find((entry) => entry.url === server.url),
+    name: server.name,
+    url: server.url,
+    serverId: server.id,
+    tile: tileAt(server.url),
   };
 }
 

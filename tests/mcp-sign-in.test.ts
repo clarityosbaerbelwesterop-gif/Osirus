@@ -272,6 +272,36 @@ describe("signing in to a service", () => {
   });
 });
 
+describe("the same service", () => {
+  it("is known again however its address is written", async () => {
+    // Arrange
+    const anna = await person("anna");
+    const { serverId } = await connect(anna);
+
+    // Act
+    const back = login.approve(
+      await startSignIn(
+        anna,
+        { name: "Notizen", url: "https://MCP.signin.example:443/mcp" },
+        PUBLIC,
+      ),
+    );
+    const again = await finishSignIn(anna, answerOf(back));
+
+    // Assert
+    expect(again.serverId).toBe(serverId);
+  });
+
+  it("keeps a personal sign-in off a connection everyone uses", async () => {
+    const anna = await person("anna");
+    const shared = await store.addMcpServer(anna, SERVICE);
+
+    await expect(
+      startSignIn(anna, { serverId: shared }, PUBLIC),
+    ).rejects.toMatchObject({ code: "not_offered" });
+  });
+});
+
 describe("an answer that is not the one asked for", () => {
   it("is refused with a wrong state, and no code is redeemed", async () => {
     const anna = await person("anna");
@@ -417,6 +447,33 @@ describe("a connection in use", () => {
     expect(next).not.toBe(used);
     // Every call went out with a token that counted.
     expect(mcp.calls().every((call) => call.authorized)).toBe(true);
+  });
+
+  it("renews with the app's secret of today, not of the day it was connected", async () => {
+    // Arrange: connected as an app of ours, whose secret was replaced since.
+    const anna = await person("anna");
+    vi.stubEnv(
+      "OSIRUS_OAUTH_SLACK_CLIENT_ID",
+      `${PUBLIC}/api/mcp/oauth/client`,
+    );
+    vi.stubEnv("OSIRUS_OAUTH_SLACK_CLIENT_SECRET", "before");
+    const serverId = await connectAndEnable(anna);
+    await db.raw(
+      `update osirus.mcp_oauth_connections
+          set details = details || '{"authMethod":"client_secret_post"}'
+        where server_id = $1`,
+      [serverId],
+    );
+    await expireAccess(serverId);
+
+    // Act
+    vi.stubEnv("OSIRUS_OAUTH_SLACK_CLIENT_SECRET", "after");
+    const result = await callEcho(anna);
+    vi.unstubAllEnvs();
+
+    // Assert
+    expect(result).toEqual(ECHOED);
+    expect(refreshes().map((form) => form.client_secret)).toEqual(["after"]);
   });
 
   it("renews once when the service stops taking the token early", async () => {

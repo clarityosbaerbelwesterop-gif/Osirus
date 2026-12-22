@@ -12,6 +12,7 @@ import {
   type OAuthTokens,
   type SignInTarget,
 } from "./oauth-client";
+import { appSecret } from "./tiles";
 
 // The tokens of the MCP servers a person signed in to: kept sealed, renewed
 // before they run out, ended at the service when the connection is removed.
@@ -39,6 +40,7 @@ type Details = {
 type Sealed = {
   accessToken: string;
   refreshToken: string | null;
+  /** Of a client registered for this connection alone. */
   clientSecret: string | null;
 };
 
@@ -62,7 +64,7 @@ const open = (row: Row, workspaceId: string) =>
 
 const clientOf = (details: Details, secrets: Sealed): OAuthClient => ({
   id: details.clientId,
-  secret: secrets.clientSecret,
+  secret: appSecret(details.clientId) ?? secrets.clientSecret,
   authMethod: details.authMethod,
 });
 
@@ -101,7 +103,7 @@ export async function saveTokens(
         {
           accessToken: given.tokens.accessToken,
           refreshToken: given.tokens.refreshToken,
-          clientSecret: given.client.secret,
+          clientSecret: appSecret(given.client.id) ? null : given.client.secret,
         },
         identity.workspaceId,
       ),

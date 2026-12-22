@@ -280,6 +280,27 @@ describe("what the planner, the answer and the browser are given", () => {
 });
 
 describe("a card in the thread", () => {
+  it.each([
+    ["the person who asked", "anna", undefined],
+    ["another member", "ben", true],
+    ["a shared copy", null, true],
+  ])("shows %s whose decision it is", (_, viewer, othersCard) => {
+    const message = toChatMessage(
+      {
+        id: "m-2",
+        role: "assistant",
+        content: "Eine Aktion wartet auf deine Freigabe.",
+        created_at: "2026-12-21T10:00:00.000Z",
+        metadata: { toolBundle: { ...bundleFixture(), askedBy: "anna" } },
+      },
+      viewer,
+    )!;
+
+    expect(message.toolBundle?.othersCard).toBe(othersCard);
+    // Who asked is not for the browser.
+    expect(JSON.stringify(message)).not.toContain("askedBy");
+  });
+
   it("shows the card without tool output and keeps it before its answer", () => {
     // Arrange
     const card = toChatMessage(

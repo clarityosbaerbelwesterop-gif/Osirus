@@ -371,14 +371,6 @@ const addressOf = (row: ServerRow, workspaceId: string) =>
     ? decryptSecret(row.url_sealed, { purpose: "mcp-url", workspaceId })
     : row.url;
 
-/** Name and full address of one server, to sign in to it again. */
-export async function mcpServerAddress(identity: ProductIdentity, id: string) {
-  const row = await loadServer(identity, id);
-  return row
-    ? { name: row.name, url: addressOf(row, identity.workspaceId) }
-    : null;
-}
-
 /** The servers this person signed in to in this workspace. */
 export async function personalServers(identity: ProductIdentity) {
   const rows = await queryAs<ServerRow>(

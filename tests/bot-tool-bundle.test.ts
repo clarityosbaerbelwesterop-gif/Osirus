@@ -166,6 +166,43 @@ describe("deciding a bot's card", () => {
     ]);
   });
 
+  it("is decided only by the person who gave the task", async () => {
+    // Arrange
+    holder.calls = [];
+    const card = await pendingCard();
+    await db.raw(
+      `update osirus.messages
+          set metadata = jsonb_set(metadata, '{toolBundle,askedBy}', to_jsonb($2::text))
+        where id = $1`,
+      [card.messageId, card.identity.userId],
+    );
+    const ben = await db.seedTenant("ben");
+    await db.raw(
+      `insert into osirus.workspace_memberships
+         (workspace_id, organization_id, user_id, role)
+       values ($1, $2, $3, 'editor')`,
+      [card.identity.workspaceId, card.identity.organizationId, ben.userId],
+    );
+    const decide = (userId: string) =>
+      decideToolBundle({ ...card.identity, userId } as never, {
+        sessionId: card.sessionId,
+        messageId: card.messageId,
+        bundleId: BUNDLE_ID,
+        decisions: approveAll,
+      });
+
+    // Act
+    const others = await decide(ben.userId);
+    const ranForBen = holder.calls.length;
+    const own = await decide(card.identity.userId);
+
+    // Assert
+    expect(others?.status).toBe("pending");
+    expect(ranForBen).toBe(0);
+    expect(own?.status).toBe("settled");
+    expect(holder.calls).toHaveLength(2);
+  });
+
   it("treats an action without a decision as not approved", async () => {
     // Arrange
     holder.calls = [];
