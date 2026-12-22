@@ -422,25 +422,11 @@ export function selectWorldModelFiles(files: string[], limit = 120) {
     .slice(0, limit);
 }
 
-/** Files read at the same time: each is two calls to the workspace. */
-const READERS = 10;
-
-export async function readWorldModelInputs(
+export function readWorldModelInputs(
   workspace: import("./workspace").CodingWorkspace,
   files: string[],
 ) {
-  const selected = selectWorldModelFiles(files);
-  const contents: Record<string, string> = {};
-  const waiting = selected.values();
-  const reader = async () => {
-    for (const file of waiting) {
-      const content = await workspace.read(file, 80_000).catch(() => null);
-      // An unreadable file is left out.
-      if (content !== null) contents[file] = content;
-    }
-  };
-  await Promise.all(Array.from({ length: READERS }, reader));
-  return contents;
+  return workspace.readMany(selectWorldModelFiles(files), 80_000);
 }
 
 /** Pure builder: same inputs always produce the same model. */

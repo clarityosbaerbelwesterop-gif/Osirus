@@ -95,7 +95,10 @@ class LocalWorkspaceHandle implements SandboxHandle {
           throw error;
       }
       await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, file.content, "utf8");
+      await writeFile(target, file.content, {
+        encoding: "utf8",
+        mode: file.mode,
+      });
     }
   }
 

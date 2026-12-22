@@ -190,6 +190,8 @@ export class WorkspaceSession {
     const session = new WorkspaceSession(workspace, record, input.store);
 
     try {
+      // While the repository is cloned; the first read waits for it.
+      void workspace.bench.install();
       if (input.repository) {
         const clone = await cloneRepository(workspace, {
           url: input.repository,
@@ -201,13 +203,13 @@ export class WorkspaceSession {
       } else {
         await initRepository(workspace, input.fixture ?? []);
       }
-      const head = await workspace.exec(
-        "git",
-        ["rev-parse", "--abbrev-ref", "HEAD"],
-        { record: false },
-      );
+      const [head, { map, contents, files }] = await Promise.all([
+        workspace.exec("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+          record: false,
+        }),
+        buildRepositoryMap(workspace),
+      ]);
       record.branch ??= head.exitCode === 0 ? head.stdout.trim() || null : null;
-      const { map, contents, files } = await buildRepositoryMap(workspace);
       record.repositoryMap = map;
       record.commands = discoverCommands(map, contents, files);
       if (input.worldModel) await session.worldModel(files);
