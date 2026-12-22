@@ -331,10 +331,15 @@ export async function openSurface(page: Page, surface: Surface) {
 }
 
 export async function horizontalOverflow(page: Page) {
-  return page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth,
+  // A page scrolls in a container of its own, which hides what sticks out
+  // from the document around it.
+  return page.evaluate(() =>
+    Math.max(
+      ...[
+        document.documentElement,
+        ...document.querySelectorAll(".page-scroll"),
+      ].map((element) => element.scrollWidth - element.clientWidth),
+    ),
   );
 }
 

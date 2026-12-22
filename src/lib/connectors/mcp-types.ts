@@ -1,6 +1,9 @@
 // Shapes of MCP servers and tools as the interface shows them. No secrets:
 // a stored token is reported only as present or absent.
 
+/** Off, allowed but asking before every call, or only reading. */
+export type McpToolUse = "off" | "asks" | "reads";
+
 export type McpToolView = {
   id: string;
   name: string;
@@ -18,6 +21,8 @@ export type McpToolView = {
   readsOnly: boolean;
   /** The server says the tool only reads (a suggestion, never trusted). */
   serverSaysReads?: boolean;
+  /** Which definition this is: a decision counts only for what was seen. */
+  seen: string | null;
 };
 
 export type McpServerView = {
@@ -42,4 +47,15 @@ export type McpServerView = {
   enabledToolCount: number;
   lastToolCallAt: string | null;
   tools: McpToolView[];
+};
+
+/** A service as its tile shows it. */
+export type ServiceTile = {
+  id: string;
+  name: string;
+  description: string;
+  /** False while the operator has no app at the service: "Bald verfügbar". */
+  ready: boolean;
+  /** This person's connection to it. */
+  serverId: string | null;
 };

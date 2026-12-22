@@ -1,4 +1,5 @@
 import "server-only";
+import { checkOutboundUrl } from "../security/outbound";
 
 // The services a person connects with one tap: they sign in at the service,
 // and a bot then works with it as them.
@@ -97,6 +98,14 @@ export const TILES: readonly Tile[] = [
     app: "OSIRUS_OAUTH_HUBSPOT",
   },
 ];
+
+/** The tile of a server, however its address is written. */
+export function tileAt(url: string) {
+  const written = checkOutboundUrl(url).toString();
+  return TILES.find(
+    (tile) => checkOutboundUrl(tile.url).toString() === written,
+  );
+}
 
 /** The app registered at the service, or null while the operator has none. */
 export function registeredApp(

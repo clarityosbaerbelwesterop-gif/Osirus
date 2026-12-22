@@ -7,10 +7,32 @@ import {
   isStale,
   lastGithubToolCall,
 } from "../connectors/health";
+import { connectorKeyConfigured } from "../connectors/crypto";
 import { listMcpServers } from "../connectors/mcp-store";
-import type { McpServerView } from "../connectors/mcp-types";
+import type { McpServerView, ServiceTile } from "../connectors/mcp-types";
 import { platformStatuses } from "../connectors/platform";
+import { tileAt, tileReady, TILES } from "../connectors/tiles";
 import { listEndpoints } from "../webhooks/store";
+
+/**
+ * The services to connect with a tap, those that can be tapped first. Only
+ * what a tile shows leaves the server: no address, no scope, no app.
+ */
+export function serviceTiles(
+  servers: McpServerView[],
+  usable: boolean,
+): ServiceTile[] {
+  return TILES.map((tile) => ({
+    id: tile.id,
+    name: tile.name,
+    description: tile.description,
+    ready: usable && tileReady(tile),
+    serverId:
+      servers.find(
+        (server) => server.personal && tileAt(server.url)?.id === tile.id,
+      )?.id ?? null,
+  })).sort((a, b) => Number(b.ready) - Number(a.ready));
+}
 
 /**
  * Everything the Connections page shows. A connected GitHub token whose last
@@ -68,5 +90,6 @@ export async function loadConnections(identity: ProductIdentity) {
       lastToolCallAt,
     },
     mcp: { servers, available: mcpAvailable },
+    services: serviceTiles(servers, mcpAvailable && connectorKeyConfigured()),
   };
 }

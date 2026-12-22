@@ -170,11 +170,9 @@ async function enable(serverId: string, toolName: string, enabled = true) {
     (entry) => entry.name === toolName,
   )!;
   expect(
-    await store.setMcpToolEnabled(alice, {
-      serverId,
-      toolId: tool.id,
-      enabled,
-    }),
+    await store.reviewMcpTools(alice, serverId, [
+      { id: tool.id, use: enabled ? "asks" : "off", seen: tool.seen },
+    ]),
   ).toBe(true);
   return tool;
 }
@@ -505,11 +503,13 @@ describe("MCP certification journey", () => {
     const down = await store.checkMcpServer(alice, serverId);
     expect(down).toMatchObject({
       ok: false,
-      error: "The server answered with HTTP 503.",
+      error: "Der Dienst hat mit einem Fehler geantwortet (HTTP 503).",
     });
     let shown = (await view(serverId))!;
     expect(shown.status).toBe("failed");
-    expect(shown.lastError).toBe("The server answered with HTTP 503.");
+    expect(shown.lastError).toBe(
+      "Der Dienst hat mit einem Fehler geantwortet (HTTP 503).",
+    );
     expect(shown.toolCount).toBe(3);
     expect(shown.tools.find((tool) => tool.name === "echo")!.enabled).toBe(
       true,
@@ -520,7 +520,7 @@ describe("MCP certification journey", () => {
     );
     expect(health).toEqual({
       ok: false,
-      error: "The server answered with HTTP 503.",
+      error: "Der Dienst hat mit einem Fehler geantwortet (HTTP 503).",
     });
 
     // A wrong token is reported as such.
@@ -529,7 +529,7 @@ describe("MCP certification journey", () => {
     mcp.token = "rotated";
     expect(await store.checkMcpServer(alice, serverId)).toMatchObject({
       ok: false,
-      error: "The server rejected the credentials.",
+      error: "Der Dienst nimmt die Zugangsdaten nicht an.",
     });
     mcp.token = realToken;
 
@@ -537,7 +537,7 @@ describe("MCP certification journey", () => {
     mcp.listOverride = { tools: "not a list" };
     expect(await store.checkMcpServer(alice, serverId)).toMatchObject({
       ok: false,
-      error: "The server's answer was not valid MCP.",
+      error: "Unter dieser Adresse antwortet kein MCP-Server.",
     });
     expect((await view(serverId))!.toolCount).toBe(3);
 

@@ -682,6 +682,13 @@ describe("connection states", () => {
     expect(
       mcpState({
         status: "failed",
+        lastError: "Der Dienst nimmt die Zugangsdaten nicht an.",
+      }),
+    ).toBe("EXPIRED");
+    // As written before the texts were German.
+    expect(
+      mcpState({
+        status: "failed",
         lastError: "The server rejected the credentials.",
       }),
     ).toBe("EXPIRED");

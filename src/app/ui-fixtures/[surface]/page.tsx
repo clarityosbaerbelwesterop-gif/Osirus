@@ -12,7 +12,7 @@ import { CodingSurface } from "@/components/coding/coding-surface";
 import { AppShell } from "@/components/shell/app-shell";
 import { ApprovalList } from "@/components/approvals/approval-list";
 import { AutomationList } from "@/components/automations/automation-list";
-import { ConnectionsView } from "@/components/connections/connections-view";
+import { ConnectionsSurface } from "../connections-surface";
 import { InboxView } from "@/components/inbox/inbox-view";
 import { IntelligenceLab } from "@/components/intelligence/lab";
 import { AgentBehaviorSettings } from "@/components/settings/agent-behavior";
@@ -477,9 +477,10 @@ export default async function FixturePage({
             title="Verbindungen"
             lede="Was Osirus in deinem Namen erreichen kann und ob jede Verbindung gerade funktioniert."
           >
-            <ConnectionsView
+            <ConnectionsSurface
               github={data.github}
               mcp={data.mcp}
+              services={data.services}
               platforms={data.platforms}
               webhooks={data.webhooks}
             />

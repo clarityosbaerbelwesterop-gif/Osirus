@@ -169,10 +169,10 @@ export default async function SettingsSection({
               </dd>
             </div>
             <div>
-              <dt>MCP-Server</dt>
+              <dt>Dienste und Server</dt>
               <dd className="tabular">
                 {servers.length
-                  ? `${servers.length} Server, ${servers.reduce((sum, server) => sum + server.enabledToolCount, 0)} Werkzeuge aktiviert`
+                  ? `${servers.length} verbunden, ${servers.reduce((sum, server) => sum + server.enabledToolCount, 0)} Werkzeuge erlaubt`
                   : "Keine"}
               </dd>
             </div>

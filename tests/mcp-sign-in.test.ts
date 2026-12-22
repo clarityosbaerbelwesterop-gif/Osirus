@@ -75,6 +75,8 @@ const { startSignIn, finishSignIn } =
   await import("../src/lib/connectors/sign-in");
 const { endAllAccess } = await import("../src/lib/connectors/oauth-tokens");
 const { TILES, tileReady } = await import("../src/lib/connectors/tiles");
+const { loadConnections, serviceTiles } =
+  await import("../src/lib/product/connections");
 const { RuntimeRepository } = await import("../src/lib/runtime/repository");
 
 const PUBLIC = "https://osirus-ai.com";
@@ -149,11 +151,8 @@ async function connect(who: ProductIdentity, origin = PUBLIC) {
 async function connectAndEnable(who: ProductIdentity) {
   const { serverId } = await connect(who);
   const [server] = await store.listMcpServers(who);
-  await store.setMcpToolEnabled(who, {
-    serverId,
-    toolId: server!.tools[0]!.id,
-    enabled: true,
-  });
+  const { id, seen } = server!.tools[0]!;
+  await store.reviewMcpTools(who, serverId, [{ id, use: "asks", seen }]);
   return serverId;
 }
 
@@ -224,7 +223,7 @@ describe("signing in to a service", () => {
     await connect(anna);
 
     // Act
-    const page = JSON.stringify(await store.listMcpServers(anna));
+    const page = JSON.stringify(await loadConnections(anna));
     const [stored] = await db.raw<{ row: string }>(
       `select (to_jsonb(c)::text || to_jsonb(s)::text) as row
          from osirus.mcp_oauth_connections c
@@ -235,6 +234,7 @@ describe("signing in to a service", () => {
 
     // Assert
     expect(login.valid.size).toBeGreaterThan(0);
+    expect(page).toContain('"signIn":"active"');
     for (const text of [page, stored!.row])
       expect(text).not.toMatch(/access_|refresh_[A-Za-z0-9_-]{20}/);
   });
@@ -694,6 +694,48 @@ describe("the tiles", () => {
         OSIRUS_OAUTH_SLACK_CLIENT_SECRET: "secret",
       }),
     ).toBe(true);
+  });
+
+  it("show what is ready first, and to each person their own connection", async () => {
+    // Arrange
+    const anna = await person("anna");
+    const ben = await member(anna, "ben");
+    const linear = TILES.find((tile) => tile.id === "linear")!;
+    const serverId = await store.addMcpServer(anna, {
+      name: linear.name,
+      url: linear.url,
+      personal: true,
+    });
+
+    // Act
+    const hers = serviceTiles(await store.listMcpServers(anna), true);
+    const his = serviceTiles(await store.listMcpServers(ben), true);
+    const unusable = serviceTiles([], false);
+
+    // Assert
+    expect(hers.filter((tile) => tile.ready).map((tile) => tile.id)).toEqual(
+      hers.slice(0, 3).map((tile) => tile.id),
+    );
+    expect(hers.find((tile) => tile.id === "linear")!.serverId).toBe(serverId);
+    expect(his.find((tile) => tile.id === "linear")!.serverId).toBeNull();
+    expect(unusable.some((tile) => tile.ready)).toBe(false);
+  });
+
+  it("carry nothing but what they show", () => {
+    vi.stubEnv("OSIRUS_OAUTH_SLACK_CLIENT_ID", "slack-app-id");
+    vi.stubEnv("OSIRUS_OAUTH_SLACK_CLIENT_SECRET", "slack-app-secret");
+
+    const tiles = serviceTiles([], true);
+    vi.unstubAllEnvs();
+
+    expect(tiles.find((tile) => tile.id === "slack")).toEqual({
+      id: "slack",
+      name: "Slack",
+      description: "Nachrichten suchen, lesen und senden",
+      ready: true,
+      serverId: null,
+    });
+    expect(JSON.stringify(tiles)).not.toContain("slack-app");
   });
 
   it("each lead to an https address of their own", () => {

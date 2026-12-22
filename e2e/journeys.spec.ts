@@ -292,24 +292,72 @@ test("5. connect an MCP server, discover tools, inspect permissions", async ({
     .poll(() => log.some((entry) => entry.path.endsWith("/check")))
     .toBe(true);
 
-  await page
-    .getByText(/Werkzeuge prüfen \(\d+\)/)
-    .first()
-    .click();
-  await expect(
-    page.getByText("Vom Server · nicht vertrauenswürdig").first(),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Hohes Risiko · fragt jedes Mal").first(),
-  ).toBeVisible();
-  const toggle = page.getByRole("switch", {
-    name: "Osirus darf create_page nutzen",
+  const docs = page.getByRole("article", { name: /^Docs search/ });
+  await docs.getByText("Werkzeuge prüfen (3)").click();
+  const create = docs.getByRole("combobox", {
+    name: "Was Osirus mit create_page darf",
   });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
+  await expect(create).toHaveValue("off");
+  await expect(docs.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+  await create.selectOption("asks");
+  await docs.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(docs.getByText("Gespeichert.")).toBeVisible();
+  expect(log.find((entry) => entry.path.endsWith("/tools"))?.body).toEqual({
+    tools: [
+      expect.objectContaining({ use: "reads", seen: "a1" }),
+      expect.objectContaining({ use: "off", seen: "b2" }),
+      expect.objectContaining({ use: "asks", seen: "c3" }),
+    ],
+  });
+});
+
+test("5b. connect a service with a tap and take over what bots may do", async ({
+  page,
+}) => {
+  const log = await mockApis(page);
+  await page.route("**/api/mcp/oauth/start", (route) => {
+    const body = route.request().postDataJSON() as { tile: string };
+    log.push({ method: "POST", path: "/api/mcp/oauth/start", body });
+    return body.tile === "notion"
+      ? route.fulfill({ json: { url: "https://service.example/authorize" } })
+      : route.fulfill({ status: 502, json: { error: "unreachable" } });
+  });
+  await page.route("https://service.example/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Anmelden</h1>" }),
+  );
+  await openSurface(page, "connections");
+
+  // A service we have no app for says so and is no button.
+  const tiles = page.getByRole("list", { name: "Dienste zum Verbinden" });
+  await expect(
+    tiles.getByRole("listitem").filter({ hasText: "Gmail" }),
+  ).toContainText("Bald verfügbar");
+  await expect(tiles.getByRole("button", { name: /Gmail/ })).toHaveCount(0);
+
+  // Just connected: open, with a careful suggestion that is not in force yet.
+  const linear = page.getByRole("article", { name: "Linear: Verbunden" });
+  const may = (tool: string) =>
+    linear.getByRole("combobox", { name: `Was Osirus mit ${tool} darf` });
+  await expect(may("list_issues")).toHaveValue("reads");
+  await expect(may("create_issue")).toHaveValue("asks");
+  await expect(may("sync_all")).toHaveValue("off");
+  await linear.getByRole("button", { name: "Übernehmen" }).click();
   await expect
-    .poll(() => log.find((entry) => entry.path.includes("/tools/"))?.body)
-    .toEqual({ enabled: true });
+    .poll(() => log.find((entry) => entry.path.endsWith("/tools"))?.body)
+    .toEqual({
+      tools: [
+        expect.objectContaining({ use: "reads", seen: "d4" }),
+        expect.objectContaining({ use: "asks", seen: "e5" }),
+        expect.objectContaining({ use: "off", seen: "f6" }),
+      ],
+    });
+
+  await tiles.getByRole("button", { name: /Jira und Confluence/ }).click();
+  await expect(
+    page.getByText("Der Dienst antwortet gerade nicht."),
+  ).toBeVisible();
+  await tiles.getByRole("button", { name: /Notion/ }).click();
+  await expect(page).toHaveURL("https://service.example/authorize");
 });
 
 test("6. create an automation, run it in the background, see the notification", async ({

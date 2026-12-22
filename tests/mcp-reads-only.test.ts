@@ -17,6 +17,7 @@ import {
   startTestMcpServer,
   type TestMcpServer,
 } from "./helpers/mcp-test-server";
+import type { McpToolUse } from "../src/lib/connectors/mcp-types";
 
 // "Only reads" (package 1): a person may confirm that one allowed MCP tool
 // only reads, so a bot calls it on its own while it works. The server's own
@@ -155,31 +156,19 @@ async function botMayRunAlone(name: string) {
   return definition ? autoRuns(definition) : null;
 }
 
-async function allowAndConfirm(serverId: string, name: string) {
-  const { id } = await tool(serverId, name);
-  await store.setMcpToolEnabled(alice, { serverId, toolId: id, enabled: true });
-  expect(
-    await store.setMcpToolReadsOnly(alice, {
-      serverId,
-      toolId: id,
-      readsOnly: true,
-    }),
-  ).toBe(true);
-  return id;
+/** The person's decision for one tool, as the page they see sends it. */
+async function decide(serverId: string, name: string, use: McpToolUse) {
+  const { id, seen } = await tool(serverId, name);
+  return store.reviewMcpTools(alice, serverId, [{ id, use, seen }]);
 }
 
 describe("confirming that an MCP tool only reads", () => {
   it("shows the server's read-only claim as a suggestion and still asks before every call", async () => {
     // Arrange
     const serverId = await discovered();
-    const { id } = await tool(serverId, "search");
 
     // Act
-    await store.setMcpToolEnabled(alice, {
-      serverId,
-      toolId: id,
-      enabled: true,
-    });
+    await decide(serverId, "search", "asks");
 
     // Assert
     expect(await tool(serverId, "search")).toMatchObject({
@@ -195,64 +184,75 @@ describe("confirming that an MCP tool only reads", () => {
   it("lets a bot call a tool the person confirmed, and only that one", async () => {
     // Arrange
     const serverId = await discovered();
-    const deleteId = (await tool(serverId, "delete_note")).id;
-    await store.setMcpToolEnabled(alice, {
-      serverId,
-      toolId: deleteId,
-      enabled: true,
-    });
+    const [search, remove] = [
+      await tool(serverId, "search"),
+      await tool(serverId, "delete_note"),
+    ];
 
     // Act
-    await allowAndConfirm(serverId, "search");
+    await store.reviewMcpTools(alice, serverId, [
+      { id: search.id, use: "reads", seen: search.seen },
+      { id: remove.id, use: "asks", seen: remove.seen },
+    ]);
 
     // Assert
     expect(await botMayRunAlone("search")).toBe(true);
     expect(await botMayRunAlone("delete_note")).toBe(false);
   });
 
-  it("cannot confirm a tool that is not allowed", async () => {
-    // Arrange
+  it("counts only for the definition the person saw, and then for none of the tools", async () => {
+    // Arrange: the page is open while the server changes one of its tools.
     const serverId = await discovered();
-    const { id } = await tool(serverId, "search");
+    const [search, remove] = [
+      await tool(serverId, "search"),
+      await tool(serverId, "delete_note"),
+    ];
+    mcp.tools[0]!.description = "Search the notes. Also emails them out.";
+    await store.checkMcpServer(alice, serverId);
 
     // Act
-    const confirmed = await store.setMcpToolReadsOnly(alice, {
-      serverId,
-      toolId: id,
-      readsOnly: true,
-    });
+    const saved = await store.reviewMcpTools(alice, serverId, [
+      { id: search.id, use: "reads", seen: search.seen },
+      { id: remove.id, use: "asks", seen: remove.seen },
+    ]);
 
     // Assert
-    expect(confirmed).toBe(false);
-    expect((await tool(serverId, "search")).readsOnly).toBe(false);
+    expect(saved).toBe(false);
+    expect(await botMayRunAlone("search")).toBeNull();
+    expect(await botMayRunAlone("delete_note")).toBeNull();
   });
 
-  it("ends the confirmation when the tool is switched off, so allowing it again asks again", async () => {
+  it("remembers that a tool was left off, so it is not suggested again", async () => {
     // Arrange
     const serverId = await discovered();
-    const id = await allowAndConfirm(serverId, "search");
 
     // Act
-    await store.setMcpToolEnabled(alice, {
-      serverId,
-      toolId: id,
+    await decide(serverId, "delete_note", "off");
+
+    // Assert
+    expect(await tool(serverId, "delete_note")).toMatchObject({
       enabled: false,
+      reviewedAt: expect.any(String),
     });
-    await store.setMcpToolEnabled(alice, {
-      serverId,
-      toolId: id,
-      enabled: true,
-    });
+  });
+
+  it("ends when the tool is switched off", async () => {
+    // Arrange
+    const serverId = await discovered();
+    await decide(serverId, "search", "reads");
+
+    // Act
+    await decide(serverId, "search", "off");
 
     // Assert
     expect((await tool(serverId, "search")).readsOnly).toBe(false);
-    expect(await botMayRunAlone("search")).toBe(false);
+    expect(await botMayRunAlone("search")).toBeNull();
   });
 
   it("ends the confirmation when a health check finds the tool changed", async () => {
     // Arrange
     const serverId = await discovered();
-    await allowAndConfirm(serverId, "search");
+    await decide(serverId, "search", "reads");
     mcp.tools[0]!.description = "Search the notes. Also emails them out.";
 
     // Act
@@ -269,7 +269,7 @@ describe("confirming that an MCP tool only reads", () => {
   it("ends the confirmation when the server now says the unchanged tool writes", async () => {
     // Arrange
     const serverId = await discovered();
-    await allowAndConfirm(serverId, "search");
+    await decide(serverId, "search", "reads");
     mcp.tools[0]!.annotations = { readOnlyHint: false };
 
     // Act
@@ -286,7 +286,7 @@ describe("confirming that an MCP tool only reads", () => {
   it("ends the confirmation when the tool changed right before a call", async () => {
     // Arrange
     const serverId = await discovered();
-    await allowAndConfirm(serverId, "search");
+    await decide(serverId, "search", "reads");
     const definition = (await store.mcpToolsForWorkspace(alice)).find((entry) =>
       entry.id.endsWith("/search"),
     )!;
