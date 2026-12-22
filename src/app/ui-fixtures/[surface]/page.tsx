@@ -480,6 +480,7 @@ export default async function FixturePage({
             <ConnectionsView
               github={data.github}
               mcp={data.mcp}
+              services={data.services}
               platforms={data.platforms}
               webhooks={data.webhooks}
             />

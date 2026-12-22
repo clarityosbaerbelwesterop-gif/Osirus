@@ -28,7 +28,9 @@ export function mcpState(server: {
   lastError: string | null;
 }): ConnectionState {
   if (server.status === "failed")
-    return /rejected the credentials/i.test(server.lastError ?? "")
+    return /Zugangsdaten nicht an|rejected the credentials/.test(
+      server.lastError ?? "",
+    )
       ? "EXPIRED"
       : "DEGRADED";
   if (server.status === "degraded") return "DEGRADED";

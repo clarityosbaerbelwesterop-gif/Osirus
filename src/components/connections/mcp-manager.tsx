@@ -1,42 +1,22 @@
 "use client";
 
-import {
-  ChevronRight,
-  Plus,
-  RefreshCw,
-  Server,
-  ShieldAlert,
-  Trash2,
-} from "lucide-react";
+import { Plus, RefreshCw, Server, ShieldAlert, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { McpServerView } from "@/lib/connectors/mcp-types";
 import { mcpState, STATE_LABEL } from "@/lib/ui/connection-state";
-import { Badge } from "../ui/badge";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { EmptyState } from "../ui/empty-state";
 import { Field } from "../ui/field";
 import { ConnectionCard } from "./connection-card";
+import { send } from "./send";
+import { ToolReview } from "./tool-review";
+import { useSignIn } from "./use-sign-in";
 
-// The MCP manager: add a server, test it, review what it offers, and choose
-// which tools Osirus may use. Descriptions come from the server and are shown
-// as untrusted. Every MCP tool is high risk and asks before each call; the
-// server has no say in that. The one exception is the person's own: an
-// allowed tool they confirm as "only reads" may be called by a bot without
-// a card while it works on a message.
-
-async function send(url: string, method: string, body?: unknown) {
-  const response = await fetch(url, {
-    method,
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  }).catch(() => null);
-  const payload = (await response?.json().catch(() => ({}))) as {
-    error?: string;
-    result?: { ok: boolean; error?: string; toolCount?: number };
-  };
-  return { ok: Boolean(response?.ok), status: response?.status ?? 0, payload };
-}
+// The MCP manager: add a server with a fixed token, test it, and review what
+// it offers. Every MCP tool asks before each call; the server has no say in
+// that. The one exception is the person's own: a tool they confirm as "only
+// reads" may be called by a bot without a card while it works on a message.
 
 const ADD_ERRORS: Record<string, string> = {
   invalid_request: "Gib einen Namen und eine https://-URL ein.",
@@ -91,8 +71,7 @@ const QUICK_START = [
   },
   // Official vendor endpoints as listed in the MCP Registry
   // (com.stripe/mcp, co.huggingface/hf-mcp-server, com.supabase/mcp,
-  // app.linear/linear, ai.exa/exa). Servers that only offer OAuth sign-in
-  // (Notion, Sentry) are left out: Osirus connects by token.
+  // app.linear/linear, ai.exa/exa). Services to sign in to are the tiles.
   {
     name: "Stripe",
     url: "https://mcp.stripe.com",
@@ -137,6 +116,7 @@ function AddServerForm({
   const [results, setResults] = useState<RegistryResult[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [tokenHint, setTokenHint] = useState<string | null>(null);
+  const { leaving, error: signInFailed, signIn } = useSignIn();
 
   const search = async () => {
     setSearching(true);
@@ -172,7 +152,7 @@ function AddServerForm({
       return onDone();
     }
     setError(
-      ADD_ERRORS[result.payload.error ?? ""] ??
+      ADD_ERRORS[result.error ?? ""] ??
         "Der Server konnte nicht hinzugefügt werden.",
     );
   };
@@ -189,9 +169,9 @@ function AddServerForm({
         <ShieldAlert size={16} aria-hidden="true" />
         <span>
           Ein MCP-Server kann Werkzeuge anbieten, die außerhalb von Osirus
-          wirken. Füge nur Server hinzu, denen du vertraust. Osirus behandelt
-          jedes Werkzeug als hohes Risiko und fragt dich vor jedem Aufruf, egal
-          was der Server über sich sagt.
+          wirken. Füge nur Server hinzu, denen du vertraust. Osirus fragt dich
+          vor jedem Aufruf, egal was der Server über sich sagt. Ausgenommen ist
+          nur, was du selbst als „liest“ einstellst.
         </span>
       </div>
       <div className="stack">
@@ -316,7 +296,7 @@ function AddServerForm({
       <Field
         label={tokenHint ? `${tokenHint}` : "Bearer-Token (optional)"}
         hint="Wird verschlüsselt gespeichert. Nie wieder angezeigt und nie an das Modell gegeben."
-        error={error}
+        error={error ?? signInFailed}
       >
         {(props) => (
           <input
@@ -329,13 +309,28 @@ function AddServerForm({
           />
         )}
       </Field>
-      <div className="row">
+      <p className="subtle">
+        Bietet der Server eine Anmeldung an, brauchst du kein Token. Die
+        Verbindung gehört dann dir allein und steht oben bei den Diensten.
+      </p>
+      <div className="row row-wrap">
         <button
           type="submit"
           className="btn btn-primary"
-          disabled={busy || !name.trim() || !url.trim()}
+          disabled={busy || leaving !== null || !name.trim() || !url.trim()}
         >
           {busy ? "Wird hinzugefügt und getestet…" : "Hinzufügen und testen"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={busy || leaving !== null || !name.trim() || !url.trim()}
+          onClick={() => {
+            setError(null);
+            void signIn("form", { name: name.trim(), url: url.trim() });
+          }}
+        >
+          {leaving ? "Öffnet die Anmeldung…" : "Ohne Token anmelden"}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>
           Abbrechen
@@ -382,8 +377,7 @@ function ServerCard({ server }: { server: McpServerView }) {
         ) : null
       }
       capabilities={[
-        `${server.enabledToolCount} von ${server.toolCount} Werkzeugen aktiviert`,
-        "Vertrauen: nicht vertrauenswürdig · jeder Aufruf fragt zuerst",
+        `${server.enabledToolCount} von ${server.toolCount} Werkzeugen erlaubt`,
       ]}
       health={{
         healthLabel:
@@ -456,87 +450,7 @@ function ServerCard({ server }: { server: McpServerView }) {
         </p>
       ) : null}
       {server.tools.length ? (
-        <details className="disclosure conn-tools">
-          <summary>
-            <ChevronRight size={14} aria-hidden="true" className="chevron" />
-            Werkzeuge prüfen ({server.toolCount})
-          </summary>
-          <ul className="tool-list">
-            {server.tools.map((tool) => (
-              <li key={tool.id} className="tool-item">
-                <div className="tool-main">
-                  <p className="tool-name mono">{tool.name}</p>
-                  <p className="tool-desc">
-                    <span className="overline">
-                      Vom Server · nicht vertrauenswürdig
-                    </span>
-                    <span>{tool.description}</span>
-                  </p>
-                  {tool.parameters.length ? (
-                    <p className="subtle tool-params">
-                      Eingaben: {tool.parameters.join(", ")}
-                    </p>
-                  ) : null}
-                  {tool.enabled && tool.readsOnly ? (
-                    <Badge tone="accent">
-                      Liest nur · Bots nutzen es ohne Rückfrage
-                    </Badge>
-                  ) : (
-                    <Badge tone="danger">Hohes Risiko · fragt jedes Mal</Badge>
-                  )}
-                  {tool.enabled ? (
-                    <label className="tool-reads">
-                      <input
-                        type="checkbox"
-                        checked={tool.readsOnly}
-                        disabled={busy !== null}
-                        onChange={(event) =>
-                          void run(`reads:${tool.id}`, () =>
-                            send(`${base}/tools/${tool.id}`, "PATCH", {
-                              readsOnly: event.target.checked,
-                            }),
-                          )
-                        }
-                      />
-                      <span>
-                        Als nur lesend bestätigen: Bots dürfen es ohne Rückfrage
-                        nutzen
-                      </span>
-                    </label>
-                  ) : null}
-                  {tool.serverSaysReads && !tool.readsOnly ? (
-                    <p className="subtle tool-params">
-                      Laut Server liest dieses Werkzeug nur. Prüfe das, bevor du
-                      es bestätigst.
-                    </p>
-                  ) : null}
-                  {tool.flagged ? (
-                    <Badge tone="warning">
-                      Beschreibung wollte dem Agenten Anweisungen geben
-                    </Badge>
-                  ) : null}
-                </div>
-                <label className="switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={tool.enabled}
-                    disabled={busy !== null}
-                    aria-label={`Osirus darf ${tool.name} nutzen`}
-                    onChange={(event) =>
-                      void run(`tool:${tool.id}`, () =>
-                        send(`${base}/tools/${tool.id}`, "PATCH", {
-                          enabled: event.target.checked,
-                        }),
-                      )
-                    }
-                  />
-                  <span>{tool.enabled ? "Erlaubt" : "Aus"}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <ToolReview serverId={server.id} tools={server.tools} />
       ) : server.status === "healthy" ? (
         <p className="subtle">Der Server bietet keine Werkzeuge an.</p>
       ) : null}

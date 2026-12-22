@@ -23,7 +23,7 @@ import {
   type SignInTarget,
 } from "./oauth-client";
 import { saveTokens } from "./oauth-tokens";
-import { registeredApp, TILES } from "./tiles";
+import { registeredApp, tileAt, TILES } from "./tiles";
 
 // Connecting a service by signing in to it: from the tap on a tile, over the
 // service's own page, back to a connection that has answered a live call.
@@ -80,9 +80,6 @@ export function clientDocument(origin: string) {
 
 /** An address as the store keeps it, so that equal ones compare equal. */
 const written = (url: string) => checkOutboundUrl(url).toString();
-
-const tileAt = (url: string) =>
-  TILES.find((entry) => written(entry.url) === url);
 
 async function requested(identity: ProductIdentity, request: SignInRequest) {
   if ("tile" in request) {

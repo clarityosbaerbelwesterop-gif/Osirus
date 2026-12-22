@@ -1,22 +1,45 @@
-import type { McpServerView } from "@/lib/connectors/mcp-types";
+import type { McpServerView, ServiceTile } from "@/lib/connectors/mcp-types";
 import { GithubCard, type GithubCardData } from "./github-card";
 import { McpManager } from "./mcp-manager";
 import { PlatformCard, type PlatformCardData } from "./platform-card";
+import { Services, type SignInOutcome } from "./services";
 import { WebhooksCard, type WebhookEndpointData } from "./webhooks-card";
 
 export function ConnectionsView({
   github,
   mcp,
+  services = [],
+  outcome,
   platforms = [],
   webhooks = { endpoints: [], available: false },
 }: {
   github: GithubCardData;
   mcp: { servers: McpServerView[]; available: boolean };
+  services?: ServiceTile[];
+  /** What came of a sign-in the person has just returned from. */
+  outcome?: SignInOutcome;
   platforms?: PlatformCardData[];
   webhooks?: { endpoints: WebhookEndpointData[]; available: boolean };
 }) {
   return (
     <>
+      <section className="section" aria-labelledby="services-heading">
+        <div>
+          <h2 className="section-title" id="services-heading">
+            Dienste
+          </h2>
+          <p className="section-lede">
+            Tippe auf einen Dienst und melde dich dort an. Danach arbeiten deine
+            Bots damit, in deinem Namen und nur für dich. Was sie nach außen
+            tun, gibst du vorher frei.
+          </p>
+        </div>
+        <Services
+          tiles={services}
+          servers={mcp.servers.filter((server) => server.personal)}
+          outcome={outcome}
+        />
+      </section>
       <section className="section" aria-labelledby="code-heading">
         <h2 className="section-title" id="code-heading">
           Code
@@ -26,14 +49,18 @@ export function ConnectionsView({
       <section className="section" aria-labelledby="mcp-heading">
         <div>
           <h2 className="section-title" id="mcp-heading">
-            MCP-Server
+            Erweitert: MCP-Server
           </h2>
           <p className="section-lede">
-            Werkzeuge von Servern, die du hinzufügst. Du entscheidest, welche
-            Werkzeuge Osirus nutzen darf, und es fragt vor jedem Aufruf.
+            Eigene Server mit einem festen Token, für alle in diesem
+            Arbeitsbereich. Du entscheidest, welche Werkzeuge Osirus nutzen
+            darf.
           </p>
         </div>
-        <McpManager servers={mcp.servers} available={mcp.available} />
+        <McpManager
+          servers={mcp.servers.filter((server) => !server.personal)}
+          available={mcp.available}
+        />
       </section>
       <section className="section" aria-labelledby="platforms-heading">
         <div>

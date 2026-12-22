@@ -14,7 +14,7 @@ import {
 import type { ToolDefinition } from "../tools/registry";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { recordHealth } from "./health";
-import type { McpServerView, McpToolView } from "./mcp-types";
+import type { McpServerView, McpToolUse, McpToolView } from "./mcp-types";
 import { endAccess, signInFor } from "./oauth-tokens";
 
 // MCP servers a workspace connected, and the tools found on them.
@@ -141,20 +141,21 @@ export function serverSlug(server: { id: string; name: string }) {
 
 function publicError(error: unknown) {
   if (error instanceof OutboundBlockedError)
-    return `Blocked: ${error.reason.replaceAll("_", " ")}`;
+    return "Diese Adresse darf Osirus nicht aufrufen.";
   const message = error instanceof Error ? error.message : String(error);
   if (message === "oauth_invalid_grant")
     return "Die Anmeldung ist abgelaufen. Melde dich neu an.";
   if (message.startsWith("mcp_unauthorized"))
-    return "The server rejected the credentials.";
+    return "Der Dienst nimmt die Zugangsdaten nicht an.";
   if (message.startsWith("mcp_transport_failed"))
-    return `The server answered with HTTP ${message.split(":")[1]}.`;
-  if (message.startsWith("mcp_error")) return "The server returned an error.";
+    return `Der Dienst hat mit einem Fehler geantwortet (HTTP ${message.split(":")[1]}).`;
+  if (message.startsWith("mcp_error"))
+    return "Der Dienst hat mit einem Fehler geantwortet.";
   if (message === "mcp_invalid_response")
-    return "The server's answer was not valid MCP.";
+    return "Unter dieser Adresse antwortet kein MCP-Server.";
   if (/abort|timeout/i.test(message))
-    return "The server did not answer in time.";
-  return "The server could not be reached.";
+    return "Der Dienst hat nicht rechtzeitig geantwortet.";
+  return "Der Dienst ist nicht erreichbar.";
 }
 
 export async function listMcpServers(
@@ -220,6 +221,7 @@ export async function listMcpServers(
         risk: "high" as const,
         ...(tool.input_schema?.flagged ? { flagged: true } : {}),
         readsOnly: tool.reads_only === true,
+        seen: tool.input_schema?.fingerprint ?? null,
         ...(tool.input_schema?.effectHint === "reads"
           ? { serverSaysReads: true }
           : {}),
@@ -306,51 +308,39 @@ export async function setMcpServerEnabled(
 }
 
 /**
- * Enable or disable one tool. Enabling records who reviewed it and when; the
- * database refuses an enabled tool without a review. Disabling also ends a
- * "only reads" confirmation: switched on again, the tool asks again.
+ * What this person decided for a server's tools: off, allowed but asking
+ * before every call, or only reading, which a bot may then do on its own.
+ * Records who decided and when, for a tool left off as well: it is not
+ * suggested again. All or nothing, and false when a tool is gone or has
+ * changed since the person saw it.
  */
-export async function setMcpToolEnabled(
+export async function reviewMcpTools(
   identity: ProductIdentity,
-  input: { serverId: string; toolId: string; enabled: boolean },
+  serverId: string,
+  tools: Array<{ id: string; use: McpToolUse; seen: string | null }>,
 ) {
   const rows = await queryAs<{ id: string }>(
     identity.userId,
-    `update osirus.mcp_server_tools
-        set enabled = $4,
-            reviewed_by = case when $4 then $5::uuid else reviewed_by end,
-            reviewed_at = case when $4 then now() else reviewed_at end,
-            reads_only = case when $4 then reads_only else false end
-      where id = $1::uuid and server_id = $2::uuid and workspace_id = $3::uuid
-      returning id`,
-    [
-      input.toolId,
-      input.serverId,
-      identity.workspaceId,
-      input.enabled,
-      identity.userId,
-    ],
-  );
-  return rows.length > 0;
-}
-
-/**
- * Confirm (or take back) that one enabled, reviewed tool only reads. A bot
- * may then call it on its own; everything else it does still waits for an
- * approval. False when the tool is not enabled: there is nothing to confirm.
- */
-export async function setMcpToolReadsOnly(
-  identity: ProductIdentity,
-  input: { serverId: string; toolId: string; readsOnly: boolean },
-) {
-  const rows = await queryAs<{ id: string }>(
-    identity.userId,
-    `update osirus.mcp_server_tools
-        set reads_only = $4
-      where id = $1::uuid and server_id = $2::uuid and workspace_id = $3::uuid
-        and enabled and reviewed_at is not null
-      returning id`,
-    [input.toolId, input.serverId, identity.workspaceId, input.readsOnly],
+    `with given as (
+       select * from jsonb_to_recordset($3::jsonb)
+         as entry(id uuid, use text, seen text)
+     ), same as (
+       select t.id, given.use
+         from osirus.mcp_server_tools t
+         join given on given.id = t.id
+        where t.server_id = $1::uuid and t.workspace_id = $2::uuid
+          and t.input_schema->>'fingerprint' is not distinct from given.seen
+     )
+     update osirus.mcp_server_tools t
+        set enabled = same.use <> 'off',
+            reads_only = same.use = 'reads',
+            reviewed_by = $4::uuid,
+            reviewed_at = now()
+       from same
+      where t.id = same.id
+        and (select count(*) from same) = (select count(*) from given)
+      returning t.id`,
+    [serverId, identity.workspaceId, JSON.stringify(tools), identity.userId],
   );
   return rows.length > 0;
 }
