@@ -5,11 +5,11 @@ import {
   type DiscoveredCommand,
 } from "./commands";
 import { analyzeFailure, type FailureAnalysis } from "./failure";
-import { buildRepositoryMap } from "./repo-map";
+import { buildRepositoryMap, readMapInputs } from "./repo-map";
 import {
   buildSoftwareWorldModel,
   readWorldModelInputs,
-  refreshSoftwareWorldModel,
+  type SoftwareWorldModel,
 } from "./software-world-model";
 import {
   toLogEntry,
@@ -21,6 +21,7 @@ import {
   cloneRepository,
   CodingWorkspace,
   initRepository,
+  MAX_PATCH_CHARS,
   REPO_DIR,
 } from "./workspace";
 
@@ -65,6 +66,11 @@ export type CheckRun = {
 export class WorkspaceSession {
   /** How much of the workspace's command log is already in the record. */
   private loggedUpTo = 0;
+  /** The software model, or its building; null once the files changed. */
+  private model: Promise<SoftwareWorldModel | null> | null = null;
+  /** The refresh that runs, and the one that follows it. */
+  private refreshing: Promise<void> | null = null;
+  private refreshNext: Promise<void> | null = null;
 
   private constructor(
     readonly workspace: CodingWorkspace,
@@ -76,7 +82,12 @@ export class WorkspaceSession {
     return this.record.commands;
   }
 
-  /** Wrap an already reattached handle and its stored record. */
+  /**
+   * Wrap an already reattached handle and its stored record. The record
+   * holds the tree and the diff of the last refresh, so nothing is read here:
+   * every stage and every slice starts with this. Only the preview's address
+   * can be another one: a workspace that slept wakes on a new machine.
+   */
   static async attach(
     handle: import("../sandbox/driver").SandboxHandle,
     record: WorkspaceRecord,
@@ -87,10 +98,9 @@ export class WorkspaceSession {
       { ...record, status: "ready" },
       store,
     );
+    session.record.previewUrl =
+      handle.previewUrl(PREVIEW_PORT) ?? session.record.previewUrl;
     await store.save(session.record);
-    if (!session.record.softwareWorldModel) {
-      await session.refresh().catch(() => undefined);
-    }
     return session;
   }
 
@@ -110,6 +120,8 @@ export class WorkspaceSession {
     readToken?: string | null;
     fixture?: Array<{ path: string; content: string }>;
     install?: boolean;
+    /** Build the software model at once; else when it is first asked for. */
+    worldModel?: boolean;
     /**
      * The run works on the agent engine (lib/engine): its port is exposed
      * and the relay it calls for models is reachable.
@@ -197,17 +209,8 @@ export class WorkspaceSession {
       record.branch ??= head.exitCode === 0 ? head.stdout.trim() || null : null;
       const { map, contents, files } = await buildRepositoryMap(workspace);
       record.repositoryMap = map;
-      const modelContents = {
-        ...contents,
-        ...(await readWorldModelInputs(workspace, files)),
-      };
-      record.softwareWorldModel = buildSoftwareWorldModel({
-        files,
-        contents: modelContents,
-        map,
-      });
-      record.softwareWorldModel.builtAt = new Date().toISOString();
       record.commands = discoverCommands(map, contents, files);
+      if (input.worldModel) await session.worldModel(files);
       record.status = "ready";
       if (input.install !== false) {
         const install = record.commands.find(
@@ -235,30 +238,80 @@ export class WorkspaceSession {
     return { session, created: true };
   }
 
-  /** Re-read tree, diff, command log, and incrementally refresh the software model. */
-  async refresh(changedFiles?: string[]) {
+  /**
+   * The software model of the repository, built when something asks for it.
+   *
+   * It reads up to 120 files, each two calls to the workspace. Built at
+   * every open, slice, edit and check, it was most of the time a workspace
+   * took to open (production: 44 s at the median, 142 s at worst), and no
+   * later stage could see it: it is not stored.
+   */
+  worldModel(files?: string[]) {
+    this.model ??= this.readModel(files).catch((error: unknown) => {
+      this.model = null;
+      throw error;
+    });
+    return this.model;
+  }
+
+  private async readModel(files?: string[]) {
+    const { record } = this;
+    if (!record.repositoryMap) return null;
+    const tree =
+      files ?? (await this.workspace.tree(".", 8, { filesOnly: true }));
+    const [manifests, sources] = await Promise.all([
+      readMapInputs(this.workspace, tree),
+      readWorldModelInputs(this.workspace, tree),
+    ]);
+    record.softwareWorldModel = {
+      ...buildSoftwareWorldModel({
+        files: tree,
+        contents: { ...manifests, ...sources },
+        map: record.repositoryMap,
+      }),
+      builtAt: new Date().toISOString(),
+    };
+    return record.softwareWorldModel;
+  }
+
+  /**
+   * Re-read tree, diff and command log. An edit asks for this and does not
+   * wait: calls that come while one runs share the next one, so an older
+   * reading never overwrites a newer one.
+   */
+  refresh(): Promise<void> {
+    this.model = null;
+    if (!this.refreshing) {
+      this.refreshing = this.readState().finally(() => {
+        this.refreshing = null;
+      });
+      return this.refreshing;
+    }
+    this.refreshNext ??= this.refreshing
+      .catch(() => undefined)
+      .then(() => {
+        this.refreshNext = null;
+        return this.refresh();
+      });
+    return this.refreshNext;
+  }
+
+  private async readState() {
     const [tree, diff] = await Promise.all([
       this.workspace.tree(".", 6).catch(() => this.record.fileTree),
       this.workspace.diff().catch(() => null),
     ]);
     this.record.fileTree = tree;
-    if (this.record.repositoryMap) {
-      const contents = await readWorldModelInputs(this.workspace, tree);
-      this.record.softwareWorldModel = refreshSoftwareWorldModel(
-        this.record.softwareWorldModel,
-        {
-          files: tree,
-          contents,
-          map: this.record.repositoryMap,
-          changedFiles,
-        },
-      );
-    }
     if (diff) {
+      const cut =
+        diff.patch.length >= MAX_PATCH_CHARS
+          ? "\n# Hier gekürzt: Die Änderungen sind länger als die Anzeige.\n"
+          : "";
       const untracked = diff.untracked.length
         ? `\n# Untracked files\n${diff.untracked.map((file) => `+ ${file}`).join("\n")}\n`
         : "";
-      this.record.diff = `${diff.patch}${untracked}`.slice(0, 400_000) || null;
+      this.record.diff =
+        `${diff.patch}${cut}${untracked}`.slice(0, 400_000) || null;
     }
     this.record.commandLog = [
       ...this.record.commandLog,

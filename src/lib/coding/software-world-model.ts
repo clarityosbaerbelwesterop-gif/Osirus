@@ -422,19 +422,24 @@ export function selectWorldModelFiles(files: string[], limit = 120) {
     .slice(0, limit);
 }
 
+/** Files read at the same time: each is two calls to the workspace. */
+const READERS = 10;
+
 export async function readWorldModelInputs(
   workspace: import("./workspace").CodingWorkspace,
   files: string[],
 ) {
   const selected = selectWorldModelFiles(files);
   const contents: Record<string, string> = {};
-  for (const file of selected) {
-    try {
-      contents[file] = await workspace.read(file, 80_000);
-    } catch {
-      // unreadable file: skipped
+  const waiting = selected.values();
+  const reader = async () => {
+    for (const file of waiting) {
+      const content = await workspace.read(file, 80_000).catch(() => null);
+      // An unreadable file is left out.
+      if (content !== null) contents[file] = content;
     }
-  }
+  };
+  await Promise.all(Array.from({ length: READERS }, reader));
   return contents;
 }
 
@@ -500,28 +505,6 @@ export function buildSoftwareWorldModel(input: {
     configs: buildConfigs(input.map, input.contents),
     deployHints: buildDeployHints(input.files, input.contents),
     runtimeDeps: [...new Set(runtimeDeps)],
-  };
-}
-
-/** Incrementally refresh when only a subset of files changed. */
-export function refreshSoftwareWorldModel(
-  prior: SoftwareWorldModel | null,
-  input: {
-    files: string[];
-    contents: Record<string, string>;
-    map: RepositoryMap;
-    changedFiles?: string[];
-  },
-): SoftwareWorldModel {
-  if (!prior || !input.changedFiles?.length) {
-    return {
-      ...buildSoftwareWorldModel(input),
-      builtAt: new Date().toISOString(),
-    };
-  }
-  return {
-    ...buildSoftwareWorldModel(input),
-    builtAt: new Date().toISOString(),
   };
 }
 

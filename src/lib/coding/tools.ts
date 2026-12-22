@@ -127,6 +127,18 @@ export function commandPermitted(cmd: string, args: string[]) {
   return null;
 }
 
+/** The most one read hands over, however much the agent asks for. */
+const MAX_PAGE_CHARS = 60_000;
+/** The most of a search or a diff that goes into the prompt. */
+const MAX_RESULT_CHARS = 20_000;
+
+/** The first lines that together stay under `limit` characters. */
+function fitting(lines: string[], limit: number) {
+  let size = 0;
+  const end = lines.findIndex((line) => (size += line.length + 1) > limit);
+  return end < 0 ? lines : lines.slice(0, end);
+}
+
 function tail(text: string, size = 6_000) {
   return text.length > size ? `…${text.slice(-size)}` : text;
 }
@@ -134,9 +146,9 @@ function tail(text: string, size = 6_000) {
 export function workspaceTools(
   workspace: () => Promise<CodingWorkspace>,
   commands: () => DiscoveredCommand[],
-  onChange?: (changedFiles?: string[]) => void,
+  onChange?: () => void,
   options?: {
-    worldModel?: () => SoftwareWorldModel | null;
+    worldModel?: () => Promise<SoftwareWorldModel | null>;
     onReproduction?: (
       artifact: ReturnType<typeof createReproductionArtifact>,
     ) => void;
@@ -183,18 +195,41 @@ export function workspaceTools(
       id: "workspace.read",
       title: "Read a file",
       summary:
-        "Read a text file from the repository. Binary files are refused.",
+        "Read a text file from the repository, from its first line. A long file comes in pages: go on with fromLine. Binary files are refused.",
       inputSchema: z.object({
         path,
+        fromLine: z.number().int().min(1).max(1_000_000).optional(),
         maxBytes: z.number().int().min(1).max(200_000).optional(),
       }),
       run: async (input) => {
-        const { path: file, maxBytes } = input as {
-          path: string;
-          maxBytes?: number;
+        const {
+          path: file,
+          fromLine,
+          maxBytes,
+        } = input as { path: string; fromLine?: number; maxBytes?: number };
+        const page = await (
+          await workspace()
+        ).readPage(file, {
+          fromLine,
+          maxChars: maxBytes && Math.min(maxBytes, MAX_PAGE_CHARS),
+        });
+        const { content, nextLine } = page;
+        return {
+          path: file,
+          content,
+          bytes: content.length,
+          ...(page.fromLine > 1 || nextLine !== null
+            ? {
+                lines: `${page.fromLine}-${page.toLine} of ${page.totalLines}`,
+              }
+            : {}),
+          ...(page.cut
+            ? { note: "This line is longer than one read. Its end is missing." }
+            : {}),
+          ...(nextLine !== null
+            ? { next: `Read on with fromLine: ${nextLine}` }
+            : {}),
         };
-        const content = await (await workspace()).read(file, maxBytes);
-        return { path: file, content, bytes: content.length };
       },
     }),
     read({
@@ -208,8 +243,15 @@ export function workspaceTools(
       }),
       run: async (input) => {
         const { text, path: dir } = input as { text: string; path?: string };
-        const matches = await (await workspace()).search(text, dir ?? ".");
-        return { matches, count: matches.length };
+        const found = await (await workspace()).search(text, dir ?? ".");
+        const matches = fitting(found, MAX_RESULT_CHARS);
+        return {
+          matches,
+          count: matches.length,
+          ...(matches.length < found.length
+            ? { more: "More matches exist. Narrow the text or the path." }
+            : {}),
+        };
       },
     }),
     write({
@@ -224,7 +266,7 @@ export function workspaceTools(
           content: string;
         };
         await (await workspace()).write(file, content);
-        onChange?.([file]);
+        onChange?.();
         return { path: file, bytes: content.length };
       },
     }),
@@ -251,7 +293,7 @@ export function workspaceTools(
         const result = await (
           await workspace()
         ).replace(file, search, replacement);
-        onChange?.([file]);
+        onChange?.();
         return result;
       },
     }),
@@ -263,7 +305,7 @@ export function workspaceTools(
         inputSchema: z.object({ path }),
         run: async (input) => {
           await (await workspace()).remove((input as { path: string }).path);
-          onChange?.([(input as { path: string }).path]);
+          onChange?.();
           return { deleted: (input as { path: string }).path };
         },
       },
@@ -277,7 +319,7 @@ export function workspaceTools(
       run: async (input) => {
         const { from, to } = input as { from: string; to: string };
         await (await workspace()).rename(from, to);
-        onChange?.([from, to]);
+        onChange?.();
         return { from, to };
       },
     }),
@@ -287,7 +329,15 @@ export function workspaceTools(
       summary:
         "The working-tree diff against the last commit, plus untracked files.",
       inputSchema: z.object({}),
-      run: async () => (await workspace()).diff(),
+      run: async () => {
+        const diff = await (await workspace()).diff();
+        if (diff.patch.length <= MAX_RESULT_CHARS) return diff;
+        return {
+          ...diff,
+          patch: diff.patch.slice(0, MAX_RESULT_CHARS),
+          more: "The patch is longer. See one file with workspace.run: git diff -- <path>",
+        };
+      },
     }),
     read({
       id: "workspace.commands",
@@ -438,14 +488,14 @@ export function workspaceTools(
         limit: z.number().int().min(1).max(50).optional(),
       }),
       run: async (input) => {
-        const model = options?.worldModel?.();
+        const model = await options?.worldModel?.();
         if (!model)
           return {
             op: (input as { op: string }).op,
             query: "",
             matches: [],
             truncated: false,
-            note: "Software world model not built yet.",
+            note: "No software model of this repository. Use workspace.search.",
           };
         return runNavigation(
           model,

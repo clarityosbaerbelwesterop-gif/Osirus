@@ -37,7 +37,7 @@ export function localExecutionAllowed() {
   );
 }
 
-const MAX_OUTPUT = 200_000;
+const MAX_OUTPUT = 10_000_000;
 
 /** Named workspaces in this process, so a test can stop, reattach and resume. */
 const NAMED = new Map<string, string>();
@@ -161,11 +161,12 @@ class LocalWorkspaceHandle implements SandboxHandle {
         });
         let stdout = "";
         let stderr = "";
-        child.stdout.on("data", (chunk: Buffer) => {
-          if (stdout.length < MAX_OUTPUT) stdout += chunk.toString();
+        // Decoded by the stream: a character can lie across two chunks.
+        child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+          if (stdout.length < MAX_OUTPUT) stdout += chunk;
         });
-        child.stderr.on("data", (chunk: Buffer) => {
-          if (stderr.length < MAX_OUTPUT) stderr += chunk.toString();
+        child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+          if (stderr.length < MAX_OUTPUT) stderr += chunk;
         });
         const timer = setTimeout(
           () => child.kill("SIGKILL"),

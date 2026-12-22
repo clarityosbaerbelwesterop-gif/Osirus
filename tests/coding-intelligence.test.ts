@@ -114,11 +114,13 @@ describe("M35 software world model", () => {
     expect(selectWorldModelFiles(files)).toEqual(["src/a.ts", "src/b.py"]);
   });
 
-  it("persists on workspace open", async () => {
+  it("is built when something asks for it", async () => {
     const session = await openFixture();
-    expect(session.record.softwareWorldModel).not.toBeNull();
-    expect(session.record.softwareWorldModel?.symbols.length).toBeGreaterThan(
-      0,
+    expect(session.record.softwareWorldModel).toBeNull();
+    const model = await session.worldModel();
+    expect(model?.symbols.length).toBeGreaterThan(0);
+    expect(model?.configs.map((config) => config.file)).toContain(
+      "package.json",
     );
   });
 });
@@ -126,7 +128,7 @@ describe("M35 software world model", () => {
 describe("M35 semantic navigation", () => {
   it("finds definition and references for median", async () => {
     const session = await openFixture();
-    const model = session.record.softwareWorldModel!;
+    const model = (await session.worldModel())!;
     const definition = await runNavigation(model, session.workspace, {
       op: "find_definition",
       symbol: "median",

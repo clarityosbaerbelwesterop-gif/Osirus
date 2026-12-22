@@ -263,13 +263,20 @@ export async function readMapInputs(
     ...MAP_INPUT_FILES,
     ...files.filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file)),
   ].filter((file) => present.has(file));
-  for (const file of wanted.slice(0, 12)) {
-    try {
-      contents[file] = await workspace.read(file, 100_000);
-    } catch {
-      // Unreadable (binary, symlink out of the repository): left out.
-    }
-  }
+  // At once, not one after the other: each read is two calls to a machine
+  // that answers in 150 ms.
+  const read = await Promise.all(
+    wanted.slice(0, 12).map(
+      async (file) =>
+        [
+          file,
+          // Unreadable (binary, symlink out of the repository): left out.
+          await workspace.read(file, 100_000).catch(() => null),
+        ] as const,
+    ),
+  );
+  for (const [file, content] of read)
+    if (content !== null) contents[file] = content;
   return contents;
 }
 
