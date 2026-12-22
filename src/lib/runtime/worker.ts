@@ -448,9 +448,15 @@ async function executeStage(
   }
 
   // A provider's refusal parks the stage, longer each time it repeats, and
-  // the person reads why nothing moves.
+  // the person reads why nothing moves. A slice that worked before it was
+  // refused counts like any other, and its refusal is the first in a row.
+  const pending = pendingBudgetOf(state);
+  const worked = pending.modelCalls + pending.toolCalls > 0;
   if (waitsForProvider(outcome)) {
-    const waiting = providerWait(outcome, readProviderWait(state.providerWait));
+    const waiting = providerWait(
+      outcome,
+      worked ? null : readProviderWait(state.providerWait),
+    );
     outcome = waiting.outcome;
     state.providerWait = waiting.wait;
     if (waiting.line)
@@ -503,7 +509,7 @@ async function executeStage(
     return { settled: false, outcome, budget: null };
   }
 
-  if (waitsForProvider(outcome))
+  if (waitsForProvider(outcome) && !worked)
     await returnSlice(work.stageId).catch(() => undefined);
 
   // Charge and checkpoint together. The pending delta stays off the
@@ -511,7 +517,6 @@ async function executeStage(
   // this write persists, and the attempt id makes a replay of this commit
   // charge nothing. The run-budget attempt is part of that charge, so a
   // crash after the checkpoint cannot leave the slice uncounted.
-  const pending = pendingBudgetOf(state);
   const budget = await checkpointStageBudget({
     runId: work.runId,
     stageId: work.stageId,
@@ -521,7 +526,7 @@ async function executeStage(
     state: durableState(state),
     modelCalls: pending.modelCalls,
     toolCalls: pending.toolCalls,
-    attempts: runBudgetAttempts(outcome),
+    attempts: runBudgetAttempts(outcome, worked),
     wallClockMs: workedMs,
   }).catch(() => null);
 
