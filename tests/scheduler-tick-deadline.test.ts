@@ -14,6 +14,8 @@ const seen = vi.hoisted(() => ({
   abortedAt: null as number | null,
   later: [] as Array<() => Promise<void>>,
   triggered: [] as number[],
+  /** What the tick did, in order. */
+  steps: [] as string[],
   /** How long the phases before the claim loop take. */
   setupMs: 0,
 }));
@@ -33,7 +35,10 @@ vi.mock("@/lib/security/rate-limit", () => ({
   RateLimitUnavailableError: class extends Error {},
 }));
 vi.mock("@/lib/runtime/dispatch", () => ({
-  claimNextStage: async () => seen.probes.shift() ?? null,
+  claimNextStage: async () => {
+    seen.steps.push("claim");
+    return seen.probes.shift() ?? null;
+  },
   nextProductRetryInMs: async () => null,
 }));
 vi.mock("@/lib/runtime/worker", () => ({
@@ -77,6 +82,10 @@ vi.mock("@/lib/automations/store", () => ({
 vi.mock("@/lib/runtime/recovery", () => ({
   recoverStuckRuns: async () => [],
   closeAbandonedWaits: async () => [],
+  closeFailedRuns: async () => {
+    seen.steps.push("close failed runs");
+    return ["run-9"];
+  },
   settleStaleCancellations: async () => [],
 }));
 vi.mock("@/lib/privacy/retention", () => ({
@@ -107,13 +116,19 @@ vi.mock("@/lib/intelligence/production/operator", () => ({
 const { TICK_SLICE } = await import("@/lib/runtime/background");
 const { POST } = await import("@/app/api/scheduler/tick/route");
 const { sliceDeadlineAbort } = await import("@/lib/arms/base");
+// The tick loads these on its first call. Loading them here keeps that out of
+// the time these tests measure.
+await import("@/lib/coding/release");
+await import("@/lib/sandbox");
 
 const budgetMs = TICK_SLICE.budgetMs;
 afterEach(() => {
   TICK_SLICE.budgetMs = budgetMs;
+  seen.probes.length = 0;
   seen.signals.length = 0;
   seen.later.length = 0;
   seen.triggered.length = 0;
+  seen.steps.length = 0;
   seen.abortedAt = null;
   seen.setupMs = 0;
 });
@@ -161,5 +176,16 @@ describe("a chained scheduler tick", () => {
     expect(endedAfterMs).toBeLessThan(900);
     // The run moved, so the chain goes on.
     expect(seen.triggered).toEqual([6]);
+  });
+
+  it("closes the runs whose stage its own claim ended", async () => {
+    // Arrange: the claim ends a stage at its limit and hands out nothing.
+
+    // Act
+    const response = await POST(chainedTick(5));
+
+    // Assert: after the claims, or the run would wait for the next tick.
+    expect(seen.steps).toEqual(["claim", "close failed runs"]);
+    expect(await response.json()).toMatchObject({ failedClosed: 1 });
   });
 });

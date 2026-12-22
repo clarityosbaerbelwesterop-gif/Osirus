@@ -126,6 +126,8 @@ export function settlementFor(
   now = Date.now(),
   /** False on the stage's last allowed attempt: a failure is then final. */
   attemptsLeft = true,
+  /** The run goes on without this stage once it failed for good (graph.ts). */
+  skippable = false,
 ) {
   switch (outcome.kind) {
     case "COMPLETE":
@@ -183,7 +185,9 @@ export function settlementFor(
         stageStatus:
           outcome.retryable && attemptsLeft
             ? ("blocked" as const)
-            : ("failed" as const),
+            : skippable
+              ? ("skipped" as const)
+              : ("failed" as const),
         output: null,
         retryDelaySeconds: outcome.retryable && attemptsLeft ? 5 : 0,
         failureClass: outcome.failureClass,

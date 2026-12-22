@@ -56,7 +56,6 @@ function snapshot(overrides: Partial<RunSnapshot> = {}): RunSnapshot {
     artifacts: [],
     approvals: [],
     events: [],
-    checkpoints: [],
     messages: [],
     ...overrides,
   };

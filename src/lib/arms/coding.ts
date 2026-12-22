@@ -4,6 +4,7 @@ import {
   validateGraph,
   type WorkflowGraph,
 } from "../runtime/graph";
+import { DEFAULT_RUN_BUDGET, workCalls } from "../runtime/run-budget";
 import type { Capability } from "../runtime/types";
 import {
   commandCheck,
@@ -107,6 +108,19 @@ const CLAIMS_BUILD_PASS =
 const WORKSPACE_OPEN_ATTEMPTS = 3;
 
 /**
+ * Workers in a row a stage of a Code run may lose before the loss counts as
+ * its failure. A function that crashes or is stopped takes the stage's lease
+ * with it; the work so far is in the workspace and the last checkpoint.
+ */
+const MAX_LOST_WORKERS = 3;
+/**
+ * Slices of up to four minutes the work in the repository may take: more
+ * than the longest run's time (runtime/run-budget.ts) ever needs, so what
+ * ends the work is its time, its calls or its own answer.
+ */
+const WORK_SLICES = 400;
+
+/**
  * The coding arm works in a real repository.
  *
  * With a sandbox, the run gets a persistent workspace: the repository is
@@ -161,15 +175,30 @@ export class CodingArm extends BaseArm {
     ];
   }
 
-  protected loopBounds() {
+  /**
+   * As many calls as the run's effort gives it (runtime/run-budget.ts). A
+   * task set to "ultra" used to end after the same 28 tool calls as any.
+   */
+  protected loopBounds(work?: ArmStageContext["work"]) {
+    const calls = workCalls(
+      work?.budget?.maxModelCalls ?? DEFAULT_RUN_BUDGET.maxModelCalls,
+    );
     return {
-      maxSteps: 30,
-      maxModelCalls: 32,
-      maxToolCalls: 28,
+      maxSteps: calls - 2,
+      maxModelCalls: calls,
+      maxToolCalls: calls - 4,
       maxWallMs: 200_000,
       maxConsecutiveFailures: 4,
       yieldOnWallClock: true,
     };
+  }
+
+  /**
+   * A long task reads its last edits and test runs again, not only the
+   * newest six results: more of them while they are small.
+   */
+  protected observationWindow() {
+    return { maxCount: 24, maxChars: 30_000 };
   }
 
   buildWorkflow(): WorkflowGraph {
@@ -186,6 +215,7 @@ export class CodingArm extends BaseArm {
           ...node,
           name: "Work in the repository",
           dependsOn: ["open-workspace"],
+          retryPolicy: { ...node.retryPolicy, maxSlices: WORK_SLICES },
         });
       if (node.key === "verify")
         return defineNode({ ...node, dependsOn: ["finalize-workspace"] });
@@ -197,10 +227,10 @@ export class CodingArm extends BaseArm {
         name: "Open the coding workspace",
         capability: "coding",
         dependsOn: [this.additionalStages().at(-1)?.key ?? "plan"],
-        // No workspace is not a failed run: the answer proceeds without one
-        // and the verdict is capped at unverified.
-        failurePolicy: "continue",
-        retryPolicy: { maxAttempts: 2, maxSlices: 3 },
+        // No workspace is not a failed run: the stage completes without
+        // one, and the verdict is capped at unverified. It fails only where
+        // the task needs its repository, and then the run stops with it.
+        retryPolicy: { maxAttempts: 2, maxSlices: 8 },
         input: { stageKind: "open_workspace", armId: this.id },
       }),
       defineNode({
@@ -208,8 +238,10 @@ export class CodingArm extends BaseArm {
         name: "Run the repository's checks",
         capability: "coding",
         dependsOn: ["answer"],
-        failurePolicy: "continue",
-        retryPolicy: { maxAttempts: 1, maxSlices: 3 },
+        // The answer stands without them; the verifier then says so.
+        failurePolicy: "skip_stage",
+        // Four checks of up to ten minutes each, in slices of four.
+        retryPolicy: { maxAttempts: 1, maxSlices: 20 },
         input: { stageKind: "run_checks", armId: this.id },
       }),
       defineNode({
@@ -217,12 +249,17 @@ export class CodingArm extends BaseArm {
         name: "Save and stop the workspace",
         capability: "coding",
         dependsOn: ["run-checks"],
-        failurePolicy: "continue",
-        retryPolicy: { maxAttempts: 2, maxSlices: 2 },
+        failurePolicy: "skip_stage",
+        retryPolicy: { maxAttempts: 2, maxSlices: 3 },
         input: { stageKind: "finalize_workspace", armId: this.id },
       }),
     );
-    const graph = { nodes };
+    const graph = {
+      nodes: nodes.map((node) => ({
+        ...node,
+        retryPolicy: { ...node.retryPolicy, maxLost: MAX_LOST_WORKERS },
+      })),
+    };
     validateGraph(graph);
     return graph;
   }

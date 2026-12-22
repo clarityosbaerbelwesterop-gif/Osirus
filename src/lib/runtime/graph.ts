@@ -12,8 +12,13 @@ import type { Capability } from "./types";
 // without a connection. Claiming and leasing are the parts that genuinely need
 // Postgres, and those live in dispatch.ts.
 
-export type FailurePolicy =
-  "fail_run" | "block_run" | "skip_stage" | "continue";
+/**
+ * What a run does when a stage fails for good: it stops (fail_run), or it
+ * goes on without the stage (skip_stage), for one that only adds to a
+ * finished answer. The database knows two more names that nothing acts on;
+ * a stage under either stops its run.
+ */
+export type FailurePolicy = "fail_run" | "skip_stage";
 
 export type WorkflowNode = {
   /** Stable within a graph; edges refer to nodes by key, not by index. */
@@ -23,10 +28,12 @@ export type WorkflowNode = {
   dependsOn: string[];
   /**
    * maxAttempts bounds retries after a failure; maxSlices bounds how many
-   * times a stage may yield and resume. Both are enforced in
+   * times a stage may yield and resume; maxLost is how many workers in a row
+   * it may lose (a crashed or stopped function) before a loss counts as a
+   * failure, 0 unless it says otherwise. All are enforced in
    * osirus.claim_next_stage, not here, so a caller cannot opt out of them.
    */
-  retryPolicy: { maxAttempts: number; maxSlices?: number };
+  retryPolicy: { maxAttempts: number; maxSlices?: number; maxLost?: number };
   failurePolicy: FailurePolicy;
   requiresVerification: boolean;
   workerKind: string;

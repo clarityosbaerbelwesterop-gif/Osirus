@@ -247,6 +247,12 @@ export type ArmStageContext = {
    * having a model call cut off at the deadline.
    */
   deadlineAt?: number;
+  /**
+   * When the run's working time is over (runtime/run-budget.ts), if it has
+   * a time budget: the work then ends with what it has instead of another
+   * slice.
+   */
+  workUntil?: number;
   /** Accumulated run state, rebuilt from the latest checkpoint on resume. */
   state: Record<string, unknown>;
 };

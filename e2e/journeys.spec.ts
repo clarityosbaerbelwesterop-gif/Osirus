@@ -39,7 +39,6 @@ function chatSnapshot(): RunSnapshot {
     artifacts: [],
     approvals: [],
     events: [],
-    checkpoints: [],
     messages: [
       { id: "u1", role: "user", content: QUESTION, createdAt: at },
       { id: "a1", role: "assistant", content: ANSWER, createdAt: at },

@@ -94,7 +94,7 @@ export class BuildingArm extends CodingArm {
         name: "Preview and browser QA",
         capability: "coding",
         dependsOn: ["run-checks"],
-        failurePolicy: "continue",
+        failurePolicy: "skip_stage",
         retryPolicy: { maxAttempts: 1, maxSlices: 2 },
         input: { stageKind: "qa_preview", armId: this.id },
       }),

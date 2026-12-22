@@ -127,8 +127,14 @@ export type LoopStatus =
 
 export type LoopState = {
   steps: AgentStep[];
-  /** Rendered observations, most recent last. Already labelled as data. */
+  /**
+   * Rendered observations, most recent last. Already labelled as data. Only
+   * the newest are kept (KEPT_OBSERVATIONS): the state is saved whole with
+   * every slice, and a long run makes hundreds of them.
+   */
   observations: string[];
+  /** Observations no longer kept, all older than the ones above. */
+  omittedObservations?: number;
   disclosedSchemas: Record<string, unknown>;
   modelCalls: number;
   toolCalls: number;
@@ -183,6 +189,8 @@ export type LoopState = {
   unusableReplies?: number;
   /** REPLANS in a row with no tool call and no answer. Kept across slices. */
   replanStreak?: number;
+  /** Slices in a row that ended without one finished step (arms/base.ts). */
+  idleSlices?: number;
 };
 
 export type CallRecord = {
@@ -197,6 +205,11 @@ export type CallRecord = {
    * Older checkpoints omit it; omitted reads as 0.
    */
   version?: number;
+  /**
+   * Which of all the loop's observations holds the result, counted from the
+   * first. Older checkpoints omit it; the result then counts as in view.
+   */
+  observation?: number;
 };
 
 /** Items of the agent's task list kept and shown. */
@@ -255,14 +268,16 @@ export function callSignature(toolId: string, toolInput: unknown) {
  * Whether an identical call may run again, and if not, what the model is told.
  * A failed call fails the same way when repeated; a change (anything but a
  * read) that already happened must not happen twice; a read may repeat a few
- * times, since what it reads can change (a CI status, a deployment). All of
- * this holds while nothing changed in between: after a change, an identical
- * call is a new one, except an outside effect that already succeeded.
+ * times, since what it reads can change (a CI status, a deployment), and
+ * again once its result has left the prompt (`inView`). All of this holds
+ * while nothing changed in between: after a change, an identical call is a
+ * new one, except an outside effect that already succeeded.
  */
 export function repeatedCallNote(
   prior: CallRecord | undefined,
   effect: string | undefined,
   worldVersion = 0,
+  inView = true,
 ): string | null {
   if (!prior) return null;
   // Something changed since this call last ran: it is a new call, and it
@@ -284,7 +299,7 @@ export function repeatedCallNote(
   if (effect !== "read") {
     return `This exact ${prior.toolId} call already succeeded at step ${prior.step + 1}; it was not made again. Its result is in the observations. Continue with the next step instead of repeating it.`;
   }
-  if (prior.count >= IDENTICAL_READS) {
+  if (prior.count >= IDENTICAL_READS && inView) {
     return `This exact ${prior.toolId} read already ran ${prior.count} times; its result is in the observations. Use it and move on.`;
   }
   return null;
@@ -389,9 +404,153 @@ export type LoopInput = {
   promptStyle?: "contract_first" | "task_first";
   /** M48: add each tool's input fields to its one-line description. */
   toolDescriptions?: "summary" | "summary_with_inputs";
+  /**
+   * How much of what it observed the model reads again with each call. The
+   * newest six by default; a wider window adds older ones while all of them
+   * together stay under `maxChars`.
+   */
+  observationWindow?: ObservationWindow;
+  /** When the run's working time is over (epoch ms), told near its end. */
+  workUntil?: number;
 };
 
+export type ObservationWindow = { maxCount: number; maxChars: number };
+
 const RECENT_OBSERVATIONS = 6;
+const DEFAULT_WINDOW: ObservationWindow = {
+  maxCount: RECENT_OBSERVATIONS,
+  maxChars: 0,
+};
+/** What the saved state keeps: more than any prompt shows. */
+const KEPT_OBSERVATIONS: ObservationWindow = {
+  maxCount: 24,
+  maxChars: 400_000,
+};
+
+/** How many of the newest observations fit the window; never under six. */
+function fitting(observations: string[], window: ObservationWindow) {
+  let count = 0;
+  let chars = 0;
+  for (let index = observations.length - 1; index >= 0; index -= 1) {
+    chars += observations[index]!.length;
+    if (
+      count >= RECENT_OBSERVATIONS &&
+      (count >= window.maxCount || chars > window.maxChars)
+    )
+      break;
+    count += 1;
+  }
+  return count;
+}
+
+function dropOldObservations(state: LoopState) {
+  const dropped =
+    state.observations.length - fitting(state.observations, KEPT_OBSERVATIONS);
+  if (dropped <= 0) return;
+  state.observations = state.observations.slice(dropped);
+  state.omittedObservations = (state.omittedObservations ?? 0) + dropped;
+}
+
+/** The number the next observation gets, counted from the loop's first. */
+function nextObservation(state: LoopState) {
+  return (state.omittedObservations ?? 0) + state.observations.length;
+}
+
+/** Whether the model still reads the result of an earlier call. */
+function resultInView(
+  input: LoopInput,
+  state: LoopState,
+  prior: CallRecord | undefined,
+) {
+  if (prior?.observation === undefined) return true;
+  const shown = fitting(
+    state.observations,
+    input.observationWindow ?? DEFAULT_WINDOW,
+  );
+  return prior.observation >= nextObservation(state) - shown;
+}
+
+/** The newest steps the model reads line by line, at least. */
+const STEPS_IN_FULL = 40;
+/** Older steps are summed up this many at a time. */
+const STEPS_PER_BLOCK = 40;
+/** Changes among the older steps that keep their line. */
+const CHANGES_KEPT = 40;
+
+/**
+ * The steps so far, as the model reads them: line by line while they are
+ * few. In a long run the older ones become counts and what they changed, so
+ * a call does not carry hundreds of lines again. The cut moves a block at a
+ * time: in between, the text only grows, and a provider's prompt cache keeps
+ * fitting.
+ */
+export function stepHistory(
+  steps: AgentStep[],
+  effectOf: (toolId: string) => string | undefined,
+) {
+  const line = (step: AgentStep) =>
+    `${step.index + 1}. ${step.action}${step.toolId ? ` ${step.toolId}` : ""} -> ${step.outcome}: ${step.summary}`;
+  const cut =
+    Math.floor(Math.max(0, steps.length - STEPS_IN_FULL) / STEPS_PER_BLOCK) *
+    STEPS_PER_BLOCK;
+  if (cut === 0) return steps.map(line).join("\n");
+  const older = steps.slice(0, cut);
+  const counts = new Map<string, { all: number; failed: number }>();
+  for (const step of older) {
+    const name = step.toolId ?? step.action;
+    const count = counts.get(name) ?? { all: 0, failed: 0 };
+    count.all += 1;
+    if (step.outcome === "error") count.failed += 1;
+    counts.set(name, count);
+  }
+  const effects = new Map<string, string | undefined>();
+  const changed = older.filter((step) => {
+    if (step.outcome !== "ok" || !step.toolId) return false;
+    if (!effects.has(step.toolId))
+      effects.set(step.toolId, effectOf(step.toolId));
+    const effect = effects.get(step.toolId);
+    return effect !== undefined && effect !== "read";
+  });
+  return [
+    `Steps 1 to ${cut} in short: ${[...counts]
+      .map(
+        ([name, { all, failed }]) =>
+          `${all}x ${name}${failed ? ` (${failed} failed)` : ""}`,
+      )
+      .join(", ")}.`,
+    ...(changed.length
+      ? [
+          changed.length > CHANGES_KEPT
+            ? `The last ${CHANGES_KEPT} of ${changed.length} changes and commands among them:`
+            : "Changes and commands among them:",
+          ...changed
+            .slice(-CHANGES_KEPT)
+            .map(
+              (step) =>
+                `${step.index + 1}. ${step.toolId}: ${step.summary.slice(0, 100)}`,
+            ),
+        ]
+      : []),
+    ...steps.slice(cut).map(line),
+  ].join("\n");
+}
+
+/** The working time left is told once it is this short, */
+const TIME_NOTICE_MS = 30 * 60_000;
+/** and from here on the work is to be brought to its end. */
+const TIME_TO_CLOSE_MS = 10 * 60_000;
+
+function timeLeft(input: LoopInput, at: number) {
+  if (input.workUntil === undefined) return "";
+  const left = input.workUntil - at;
+  if (left > TIME_NOTICE_MS) return "";
+  const minutes = Math.max(0, Math.round(left / 60_000));
+  return ` Working time left: about ${minutes} minute(s).${
+    left > TIME_TO_CLOSE_MS
+      ? ""
+      : " Start nothing new: bring the work to a state that can be delivered, then FINISH."
+  }`;
+}
 
 export function emptyState(): LoopState {
   return {
@@ -465,9 +624,11 @@ function systemPrompt(input: LoopInput, state: LoopState) {
     .join("\n");
 }
 
-function userPrompt(input: LoopInput, state: LoopState) {
-  const older = state.observations.slice(0, -RECENT_OBSERVATIONS);
-  const recent = state.observations.slice(-RECENT_OBSERVATIONS);
+function userPrompt(input: LoopInput, state: LoopState, at: number) {
+  const recent = state.observations.slice(
+    -fitting(state.observations, input.observationWindow ?? DEFAULT_WINDOW),
+  );
+  const older = nextObservation(state) - recent.length;
   return [
     `Objective:\n${input.objective}`,
     state.notes?.length
@@ -478,22 +639,23 @@ function userPrompt(input: LoopInput, state: LoopState) {
       : "",
     input.context.length ? `Context:\n${input.context.join("\n\n")}` : "",
     state.steps.length
-      ? `Steps so far:\n${state.steps
-          .map(
-            (step) =>
-              `${step.index + 1}. ${step.action}${step.toolId ? ` ${step.toolId}` : ""} -> ${step.outcome}: ${step.summary}`,
-          )
-          .join("\n")}`
+      ? `Steps so far:\n${stepHistory(state.steps, effectsOf(input))}`
       : "No steps taken yet.",
-    older.length
-      ? `${older.length} earlier observation(s) omitted for length; the step list above records them.`
+    older > 0
+      ? `${older} earlier observation(s) omitted for length; the step list above records them.`
       : "",
     recent.length ? `Observations:\n${recent.join("\n\n")}` : "",
     renderTaskStatePrompt(state.kernel),
-    `Budget left: ${Math.max(0, bound(input, "maxSteps") - state.steps.length)} step(s), ${Math.max(0, bound(input, "maxToolCalls") - state.toolCalls)} tool call(s).`,
+    `Budget left: ${Math.max(0, bound(input, "maxSteps") - state.steps.length)} step(s), ${Math.max(0, bound(input, "maxToolCalls") - state.toolCalls)} tool call(s).${timeLeft(input, at)}`,
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** What each tool does to the world, from its own definition. */
+function effectsOf(input: LoopInput) {
+  return (toolId: string) =>
+    input.tools.describe(input.toolContext.armId, [toolId])[0]?.effect;
 }
 
 function bound<K extends keyof LoopBounds>(input: LoopInput, key: K) {
@@ -622,6 +784,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
 
   while (true) {
     syncRunaway();
+    dropOldObservations(state);
     if (input.signal?.aborted) {
       if (isPauseAbort(input.signal)) {
         return {
@@ -713,7 +876,7 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
         const callStartedAt = now();
         decision = await input.decide({
           system: systemPrompt(input, state),
-          user: userPrompt(input, state),
+          user: userPrompt(input, state, callStartedAt),
           signal: input.signal,
         });
         callTimes.push(now() - callStartedAt);
@@ -903,13 +1066,12 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
           decision.toolId!,
           decision.toolInput ?? {},
         );
-        const effect = input.tools.describe(input.toolContext.armId, [
-          decision.toolId!,
-        ])[0]?.effect;
+        const effect = effectsOf(input)(decision.toolId!);
         const repeated = repeatedCallNote(
           state.callLog?.[signature],
           effect,
           state.worldVersion ?? 0,
+          resultInView(input, state, state.callLog?.[signature]),
         );
         if (repeated) {
           consecutiveFailures += 1;
@@ -947,6 +1109,8 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
               step: state.steps.length,
               count: count + 1,
               version: state.worldVersion ?? 0,
+              // Recorded just before the call's own observation is added.
+              observation: nextObservation(state),
               ...(error ? { error: error.slice(0, 240) } : {}),
             },
           };

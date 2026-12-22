@@ -51,9 +51,27 @@ export type ClaimedWork = {
   maxAttempts?: number;
   /**
    * How many tries the stage has been charged, after this claim. A resume
-   * after approval does not increment it. Absent for in-memory work.
+   * after approval does not increment it, nor does one after a lost worker
+   * the stage may lose (retry_policy.maxLost). Absent for in-memory work.
    */
   attemptCount?: number;
+  /** What the run does when the stage fails for good (graph.ts). */
+  failurePolicy?: string;
+  /**
+   * What the run may spend and had spent at this claim. Null when it has no
+   * budget, absent for in-memory work.
+   */
+  budget?: RunAllowance | null;
+};
+
+/** A run's ceilings and what it has used of them. Null: no ceiling. */
+export type RunAllowance = {
+  maxModelCalls: number | null;
+  usedModelCalls: number;
+  maxToolCalls: number | null;
+  usedToolCalls: number;
+  maxWallClockMs: number | null;
+  usedWallClockMs: number;
 };
 
 type ClaimRow = {
@@ -76,8 +94,30 @@ type ClaimRow = {
   stage_input: Record<string, unknown> | null;
   requires_verification: boolean;
   retry_policy: Record<string, unknown> | null;
-  stage_attempt_count: number | string | null;
+  stage_try: number | string | null;
+  failure_policy: string | null;
+  has_budget: boolean | null;
+  max_model_calls: number | string | null;
+  used_model_calls: number | string | null;
+  max_tool_calls: number | string | null;
+  used_tool_calls: number | string | null;
+  max_wall_clock_ms: number | string | null;
+  used_wall_clock_ms: number | string | null;
 };
+
+function allowanceOf(row: ClaimRow): RunAllowance | null {
+  if (!row.has_budget) return null;
+  const ceiling = (value: number | string | null) =>
+    value === null || value === undefined ? null : Number(value);
+  return {
+    maxModelCalls: ceiling(row.max_model_calls),
+    usedModelCalls: Number(row.used_model_calls ?? 0),
+    maxToolCalls: ceiling(row.max_tool_calls),
+    usedToolCalls: Number(row.used_tool_calls ?? 0),
+    maxWallClockMs: ceiling(row.max_wall_clock_ms),
+    usedWallClockMs: Number(row.used_wall_clock_ms ?? 0),
+  };
+}
 
 /**
  * Take the next runnable stage, or null when there is nothing to do.
@@ -115,10 +155,20 @@ export async function claimNextStage(input: {
             s.input as stage_input,
             s.requires_verification,
             s.retry_policy,
-            s.attempt_count as stage_attempt_count
+            c.stage_try,
+            s.failure_policy,
+            b.id is not null as has_budget,
+            b.max_model_calls,
+            b.consumed_model_calls as used_model_calls,
+            b.max_tool_calls,
+            b.consumed_tool_calls as used_tool_calls,
+            b.max_wall_clock_ms,
+            b.consumed_wall_clock_ms as used_wall_clock_ms
        from claimed c
        join osirus.run_stages s on s.id = c.stage_id
-       join osirus.runs r on r.id = c.run_id`,
+       join osirus.runs r on r.id = c.run_id
+       left join osirus.run_budgets b
+         on b.run_id = c.run_id and b.scope = 'run' and b.scope_id is null`,
     [input.workerId, input.leaseSeconds ?? 60, input.runId ?? null],
   );
   const row = rows[0];
@@ -148,7 +198,9 @@ export async function claimNextStage(input: {
         (row.retry_policy as { maxAttempts?: unknown } | null)?.maxAttempts,
       ) || 1,
     ),
-    attemptCount: Number(row.stage_attempt_count ?? 0),
+    attemptCount: Number(row.stage_try ?? 0),
+    failurePolicy: row.failure_policy ?? undefined,
+    budget: allowanceOf(row),
   };
 }
 
@@ -310,11 +362,12 @@ export type CheckpointCharge = BudgetOutcome & {
   chargedModelCalls: number;
   chargedToolCalls: number;
   chargedAttempts: number;
+  chargedWallClockMs: number;
 };
 
 /**
- * Persist a stage checkpoint and consume its model, tool and attempt delta
- * together.
+ * Persist a stage checkpoint and consume its model, tool, attempt and time
+ * delta together.
  *
  * `osirus.checkpoint_stage_budget` inserts the settlement row, the checkpoint
  * and the budget update in one function, so a crash rolls all of them back.
@@ -330,6 +383,8 @@ export async function checkpointStageBudget(input: {
   modelCalls: number;
   toolCalls: number;
   attempts?: number;
+  /** How long the slice worked. Waiting between slices is not work. */
+  wallClockMs?: number;
 }): Promise<CheckpointCharge> {
   const rows = await querySystem<{
     version: number;
@@ -338,11 +393,13 @@ export async function checkpointStageBudget(input: {
     charged_model_calls: number;
     charged_tool_calls: number;
     charged_attempts: number;
+    charged_wall_clock_ms: number | string;
   }>(
     `select version, exhausted, reason,
-            charged_model_calls, charged_tool_calls, charged_attempts
+            charged_model_calls, charged_tool_calls, charged_attempts,
+            charged_wall_clock_ms
        from osirus.checkpoint_stage_budget(
-         $1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7, $8
+         $1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7, $8, $9
        )`,
     [
       input.runId,
@@ -353,6 +410,7 @@ export async function checkpointStageBudget(input: {
       input.modelCalls,
       input.toolCalls,
       input.attempts ?? 0,
+      Math.max(0, Math.round(input.wallClockMs ?? 0)),
     ],
   );
   const row = rows[0];
@@ -363,6 +421,7 @@ export async function checkpointStageBudget(input: {
     chargedModelCalls: Number(row.charged_model_calls ?? 0),
     chargedToolCalls: Number(row.charged_tool_calls ?? 0),
     chargedAttempts: Number(row.charged_attempts ?? 0),
+    chargedWallClockMs: Number(row.charged_wall_clock_ms ?? 0),
   };
 }
 

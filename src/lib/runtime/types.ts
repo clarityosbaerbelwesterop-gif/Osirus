@@ -80,6 +80,11 @@ export type ModelCallSummary = {
   outputTokens: number | null;
 };
 
+/**
+ * A run as the browser gets it, on every poll. Its checkpoints are not part
+ * of it: they hold the agent's working memory and its engine's access, and
+ * only a resuming worker reads them (RuntimeRepository.loadLatestCheckpoint).
+ */
 export type RunSnapshot = {
   run: {
     id: string;
@@ -98,14 +103,17 @@ export type RunSnapshot = {
     acceptanceContract?: Record<string, unknown> | null;
   };
   stages: Array<Record<string, unknown>>;
-  /** One row per worker that took a stage, with its lease and outcome. */
+  /**
+   * One row per worker that took a stage, with its lease and outcome: the
+   * newest three of each stage.
+   */
   attempts: Array<Record<string, unknown>>;
   /** The DAG edges, so the plan can be drawn rather than assumed linear. */
   dependencies: Array<Record<string, unknown>>;
   artifacts: Array<Record<string, unknown>>;
   approvals: Array<Record<string, unknown>>;
+  /** The steps the person may see; the runtime's own records are not sent. */
   events: RuntimeEvent[];
-  checkpoints: Checkpoint[];
   messages: Array<{
     id: string;
     role: "user" | "assistant" | "system";
