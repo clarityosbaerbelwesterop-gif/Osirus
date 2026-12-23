@@ -279,6 +279,25 @@ describe("a routine that must not run", () => {
     expect(await row(routine.id)).toBeUndefined();
   });
 
+  it("gets no wake-up from the daily cron", async () => {
+    const wanted = await newRoutine();
+    const off = await newRoutine({ name: "Aus" });
+    const later = await newRoutine({ name: "Später" });
+    await makeDue(wanted.id);
+    await makeDue(off.id);
+    await makeDue(later.id, "-3 days");
+    await store.updateRoutine(me, bot, off.id, { enabled: false });
+
+    const planned = await store.routinesDueBy(
+      new Date(Date.now() + 26 * 60 * 60 * 1000),
+    );
+
+    const mine = planned.filter((entry) =>
+      [wanted.id, off.id, later.id].includes(entry.id),
+    );
+    expect(mine).toMatchObject([{ id: wanted.id, schedule: daily }]);
+  });
+
   it("is never started as an ordinary automation", async () => {
     const routine = await newRoutine();
     await makeDue(routine.id);
