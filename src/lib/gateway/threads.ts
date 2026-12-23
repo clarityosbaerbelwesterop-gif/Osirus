@@ -2,6 +2,7 @@ import "server-only";
 import { queryAs } from "@/lib/db/client";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import { mayDecide } from "@/lib/agents/bot-tool-plan";
+import { routineQuestion } from "@/lib/agents/routine-prompt";
 
 // Chat threads of the Agents surface: osirus.sessions with surface "ai" or
 // "bot", their messages, and the per-message metadata the chat shows
@@ -60,6 +61,11 @@ export type ChatMessage = {
     steps: ToolStepView[];
     actions: Array<NonNullable<ChatMessage["toolRequest"]>>;
   };
+  /**
+   * The bot wrote first: this message is from its routine. `question` is
+   * the routine's task, which the message answers.
+   */
+  routine?: { name: string; question: string };
 };
 
 type ToolStepView = {
@@ -148,7 +154,15 @@ export function toChatMessage(
     ...(meta.toolBundle && typeof meta.toolBundle === "object"
       ? { toolBundle: toolBundleView(meta.toolBundle, viewerId) }
       : {}),
+    ...routineView(meta.routine),
   };
+}
+
+function routineView(value: unknown): Pick<ChatMessage, "routine"> {
+  const question = routineQuestion(value);
+  if (!question) return {};
+  const { name } = value as { name: string };
+  return { routine: { name: name.slice(0, 120), question } };
 }
 
 function toolStepsView(value: readonly unknown[]): ToolStepView[] {
@@ -217,16 +231,24 @@ function toolRequestView(
  * newest answer of a run of assistant messages is shown and sent as context.
  */
 export function collapseRegenerations<
-  T extends { role: string; toolRequest?: unknown; toolBundle?: unknown },
+  T extends {
+    role: string;
+    toolRequest?: unknown;
+    toolBundle?: unknown;
+    routine?: unknown;
+  },
 >(messages: readonly T[]) {
   // A bot's tool request or card is its own step, not an earlier draft: it
-  // stays.
+  // stays. A routine's message is a turn of its own: it stays, and so does
+  // the answer before it.
   return messages.filter(
     (message, index) =>
       message.role !== "assistant" ||
       Boolean(message.toolRequest) ||
       Boolean(message.toolBundle) ||
-      messages[index + 1]?.role !== "assistant",
+      Boolean(message.routine) ||
+      messages[index + 1]?.role !== "assistant" ||
+      Boolean(messages[index + 1]?.routine),
   );
 }
 
@@ -284,10 +306,18 @@ export async function chatContext(
       .map((row) => text(row.metadata?.model))
       .find(Boolean) ?? null;
   const turns = collapseRegenerations(
-    rows.reverse().map((row) => ({
-      role: row.role as "user" | "assistant",
-      content: row.content,
-    })),
+    rows.reverse().flatMap((row) => {
+      const turn = {
+        role: row.role as "user" | "assistant",
+        content: row.content,
+      };
+      // A routine's message answers the routine's task. With the task as the
+      // person's turn the model reads question and answer, in turn.
+      const question = routineQuestion(row.metadata?.routine);
+      return question
+        ? [{ role: "user" as const, content: question }, turn]
+        : [turn];
+    }),
   );
   return { turns, lastModelRef };
 }

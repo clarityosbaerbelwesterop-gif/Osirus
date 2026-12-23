@@ -48,13 +48,20 @@ export default async function InboxPage({
 
   // A Code run or an agent task opens on its own page, where its approval
   // card is; a plain link to /app would open the chat instead.
-  const sessionHref = (sessionId: string | null, surface?: unknown) =>
+  const sessionHref = (
+    sessionId: string | null,
+    surface?: unknown,
+    botId?: string | null,
+  ) =>
     sessionId
       ? surfaceSessionHref({
           id: sessionId,
           surface: parseSessionSurface(surface),
+          botId,
         })
-      : null;
+      : botId
+        ? `/app/agents/${botId}`
+        : null;
 
   // Pending approvals are live state, not notifications: they leave the list
   // the moment they are decided or expire.
@@ -79,7 +86,7 @@ export default async function InboxPage({
     href:
       n.kind === "connector_expired"
         ? "/app/connections"
-        : (sessionHref(n.sessionId, n.sessionSurface) ??
+        : (sessionHref(n.sessionId, n.sessionSurface, n.botId) ??
           (n.automationId ? "/app/automations" : null)),
     read: n.read,
     createdAt: n.createdAt,
@@ -93,6 +100,7 @@ export default async function InboxPage({
           (n) =>
             !n.read &&
             (n.kind === "run_blocked" ||
+              n.kind === "bot_message" ||
               n.kind === "connector_expired" ||
               n.kind === "cancellation_received"),
         )
@@ -107,6 +115,8 @@ export default async function InboxPage({
     updates: notifications
       .filter(
         (n) =>
+          n.kind === "bot_message" ||
+          n.kind === "routine_skipped" ||
           n.kind === "connector_expired" ||
           n.kind === "approval_needed" ||
           n.kind === "cancellation_received",

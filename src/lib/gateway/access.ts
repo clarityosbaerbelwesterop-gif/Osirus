@@ -3,7 +3,7 @@ import { BILLING_CONFIG } from "@/lib/billing/config";
 import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
 import type { QuotaStatus } from "@/lib/billing/quota";
 import type { GatewayModel } from "./models";
-import { ownerEmailList } from "./owners";
+import { isOwnerUser, ownerEmailList } from "./owners";
 
 // Who may call which gateway model.
 // - Owner emails (OSIRUS_OWNER_EMAILS): every listed model, no usage windows.
@@ -44,6 +44,16 @@ export async function modelAccessFor(user: {
   if (!quotaEnforced())
     return { unlimited: false, freeOnly: false, quota: null };
   const quota = await quotaStatusFor(user.userId);
+  return { unlimited: false, freeOnly: quota.plan === "free", quota };
+}
+
+/** The same for work without a session (a bot's routine): only the id is known. */
+export async function modelAccessForUser(userId: string): Promise<ModelAccess> {
+  if (await isOwnerUser(userId))
+    return { unlimited: true, freeOnly: false, quota: null };
+  if (!quotaEnforced())
+    return { unlimited: false, freeOnly: false, quota: null };
+  const quota = await quotaStatusFor(userId);
   return { unlimited: false, freeOnly: quota.plan === "free", quota };
 }
 

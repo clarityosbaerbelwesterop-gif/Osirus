@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bot,
+  CalendarClock,
   Check,
   ChevronRight,
   Code2,
@@ -69,6 +70,9 @@ const VoiceRoom = dynamic(() =>
 const BotComputerDrawer = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.BotComputerDrawer),
 );
+const RoutinesDrawer = dynamic(() =>
+  import("./routines-drawer").then((m) => m.RoutinesDrawer),
+);
 const ComputerActivity = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.ComputerActivity),
 );
@@ -96,6 +100,8 @@ export type AgentsChatMessage = {
   toolSteps?: ToolStepView[];
   /** A bot's card: actions that wait for (or got) the person's approval. */
   toolBundle?: ToolBundleView;
+  /** The bot wrote first: its routine, and the task the message answers. */
+  routine?: { name: string; question: string };
   /** Commands the bot ran on its own cloud computer for this answer. */
   computer?: ComputerStepView[];
   /** Files the bot's computer produced, offered as downloadable artifacts. */
@@ -233,6 +239,12 @@ function pauseOrReturn(ms: number) {
   });
 }
 
+/** A message that starts a turn: the person's, or a routine's own. */
+const asksSomething = (message: AgentsChatMessage) =>
+  message.role === "user" || Boolean(message.routine);
+const questionOf = (message: AgentsChatMessage | undefined) =>
+  message?.routine?.question ?? message?.content;
+
 /** The saved answer to a turn in a thread, once the server has written it. */
 export function savedAnswer(
   messages: AgentsChatMessage[],
@@ -275,6 +287,8 @@ export type AgentsRoom = {
   network?: "internet" | "registries";
   role: string | null;
   conversations: { id: string; title: string; updatedAt: string }[];
+  /** Notifications about messages of this bot that are now on the screen. */
+  unread?: string[];
 };
 
 const ROOM_SUGGESTIONS = [
@@ -455,7 +469,14 @@ export const MessageView = memo(function MessageView(props: {
         )}
       </div>
       <div className="ac-assistant">
-        {props.botName ? <p className="ac-bot-name">{props.botName}</p> : null}
+        {props.botName ? (
+          <p className="ac-bot-name">
+            {props.botName}
+            {message.routine ? (
+              <span className="ac-routine"> · {message.routine.name}</span>
+            ) : null}
+          </p>
+        ) : null}
         {/* What the bot looked up comes first: it happened before it thought. */}
         {message.toolSteps?.length && !message.toolBundle ? (
           <ToolSteps
@@ -493,6 +514,12 @@ export const MessageView = memo(function MessageView(props: {
         message.computer?.length ||
         message.computerFiles?.length ? (
           <ComputerActivity activity={message} />
+        ) : null}
+        {/* Nobody asked here, so the bot says first what the card is about. */}
+        {message.routine && message.toolBundle ? (
+          <div className="ac-answer">
+            <Markdown content={message.content} runnable />
+          </div>
         ) : null}
         {message.toolBundle ? (
           <ToolBundleCard
@@ -575,7 +602,7 @@ export const MessageView = memo(function MessageView(props: {
               )}
               <span>{copied ? "Kopiert" : "Kopieren"}</span>
             </button>
-            {props.isLast ? (
+            {props.isLast && !message.routine ? (
               <button
                 type="button"
                 className="ac-action"
@@ -640,6 +667,7 @@ export function AgentsChat(props: {
   const [input, setInput] = useState(props.initialPrompt ?? "");
   const [internetFor, setInternetFor] = useState<string | null>(null);
   const [computerOpen, setComputerOpen] = useState(false);
+  const [routinesOpen, setRoutinesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [botId, setBotId] = useState<string | null>(
     room
@@ -666,6 +694,20 @@ export function AgentsChat(props: {
     if (final && text && (callOpen.current || readAloudRef.current))
       sendRef.current(text, callOpen.current);
   }, room?.bot.id);
+  // What the bot wrote first is on the screen now: the dot and the badge go.
+  const unread = room?.unread?.join(",");
+  useEffect(() => {
+    if (!unread) return;
+    void fetch("/api/notifications", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ read: unread.split(",") }),
+    })
+      .then((response) => {
+        if (response.ok) router.refresh();
+      })
+      .catch(() => undefined);
+  }, [unread, router]);
   const toggleCall = () => {
     const next = !voiceOpen;
     voice.endCall();
@@ -932,6 +974,8 @@ export function AgentsChat(props: {
       options: {
         regenerate?: boolean;
         toolMessageId?: string;
+        /** The last answer is written again. */
+        again?: boolean;
         spoken?: boolean;
         retryComputer?: boolean;
         picture?: string;
@@ -979,24 +1023,25 @@ export function AgentsChat(props: {
       setMessages((current) => {
         const last = current[current.length - 1];
         // After a tool decision the card stays and the answer follows it.
-        const base = options.toolMessageId
-          ? current
-          : options.regenerate
-            ? last?.role === "assistant"
-              ? current.slice(0, -1)
-              : current
-            : [
-                ...current,
-                {
-                  id: `user-${Date.now()}`,
-                  role: "user" as const,
-                  content: trimmed,
-                  attachments: ready.map((file) => ({
-                    id: file.id!,
-                    filename: file.filename,
-                  })),
-                },
-              ];
+        const base =
+          options.toolMessageId && !options.again
+            ? current
+            : options.regenerate
+              ? last?.role === "assistant"
+                ? current.slice(0, -1)
+                : current
+              : [
+                  ...current,
+                  {
+                    id: `user-${Date.now()}`,
+                    role: "user" as const,
+                    content: trimmed,
+                    attachments: ready.map((file) => ({
+                      id: file.id!,
+                      filename: file.filename,
+                    })),
+                  },
+                ];
         return [
           ...base,
           {
@@ -1349,10 +1394,19 @@ export function AgentsChat(props: {
   };
 
   const regenerate = () => {
-    const lastUser = [...messages]
-      .reverse()
-      .find((message) => message.role === "user");
-    if (lastUser) void send(lastUser.content, { regenerate: true });
+    const at = messages.findLastIndex(asksSomething);
+    const question = questionOf(messages[at]);
+    if (!question) return;
+    // Written again after a decided card, the answer still needs to know
+    // what came of it.
+    const card = messages
+      .slice(at, -1)
+      .findLast((message) => message.toolBundle ?? message.toolRequest);
+    void send(question, {
+      regenerate: true,
+      again: true,
+      toolMessageId: card?.id,
+    });
   };
 
   // The person decides a bot's tool request; approved or not, the bot then
@@ -1416,10 +1470,11 @@ export function AgentsChat(props: {
     const index = messages.findIndex((message) => message.id === messageId);
     const bundle = messages[index]?.toolBundle;
     if (!bundle || bundle.status !== "pending") return;
-    const question = messages
-      .slice(0, Math.max(0, index))
-      .reverse()
-      .find((message) => message.role === "user");
+    // A routine's card answers the routine's task, not what the person asked
+    // some time before it.
+    const question = questionOf(
+      messages.slice(0, index + 1).findLast(asksSomething),
+    );
     const update = (next: (current: ToolBundleView) => ToolBundleView) =>
       setMessages((current) =>
         current.map((message) =>
@@ -1488,7 +1543,7 @@ export function AgentsChat(props: {
       setBusy(false);
     }
     if (settled && question)
-      void send(question.content, {
+      void send(question, {
         regenerate: true,
         toolMessageId: messageId,
       });
@@ -1770,6 +1825,16 @@ export function AgentsChat(props: {
                   <Terminal size={16} aria-hidden="true" />
                   <span>Computer</span>
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm room-action"
+                  aria-label="Routinen"
+                  aria-haspopup="dialog"
+                  onClick={() => setRoutinesOpen(true)}
+                >
+                  <CalendarClock size={16} aria-hidden="true" />
+                  <span>Routinen</span>
+                </button>
               </>
             ) : null}
             {sessionId && !busy && messages.length ? (
@@ -1803,6 +1868,13 @@ export function AgentsChat(props: {
         <p className="ac-call" role="alert">
           {voice.error}
         </p>
+      ) : null}
+      {room && routinesOpen ? (
+        <RoutinesDrawer
+          botId={room.bot.id}
+          botName={displayBotName(room.bot.name)}
+          onClose={() => setRoutinesOpen(false)}
+        />
       ) : null}
       {room && computerOpen ? (
         <BotComputerDrawer

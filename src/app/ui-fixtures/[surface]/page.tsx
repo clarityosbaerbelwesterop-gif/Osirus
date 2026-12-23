@@ -199,9 +199,12 @@ export default async function FixturePage({
                   name: "Bea",
                   status: "active",
                   role: "Research Analyst",
+                  unread: {
+                    sessionId: "88888888-8888-4888-8888-888888888888",
+                  },
                   last: {
-                    role: "user",
-                    content: "Vergleiche bitte die Preise der drei Anbieter.",
+                    role: "assistant",
+                    content: "Zwei Anbieter haben heute ihre Preise geändert.",
                     at: ago(7_200_000),
                   },
                 },
@@ -337,6 +340,73 @@ export default async function FixturePage({
               bot: bots[0],
               role: "Assistenz",
               conversations: [],
+            }}
+          />
+        </AppShell>
+      );
+    case "agents-routine":
+      // The bot wrote first: its morning routine, with a reply that waits.
+      return (
+        <AppShell data={shell}>
+          <AgentsChat
+            initialThread={{
+              sessionId: "88888888-8888-4888-8888-888888888888",
+              title: "Morgen-Briefing",
+              messages: [
+                {
+                  id: "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+                  role: "assistant",
+                  botId: bots[0].id,
+                  routine: {
+                    name: "Morgen-Briefing",
+                    question: "Routine „Morgen-Briefing“: Lies meine Mails.",
+                  },
+                  content:
+                    "**Dringend:** Anna braucht bis 12 Uhr eine Zusage für Dienstag. Die Antwort liegt unten bereit.\n\n**Termine heute**\n\n- 10:00 Team-Runde\n- 14:30 Telefonat mit dem Steuerbüro\n\nSonst kamen drei Newsletter.",
+                  toolBundle: {
+                    id: "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+                    status: "pending",
+                    steps: [
+                      {
+                        id: "s1",
+                        label: "mail: Nachrichten suchen",
+                        reason: "Neue Mails seit gestern Abend.",
+                        status: "done",
+                        error: null,
+                      },
+                      {
+                        id: "s2",
+                        label: "kalender: Termine lesen",
+                        reason: "Termine für heute.",
+                        status: "done",
+                        error: null,
+                      },
+                    ],
+                    actions: [
+                      {
+                        id: "3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b",
+                        label: "mail: Antwort senden",
+                        arguments: {
+                          to: "anna@example.com",
+                          text: "Hallo Anna, Dienstag passt. Bis dann!",
+                        },
+                        reason: "Anna für Dienstag zusagen.",
+                        status: "pending",
+                        error: null,
+                      },
+                    ],
+                  },
+                },
+              ],
+            }}
+            bots={bots}
+            greetingName="Bärbel"
+            room={{
+              network: "internet",
+              bot: bots[0],
+              role: "Assistenz",
+              conversations: [],
+              unread: ["12121212-1212-4212-8212-121212121212"],
             }}
           />
         </AppShell>

@@ -662,7 +662,7 @@ export function BotsHub(props: {
                 <Link
                   href={
                     (bot
-                      ? `/app/agents/${row.id}`
+                      ? `/app/agents/${row.id}${bot.unread?.sessionId ? `?session=${bot.unread.sessionId}` : ""}`
                       : `/app/agents/groups/${row.id}`) as Route
                   }
                   className="hub-link"
@@ -676,6 +676,11 @@ export function BotsHub(props: {
                     <span className="hub-name">
                       <strong>{row.name}</strong>
                       {bot && <span className="sr-only">: Chat öffnen, </span>}
+                      {bot?.unread && (
+                        <span className="hub-unread">
+                          <span className="sr-only">neue Nachricht, </span>
+                        </span>
+                      )}
                       <span className="hub-role">{row.role}</span>
                       {bot?.status === "paused" && (
                         <span className="badge">Pausiert</span>

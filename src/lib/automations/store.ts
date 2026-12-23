@@ -18,6 +18,10 @@ import {
   type Schedule,
 } from "./schedule";
 
+// A bot's routines (agents/routine-store.ts) share the table: their rows name
+// the bot (agent_id), run in its chat instead of as a task, and are left out
+// of everything here.
+//
 // Durable automations: an objective that runs on a schedule or when something
 // happens, under a policy no looser than the workspace's, within a budget,
 // with only the tools it was given. Runs are ordinary runs -- same arms, same
@@ -99,7 +103,7 @@ export async function listAutomations(identity: ProductIdentity) {
   const rows = await queryAs<Row>(
     identity.userId,
     `select ${COLUMNS} from osirus.automations
-      where workspace_id = $1::uuid
+      where workspace_id = $1::uuid and agent_id is null
       order by created_at desc`,
     [identity.workspaceId],
   );
@@ -166,7 +170,7 @@ export async function setAutomationEnabled(
             next_run_at = case
               when $3 and trigger_kind = 'schedule' then $4::timestamptz
               else next_run_at end
-      where id = $1::uuid and workspace_id = $2::uuid
+      where id = $1::uuid and workspace_id = $2::uuid and agent_id is null
       returning ${COLUMNS}`,
     [id, identity.workspaceId, enabled, null],
   );
@@ -188,7 +192,8 @@ export async function deleteAutomation(identity: ProductIdentity, id: string) {
   const rows = await queryAs<{ id: string }>(
     identity.userId,
     `delete from osirus.automations
-      where id = $1::uuid and workspace_id = $2::uuid returning id`,
+      where id = $1::uuid and workspace_id = $2::uuid and agent_id is null
+      returning id`,
     [id, identity.workspaceId],
   );
   return rows.length > 0;
@@ -197,7 +202,8 @@ export async function deleteAutomation(identity: ProductIdentity, id: string) {
 async function loadRow(actorId: string, id: string) {
   const rows = await queryAs<Row>(
     actorId,
-    `select ${COLUMNS} from osirus.automations where id = $1::uuid`,
+    `select ${COLUMNS} from osirus.automations
+      where id = $1::uuid and agent_id is null`,
     [id],
   );
   return rows[0] ?? null;
@@ -301,7 +307,7 @@ export async function runAutomationNow(identity: ProductIdentity, id: string) {
 export async function dueAutomations(limit = 5) {
   return querySystem<Row>(
     `select ${COLUMNS} from osirus.automations
-      where enabled and trigger_kind = 'schedule'
+      where enabled and trigger_kind = 'schedule' and agent_id is null
         and next_run_at is not null and next_run_at <= now()
       order by next_run_at
       limit $1`,
@@ -345,7 +351,8 @@ export async function triggerAutomations(
   const rows = await queryAs<Row>(
     identity.userId,
     `select ${COLUMNS} from osirus.automations
-      where workspace_id = $1::uuid and enabled and trigger_kind = $2`,
+      where workspace_id = $1::uuid and enabled and trigger_kind = $2
+        and agent_id is null`,
     [identity.workspaceId, event.kind],
   ).catch(() => []);
   for (const row of rows) {
@@ -440,6 +447,7 @@ export async function triggerWebhookAutomations(input: {
   const rows = await querySystem<Row>(
     `select ${COLUMNS} from osirus.automations
       where workspace_id = $1::uuid and enabled and trigger_kind = 'webhook'
+        and agent_id is null
         and coalesce(trigger_filter ->> 'endpointId', $2) = $2
         and (not (trigger_filter ? 'events')
              or trigger_filter -> 'events' ? $3)`,

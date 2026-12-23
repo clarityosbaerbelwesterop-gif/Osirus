@@ -4,7 +4,9 @@ import {
   CheckCircle2,
   CircleAlert,
   FileX,
+  Hourglass,
   Inbox,
+  MessageCircle,
   PlugZap,
   ShieldAlert,
   type LucideIcon,
@@ -36,6 +38,8 @@ const ICON: Record<InboxItem["kind"], { icon: LucideIcon; tone: string }> = {
   run_blocked: { icon: CircleAlert, tone: "tone-danger" },
   connector_expired: { icon: PlugZap, tone: "tone-warning" },
   cancellation_received: { icon: FileX, tone: "tone-warning" },
+  bot_message: { icon: MessageCircle, tone: "tone-accent" },
+  routine_skipped: { icon: Hourglass, tone: "tone-warning" },
 };
 
 export function InboxView({

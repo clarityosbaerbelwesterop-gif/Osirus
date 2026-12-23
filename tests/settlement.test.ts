@@ -325,7 +325,7 @@ describe("scheduler tick authorization", () => {
     // only when neither secret form was sent, and only a verified token for
     // this repository's pulse workflow passes (tests/github-oidc.test.ts).
     const secret = route.indexOf(
-      "if (header) return matches(header, expected)",
+      "if (supplied) return isSchedulerSecret(supplied);",
     );
     const oidc = route.indexOf("verifyGithubOidc(oidc)");
     expect(secret).toBeGreaterThan(-1);
@@ -342,8 +342,13 @@ describe("scheduler tick authorization", () => {
   });
 
   it("compares the secret in constant time", () => {
-    expect(route).toContain("timingSafeEqual");
-    expect(route).not.toMatch(/supplied === expected|expected === supplied/);
+    const check = readFileSync(
+      join(process.cwd(), "src", "lib", "security", "scheduler-secret.ts"),
+      "utf8",
+    );
+    expect(check).toContain("return timingSafeEqual(a, b);");
+    for (const source of [route, check])
+      expect(source).not.toMatch(/supplied === expected|expected === supplied/);
   });
 
   it("returns counts only, never tenant data", () => {
