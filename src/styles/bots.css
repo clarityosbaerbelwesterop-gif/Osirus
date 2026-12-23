@@ -363,6 +363,13 @@
   font-weight: var(--weight-semibold);
   flex: 0 1 auto;
 }
+.hub-unread {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
 .hub-role,
 .hub-preview,
 .hub-info time {

@@ -62,16 +62,19 @@ export async function POST(request: Request, context: Context) {
       { error: "running", message: "Diese Routine läuft gerade." },
       409,
     );
-  const started = await wakeRoutine(routineId, new Date(planned.nextRunAt!));
-  return started
-    ? json({ routine: planned }, 202)
-    : json(
-        {
-          error: "service_unavailable",
-          message: "Das hat gerade nicht geklappt. Versuch es gleich noch mal.",
-        },
-        503,
-      );
+  if (await wakeRoutine(routineId, new Date(planned.nextRunAt!)))
+    return json({ routine: planned }, 202);
+  // Nobody will start it: its next regular time counts again.
+  await updateRoutine(guard.identity, agentId, routineId, {
+    schedule: planned.schedule,
+  });
+  return json(
+    {
+      error: "service_unavailable",
+      message: "Das hat gerade nicht geklappt. Versuch es gleich noch mal.",
+    },
+    503,
+  );
 }
 
 export async function DELETE(request: Request, context: Context) {

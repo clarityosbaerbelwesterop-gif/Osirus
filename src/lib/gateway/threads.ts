@@ -239,14 +239,16 @@ export function collapseRegenerations<
   },
 >(messages: readonly T[]) {
   // A bot's tool request or card is its own step, not an earlier draft: it
-  // stays. So does every message of its routines.
+  // stays. A routine's message is a turn of its own: it stays, and so does
+  // the answer before it.
   return messages.filter(
     (message, index) =>
       message.role !== "assistant" ||
       Boolean(message.toolRequest) ||
       Boolean(message.toolBundle) ||
       Boolean(message.routine) ||
-      messages[index + 1]?.role !== "assistant",
+      messages[index + 1]?.role !== "assistant" ||
+      Boolean(messages[index + 1]?.routine),
   );
 }
 

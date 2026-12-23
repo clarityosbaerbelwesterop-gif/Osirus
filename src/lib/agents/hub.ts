@@ -10,6 +10,8 @@ export type HubBot = {
   tier?: "top" | "balanced" | "fast";
   createdAt?: string;
   last?: { role: "user" | "assistant"; content: string; at: string };
+  /** The bot wrote first and the person has not seen it; its thread. */
+  unread?: { sessionId: string | null };
 };
 
 export type HubGroup = GroupChatSummary;
