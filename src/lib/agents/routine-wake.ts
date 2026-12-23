@@ -85,8 +85,14 @@ export async function wakeRoutine(
         await routineQueue().send(ROUTINE_TOPIC, message, {
           delaySeconds,
           retentionSeconds: delaySeconds + KEEP_SECONDS,
-          // One message per planned time, also when two requests plan it.
-          idempotencyKey: `${routine.id}:${at.toISOString()}${options.again ? `:${options.again}` : ""}`,
+          // One message per planned time, also when two requests plan it. Per
+          // version, because an older version's message may go with it.
+          idempotencyKey: [
+            routine.id,
+            at.toISOString(),
+            process.env.VERCEL_DEPLOYMENT_ID,
+            options.again,
+          ].join(":"),
         });
         return true;
       } catch (error) {
