@@ -1,27 +1,40 @@
-import { AHEAD_SCHEDULE } from "@/lib/agents/routine-wake";
+import { AHEAD_SCHEDULE, ROUTINE_TOPIC } from "@/lib/agents/routine-wake";
 
 export const dynamic = "force-dynamic";
 
-// Throwaway, never merged: lists this branch's schedules and starts one now.
+// Throwaway, never merged: makes this branch's schedule, starts it once now,
+// and with ?end=1 removes it again.
 export async function GET(request: Request) {
   if (process.env.VERCEL_ENV !== "preview")
     return new Response(null, { status: 404 });
   const headers = {
     authorization: `Bearer ${request.headers.get("x-vercel-oidc-token")}`,
+    "content-type": "application/json",
   };
   const base = "https://vercel-schedules.com/v1/schedules";
-  const listed = await fetch(base, { headers });
-  const list = await listed.text();
-  const run = await fetch(`${base}/${AHEAD_SCHEDULE}/invoke`, {
-    method: "POST",
-    headers,
-  });
+  const call = async (url: string, method: string, body?: unknown) => {
+    const answer = await fetch(url, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return `${answer.status} ${(await answer.text()).slice(0, 500)}`;
+  };
+  const one = `${base}/${AHEAD_SCHEDULE}`;
+  const end = new URL(request.url).searchParams.has("end");
+  const steps = end
+    ? [await call(one, "DELETE"), await call(base, "GET")]
+    : [
+        await call(base, "POST", {
+          name: AHEAD_SCHEDULE,
+          target: { topic: ROUTINE_TOPIC },
+          expression: { type: "cron", cron: "0 * * * *" },
+        }),
+        await call(`${one}/invoke`, "POST"),
+      ];
   return Response.json({
     at: new Date().toISOString(),
     by: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
-    listed: listed.status,
-    list: list.slice(0, 900),
-    run: run.status,
-    answer: (await run.text()).slice(0, 300),
+    steps,
   });
 }
