@@ -172,6 +172,8 @@ test("an approval can be taken back before anything runs, and the chat is free a
   await openSurface(page, "agents-tool-card");
   const card = page.getByRole("region", { name: "Freigabe" });
 
+  await card.getByLabel("Text").fill("Mittwoch passt mir besser.");
+
   // Act
   await card.getByRole("button", { name: "2 von 2 ausführen" }).click();
   await expect(card).toContainText("Geht gleich raus");
@@ -181,6 +183,10 @@ test("an approval can be taken back before anything runs, and the chat is free a
   // Assert
   await expect(card).toContainText("Eine Aktion wartet auf deine Freigabe");
   await expect(card.getByRole("button", { name: "Ausführen" })).toBeEnabled();
+  // The person's correction is still there.
+  await expect(card.getByLabel("Text")).toHaveValue(
+    "Mittwoch passt mir besser.",
+  );
   expect(undone).toEqual([
     {
       sessionId: SESSION,
