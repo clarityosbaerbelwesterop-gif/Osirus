@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { env } from "@/lib/env";
@@ -8,6 +7,10 @@ import {
   RateLimitError,
   RateLimitUnavailableError,
 } from "@/lib/security/rate-limit";
+import {
+  isSchedulerSecret,
+  suppliedSchedulerSecret,
+} from "@/lib/security/scheduler-secret";
 import {
   BACKGROUND_BUDGET,
   chainDecision,
@@ -34,14 +37,6 @@ export const maxDuration = 300;
 // authenticates on a shared secret instead, and refuses every request when
 // that secret is unset.
 
-const HEADER = "x-osirus-scheduler-secret";
-
-// Vercel Cron invokes with GET and cannot set a custom header; what it does
-// set is `Authorization: Bearer $CRON_SECRET`. The configuration sync writes
-// the same value to CRON_SECRET and OSIRUS_SCHEDULER_SECRET, so both forms
-// carry the same secret and neither widens who may call this route.
-const BEARER = /^Bearer\s+(.+)$/i;
-
 /** Bounded per invocation so one tick cannot monopolise a function slot. */
 const MAX_STAGES_PER_TICK = 12;
 
@@ -56,31 +51,12 @@ const MAX_STAGES_PER_TICK = 12;
 const PRODUCT_RETRY_HORIZON_MS = 5.25 * 60 * 60 * 1000;
 const MAX_RUNS_PER_TICK = 6;
 
-function matches(supplied: string, expected: string) {
-  const a = Buffer.from(supplied);
-  const b = Buffer.from(expected);
-  // timingSafeEqual throws on a length mismatch. Comparing the expected value
-  // with itself keeps the work constant so the rejection path does not run
-  // measurably faster than the accepting one.
-  if (a.length !== b.length) {
-    timingSafeEqual(b, b);
-    return false;
-  }
-  return timingSafeEqual(a, b);
-}
-
 /** The hourly pulse workflow sends a GitHub OIDC token in this header. */
 const OIDC_HEADER = "x-osirus-github-oidc";
 
 async function authorized(request: Request) {
-  const expected = env.OSIRUS_SCHEDULER_SECRET;
-  if (!expected) return false;
-
-  const header = request.headers.get(HEADER);
-  if (header) return matches(header, expected);
-
-  const bearer = BEARER.exec(request.headers.get("authorization") ?? "");
-  if (bearer?.[1]) return matches(bearer[1], expected);
+  const supplied = suppliedSchedulerSecret(request);
+  if (supplied) return isSchedulerSecret(supplied);
 
   // No shared secret: accept only a GitHub-signed token for this
   // repository's pulse workflow on main (see security/github-oidc.ts).

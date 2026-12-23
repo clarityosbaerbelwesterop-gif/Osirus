@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What starts a routine at its time: one delayed message for each planned time
-// ahead. The hourly schedule and the daily cron send them; a run never plans
+// ahead. The hourly call and the daily cron send them; a run never plans
 // the next one, because a message stays with the version that sent it.
 
 const world = vi.hoisted(() => ({
@@ -23,6 +23,10 @@ const world = vi.hoisted(() => ({
   retry: null as null | ((error: unknown) => unknown),
 }));
 
+const settings = vi.hoisted(() => ({
+  OSIRUS_SCHEDULER_SECRET: undefined as string | undefined,
+}));
+vi.mock("@/lib/env", () => ({ env: settings }));
 vi.mock("@vercel/queue", () => ({
   QueueClient: class {
     async send(topic: string, payload: unknown, options: never) {
@@ -49,9 +53,10 @@ vi.mock("../src/lib/agents/routine-run", () => ({
   },
 }));
 
-const { AHEAD_SCHEDULE, ROUTINE_TOPIC, armRoutines, wakeRoutine } =
+const { ROUTINE_TOPIC, armRoutines, wakeRoutine } =
   await import("../src/lib/agents/routine-wake");
 const { POST } = await import("../src/app/api/queues/bot-routines/route");
+const { GET } = await import("../src/app/api/scheduler/routines/route");
 
 const ROUTINE = "00000000-0000-4000-8000-00000000000a";
 // Monday, 7:00 in Berlin.
@@ -70,6 +75,7 @@ const delays = () => world.sent.map((entry) => entry.options.delaySeconds);
 
 beforeEach(() => {
   vi.stubEnv("VERCEL", "1");
+  settings.OSIRUS_SCHEDULER_SECRET = "hourly-secret";
   world.sent = [];
   world.broken = false;
   world.due = [];
@@ -178,18 +184,6 @@ describe("what a delivered message does", () => {
     await POST(new Request("https://osirus.test/api/queues/bot-routines"));
   });
 
-  it("plans the next three hours when it is the hourly schedule", async () => {
-    vi.useFakeTimers({ now });
-    world.due = [daily(today)];
-
-    await world.handler!({ name: AHEAD_SCHEDULE, source: "static" });
-    vi.useRealTimers();
-
-    expect(world.worked).toEqual([]);
-    // Today's time, not tomorrow's: the next runs of the schedule plan that.
-    expect(delays()).toEqual([30 * 60]);
-  });
-
   it("runs the routine and leaves the next times to the live version", async () => {
     world.outcome = { kind: "done", status: "completed" };
 
@@ -217,12 +211,51 @@ describe("what a delivered message does", () => {
   });
 });
 
-it("the platform's configuration names the schedule and the topic the code expects", () => {
-  const config = JSON.parse(readFileSync("vercel.json", "utf8"));
+describe("the hourly call", () => {
+  const call = (authorization?: string) =>
+    GET(
+      new Request("https://osirus.test/api/scheduler/routines", {
+        headers: authorization ? { authorization } : {},
+      }),
+    );
 
-  expect(config.schedules[AHEAD_SCHEDULE].topic).toBe(ROUTINE_TOPIC);
-  expect(
-    config.functions["src/app/api/queues/bot-routines/route.ts"]
-      .experimentalTriggers[0].topic,
-  ).toBe(ROUTINE_TOPIC);
+  it("plans the next three hours", async () => {
+    vi.useFakeTimers({ now });
+    world.due = [daily(today)];
+
+    const response = await call("Bearer hourly-secret");
+    vi.useRealTimers();
+
+    expect(await response.json()).toEqual({ armed: 1 });
+    // Today's time, not tomorrow's: a later call plans that.
+    expect(delays()).toEqual([30 * 60]);
+  });
+
+  it("does nothing without the secret", async () => {
+    world.due = [daily(today)];
+
+    expect((await call()).status).toBe(401);
+    expect((await call("Bearer something-else")).status).toBe(401);
+    expect(world.sent).toEqual([]);
+  });
+
+  it("stays closed while no secret is configured", async () => {
+    settings.OSIRUS_SCHEDULER_SECRET = undefined;
+
+    expect((await call("Bearer undefined")).status).toBe(401);
+  });
+
+  it("is set up in the platform's configuration, like the queue's topic", () => {
+    const config = JSON.parse(readFileSync("vercel.json", "utf8"));
+
+    expect(config.schedules["bot-routines-ahead"]).toEqual({
+      schedule: "0 * * * *",
+      path: "/api/scheduler/routines",
+      requestMethod: "GET",
+    });
+    expect(
+      config.functions["src/app/api/queues/bot-routines/route.ts"]
+        .experimentalTriggers[0].topic,
+    ).toBe(ROUTINE_TOPIC);
+  });
 });

@@ -30,7 +30,8 @@
   "schedules": {
     "bot-routines-ahead": {
       "schedule": "0 * * * *",
-      "topic": "bot-routines"
+      "path": "/api/scheduler/routines",
+      "requestMethod": "GET"
     }
   },
   "crons": [

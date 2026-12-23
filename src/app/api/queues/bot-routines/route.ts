@@ -1,17 +1,12 @@
 import { workRoutine } from "@/lib/agents/routine-run";
-import {
-  AHEAD_SCHEDULE,
-  armNextHours,
-  routineQueue,
-  type RoutineMessage,
-} from "@/lib/agents/routine-wake";
+import { routineQueue, type RoutineMessage } from "@/lib/agents/routine-wake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// The platform's queue calls this at a routine's time, and once an hour for
-// the hourly schedule (vercel.json names the topic and the schedule). The route is not reachable from outside. Whoever calls it can only
+// The platform's queue calls this at a routine's time (vercel.json names the
+// topic). The route is not reachable from outside. Whoever calls it can only
 // ask to look at one routine; whether that routine is due, and whose it is,
 // is decided by the database (routine-store.ts claimRoutine).
 
@@ -27,14 +22,8 @@ class ComeBack extends Error {
 let handler: ((request: Request) => Promise<Response>) | null = null;
 
 export function POST(request: Request) {
-  handler ??= routineQueue().handleCallback<
-    Partial<RoutineMessage> & { name?: string }
-  >(
+  handler ??= routineQueue().handleCallback<RoutineMessage>(
     async (message) => {
-      if (message?.name === AHEAD_SCHEDULE) {
-        await armNextHours();
-        return;
-      }
       const id = message?.routineId;
       if (typeof id !== "string" || !UUID.test(id)) return;
       const outcome = await workRoutine(id);

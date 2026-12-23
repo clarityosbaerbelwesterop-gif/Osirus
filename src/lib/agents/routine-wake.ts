@@ -13,14 +13,13 @@ import { routinesDueBy } from "./routine-store";
 // A message is delivered to the version of Osirus that sent it, and is gone
 // when the platform deletes that version, which it does after a few newer
 // ones. So a run never plans the next one: such a chain would stay with an old
-// version or end with it. An hourly schedule (vercel.json), always delivered
-// to the live version, plans the next hours instead, so a new version takes
-// over within the hour. The daily cron plans a whole day, in case the schedule
-// ever stops. Planning a time twice does no harm.
+// version or end with it. An hourly call (vercel.json), always to the live
+// version, plans the next hours instead, so a new version takes over within
+// the hour. It is a plain call and not a queue message, because a schedule's
+// message did not reach the queue in our region. The daily cron plans a whole
+// day, in case the hourly call ever stops. Planning a time twice does no harm.
 
 export const ROUTINE_TOPIC = "bot-routines";
-/** The name of the hourly schedule in vercel.json. */
-export const AHEAD_SCHEDULE = "bot-routines-ahead";
 const HOUR_MS = 60 * 60 * 1000;
 /** The hour until its next run, its delay of up to 15 minutes, and a spare. */
 const HOURLY_HORIZON_MS = 3 * HOUR_MS;
@@ -122,7 +121,7 @@ async function arm(now: Date, horizonMs: number, again?: string) {
   return armed;
 }
 
-/** The hourly schedule. What this version already planned is not sent twice. */
+/** The hourly call. What this version already planned is not sent twice. */
 export const armNextHours = (now = new Date()) => arm(now, HOURLY_HORIZON_MS);
 
 /** The daily cron. Sends everything once more, in case a message got lost. */
