@@ -1,5 +1,6 @@
 import "server-only";
 import { querySystem } from "@/lib/db/client";
+import { unoRouterOnly } from "@/lib/env";
 import { ownerEmailList } from "@/lib/gateway/owners";
 import {
   daysOfCreditLeft,
@@ -155,6 +156,8 @@ const ceilTo = (value: number, step: number) =>
   Math.ceil(value / step - 1e-9) * step;
 
 export type Economics = {
+  /** UnoRouter is the only model source: OpenRouter's figures are left out. */
+  unoRouterOnly: boolean;
   /** The models' share of the last 30 days' payments, and where it went. */
   funding: import("./provider-funding").FundingSummary | null;
   plans: Array<{
@@ -250,6 +253,8 @@ export async function economicsOverview(): Promise<Economics> {
       priceEur: BILLING_CONFIG.plans[plan].monthlyPriceEur,
     })),
     ...flow,
+    /** OpenRouter is out of use: its rows would only ask for a key. */
+    unoRouterOnly: unoRouterOnly(),
     credit,
     spentWeekUsd,
     spentMonthUsd,

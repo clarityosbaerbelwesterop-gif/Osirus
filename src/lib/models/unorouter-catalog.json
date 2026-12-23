@@ -1,35 +1,11 @@
 {
-  "capturedAt": "2026-12-08",
+  "capturedAt": "2026-12-23",
   "source": "https://api.unorouter.com/api/pricing/catalog",
   "note": "Public catalog snapshot (scripts/sync-unorouter-catalog.mjs). Which ids the deployment key may call is not in this file.",
   "models": [
     {
       "id": "absolutereality:free",
       "vendor": "AI Horde",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "agnes-image-2.0-flash:free",
-      "vendor": "Agnes AI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "agnes-image-2.1-flash:free",
-      "vendor": "Agnes AI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "agnes-image-2.5-flash:free",
-      "vendor": "Agnes AI",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
@@ -52,15 +28,6 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "allam-2-7b:free",
-      "vendor": "SDAIA",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
       "id": "amponyxl:free",
       "vendor": "AI Horde",
       "online": true,
@@ -77,16 +44,8 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "anything-xl",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "autismmix-sdxl",
-      "vendor": "Runware",
+      "id": "aura-1:free",
+      "vendor": "Deepgram",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
@@ -97,18 +56,49 @@
       "vendor": "Reflection AI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.8,
-      "outputPerMillionUsd": 2.4,
+      "inputPerMillionUsd": 0.28972,
+      "outputPerMillionUsd": 0.86916,
       "dataProtection": "consent"
+    },
+    {
+      "id": "bge-base-en-v1.5:free",
+      "vendor": "BAAI",
+      "online": true,
+      "chat": false,
+      "inputPerMillionUsd": 0,
+      "outputPerMillionUsd": 0
+    },
+    {
+      "id": "bge-large-en-v1.5:free",
+      "vendor": "BAAI",
+      "online": true,
+      "chat": false,
+      "inputPerMillionUsd": 0,
+      "outputPerMillionUsd": 0
+    },
+    {
+      "id": "bge-small-en-v1.5:free",
+      "vendor": "BAAI",
+      "online": true,
+      "chat": false,
+      "inputPerMillionUsd": 0,
+      "outputPerMillionUsd": 0
     },
     {
       "id": "claude-fable-5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 5.25,
-      "outputPerMillionUsd": 26.25,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 7.544,
+      "outputPerMillionUsd": 37.72,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-2-claude-fable-5",
+          "input": 7.544,
+          "output": 37.72
+        }
+      ]
     },
     {
       "id": "claude-fable-5.1",
@@ -117,33 +107,64 @@
       "chat": true,
       "inputPerMillionUsd": 10,
       "outputPerMillionUsd": 50,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "Claude-MAX-cent-claude-fable-5.1",
+          "input": 10,
+          "output": 50
+        }
+      ]
     },
     {
       "id": "claude-fable-5.2",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 3.3552,
-      "outputPerMillionUsd": 16.776,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 3.936,
+      "outputPerMillionUsd": 19.68,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-fable-5.2",
+          "input": 3.936,
+          "output": 19.68
+        },
+        {
+          "group": "CC-duck-2-claude-fable-5.2",
+          "input": 6.0352,
+          "output": 30.176
+        }
+      ]
     },
     {
       "id": "claude-haiku-4-5-20251001",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.447,
-      "outputPerMillionUsd": 2.235,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 0.492,
+      "outputPerMillionUsd": 2.46,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-haiku-4-5-20251001",
+          "input": 0.492,
+          "output": 2.46
+        },
+        {
+          "group": "CC-duck-2-claude-haiku-4-5-20251001",
+          "input": 0.7544,
+          "output": 3.772
+        }
+      ]
     },
     {
       "id": "claude-haiku-5-5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.0504,
-      "outputPerMillionUsd": 0.252,
+      "inputPerMillionUsd": 0.04703,
+      "outputPerMillionUsd": 0.23515,
       "dataProtection": "consent"
     },
     {
@@ -160,44 +181,8 @@
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.1175,
-      "outputPerMillionUsd": 5.5875,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "claude-opus-4-5-thinking",
-      "vendor": "Anthropic",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 2.235,
-      "outputPerMillionUsd": 11.175,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "claude-opus-4-6-thinking",
-      "vendor": "Anthropic",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 2.235,
-      "outputPerMillionUsd": 11.175,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "claude-opus-4-7-thinking",
-      "vendor": "Anthropic",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.7825,
-      "outputPerMillionUsd": 3.9125,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "claude-opus-4-8-thinking",
-      "vendor": "Anthropic",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 3.5,
-      "outputPerMillionUsd": 17.5,
+      "inputPerMillionUsd": 3.15,
+      "outputPerMillionUsd": 15.75,
       "dataProtection": "consent"
     },
     {
@@ -205,80 +190,124 @@
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 5,
-      "outputPerMillionUsd": 25,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 2.46,
+      "outputPerMillionUsd": 12.3,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-opus-4.6",
+          "input": 2.46,
+          "output": 12.3
+        },
+        {
+          "group": "CC-duck-2-claude-opus-4.6",
+          "input": 3.772,
+          "output": 18.86
+        }
+      ]
     },
     {
       "id": "claude-opus-4.7",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.1175,
-      "outputPerMillionUsd": 5.5875,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 2.46,
+      "outputPerMillionUsd": 12.3,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-opus-4.7",
+          "input": 2.46,
+          "output": 12.3
+        },
+        {
+          "group": "CC-duck-2-claude-opus-4.7",
+          "input": 3.772,
+          "output": 18.86
+        }
+      ]
     },
     {
       "id": "claude-opus-4.8",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 5,
-      "outputPerMillionUsd": 25,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 2.46,
+      "outputPerMillionUsd": 12.3,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-opus-4.8",
+          "input": 2.46,
+          "output": 12.3
+        },
+        {
+          "group": "CC-duck-2-claude-opus-4.8",
+          "input": 3.772,
+          "output": 18.86
+        }
+      ]
     },
     {
       "id": "claude-opus-5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 2.58,
-      "outputPerMillionUsd": 12.9,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 2.46,
+      "outputPerMillionUsd": 12.3,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-opus-5",
+          "input": 2.46,
+          "output": 12.3
+        },
+        {
+          "group": "CC-duck-2-claude-opus-5",
+          "input": 3.772,
+          "output": 18.86
+        }
+      ]
     },
     {
-      "id": "claude-opus-5-thinking",
+      "id": "claude-opus-5-6",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 3.5,
-      "outputPerMillionUsd": 17.5,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 1.968,
+      "outputPerMillionUsd": 9.84,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-opus-5-6",
+          "input": 1.968,
+          "output": 9.84
+        }
+      ]
     },
     {
       "id": "claude-opus-5.5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.894,
-      "outputPerMillionUsd": 4.47,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "claude-sonnet-4-5-thinking",
-      "vendor": "Anthropic",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 1.341,
-      "outputPerMillionUsd": 6.705,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "claude-sonnet-4-6-thinking",
-      "vendor": "Anthropic",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 1.341,
-      "outputPerMillionUsd": 6.705,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 1.968,
+      "outputPerMillionUsd": 9.84,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-opus-5.5",
+          "input": 1.968,
+          "output": 9.84
+        }
+      ]
     },
     {
       "id": "claude-sonnet-4.5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.26,
-      "outputPerMillionUsd": 6.3,
+      "inputPerMillionUsd": 2.1,
+      "outputPerMillionUsd": 10.5,
       "dataProtection": "consent"
     },
     {
@@ -286,70 +315,93 @@
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 3,
-      "outputPerMillionUsd": 15,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 1.476,
+      "outputPerMillionUsd": 7.38,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-sonnet-4.6",
+          "input": 1.476,
+          "output": 7.38
+        },
+        {
+          "group": "CC-duck-2-claude-sonnet-4.6",
+          "input": 2.2632,
+          "output": 11.316
+        }
+      ]
     },
     {
       "id": "claude-sonnet-5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 2,
-      "outputPerMillionUsd": 10,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 0.984,
+      "outputPerMillionUsd": 4.92,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-sonnet-5",
+          "input": 0.984,
+          "output": 4.92
+        },
+        {
+          "group": "CC-duck-2-claude-sonnet-5",
+          "input": 1.5088,
+          "output": 7.544
+        }
+      ]
     },
     {
       "id": "claude-sonnet-5-5",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.447,
-      "outputPerMillionUsd": 2.235,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 0.984,
+      "outputPerMillionUsd": 4.92,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-sonnet-5-5",
+          "input": 0.984,
+          "output": 4.92
+        },
+        {
+          "group": "CC-duck-2-claude-sonnet-5-5",
+          "input": 1.5088,
+          "output": 7.544
+        }
+      ]
     },
     {
-      "id": "claude-sonnet-5-thinking",
+      "id": "claude-sonnet-5-6",
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.4,
-      "outputPerMillionUsd": 7,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 0.984,
+      "outputPerMillionUsd": 4.92,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CC-duck-claude-sonnet-5-6",
+          "input": 0.984,
+          "output": 4.92
+        },
+        {
+          "group": "CC-duck-2-claude-sonnet-5-6",
+          "input": 1.5088,
+          "output": 7.544
+        }
+      ]
     },
     {
-      "id": "codestral-latest:free",
-      "vendor": "Mistral",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "command-a-plus-05-2026:free",
+      "id": "cohere-command-a:free",
       "vendor": "Cohere",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "custom-civitai",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "cyberrealistic-pony",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
+      "dataProtection": "consent"
     },
     {
       "id": "cyberrealistic-pony:free",
@@ -364,8 +416,8 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.533328,
-      "outputPerMillionUsd": 1.99998,
+      "inputPerMillionUsd": 0.579456,
+      "outputPerMillionUsd": 2.17296,
       "dataProtection": "consent"
     },
     {
@@ -373,8 +425,8 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.186,
-      "outputPerMillionUsd": 0.7068,
+      "inputPerMillionUsd": 0.160275,
+      "outputPerMillionUsd": 0.609045,
       "dataProtection": "consent"
     },
     {
@@ -382,8 +434,8 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.54,
-      "outputPerMillionUsd": 1.999998,
+      "inputPerMillionUsd": 0.58671,
+      "outputPerMillionUsd": 2.172998,
       "dataProtection": "consent"
     },
     {
@@ -391,8 +443,8 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.059766,
-      "outputPerMillionUsd": 0.119532,
+      "inputPerMillionUsd": 0.034986,
+      "outputPerMillionUsd": 0.069972,
       "dataProtection": "consent"
     },
     {
@@ -400,17 +452,8 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.059402,
-      "outputPerMillionUsd": 0.118804,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "deepseek-v4-flash:free",
-      "vendor": "DeepSeek",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
+      "inputPerMillionUsd": 0.042,
+      "outputPerMillionUsd": 0.084,
       "dataProtection": "consent"
     },
     {
@@ -420,15 +463,22 @@
       "chat": true,
       "inputPerMillionUsd": 1.74,
       "outputPerMillionUsd": 3.48,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "deepseek-cent-deepseek-v4-pro",
+          "input": 1.74,
+          "output": 3.48
+        }
+      ]
     },
     {
       "id": "deepseek-v4-pro-0813",
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.592152,
-      "outputPerMillionUsd": 1.776456,
+      "inputPerMillionUsd": 0.420024,
+      "outputPerMillionUsd": 1.260072,
       "dataProtection": "consent"
     },
     {
@@ -436,8 +486,8 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.015214,
-      "outputPerMillionUsd": 0.060858,
+      "inputPerMillionUsd": 0.010433,
+      "outputPerMillionUsd": 0.03531,
       "dataProtection": "consent"
     },
     {
@@ -445,47 +495,22 @@
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.017992,
-      "outputPerMillionUsd": 0.071968,
+      "inputPerMillionUsd": 0.00837,
+      "outputPerMillionUsd": 0.03348,
       "dataProtection": "consent"
     },
     {
-      "id": "deepseek-v4.1-flash:free",
+      "id": "deepseek-v4.1-flash-1214",
       "vendor": "DeepSeek",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 0.006003,
+      "outputPerMillionUsd": 0.02001,
+      "dataProtection": "consent"
     },
     {
       "id": "deliberate:free",
       "vendor": "AI Horde",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "dots-3-note-preview:free",
-      "vendor": "Dots Studio",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "dreamshaper-v8",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "dreamshaper-xl",
-      "vendor": "Runware",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
@@ -500,8 +525,8 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "epicrealism",
-      "vendor": "Runware",
+      "id": "embeddinggemma-300m:free",
+      "vendor": "Google",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
@@ -509,7 +534,7 @@
     },
     {
       "id": "ergo-1.0",
-      "vendor": "Unknown",
+      "vendor": "Amazon",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0.8,
@@ -517,82 +542,8 @@
       "dataProtection": "consent"
     },
     {
-      "id": "ernie-5.5-flash-preview:free",
-      "vendor": "Baidu",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
       "id": "flat-2d-animerge:free",
       "vendor": "AI Horde",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flint-v1.0:free",
-      "vendor": "Recursive",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "flux-1-dev-runware",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flux.2-dev",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flux.2-flex",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flux.2-klein-4b",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flux.2-klein-9b",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flux.2-max",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "flux.2-pro",
-      "vendor": "Runware",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
@@ -607,6 +558,14 @@
       "outputPerMillionUsd": 0
     },
     {
+      "id": "gemini-2.5-flash",
+      "vendor": "Google",
+      "online": true,
+      "chat": false,
+      "inputPerMillionUsd": 0.294,
+      "outputPerMillionUsd": 2.44999
+    },
+    {
       "id": "gemini-2.5-flash:free",
       "vendor": "Google",
       "online": true,
@@ -615,21 +574,12 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "gemini-2.5-pro",
-      "vendor": "Google",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.6,
-      "outputPerMillionUsd": 4.8,
-      "dataProtection": "consent"
-    },
-    {
       "id": "gemini-3-flash",
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.0894,
-      "outputPerMillionUsd": 0.5364,
+      "inputPerMillionUsd": 0.14,
+      "outputPerMillionUsd": 0.84,
       "dataProtection": "consent"
     },
     {
@@ -642,20 +592,48 @@
       "dataProtection": "consent"
     },
     {
-      "id": "gemini-3-pro",
+      "id": "gemini-3.1-flash-lite:free",
       "vendor": "Google",
       "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 1.5,
-      "outputPerMillionUsd": 9
+      "chat": true,
+      "inputPerMillionUsd": 0,
+      "outputPerMillionUsd": 0,
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gem1-gemini-3.1-flash-lite-2-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem1-gemini-3.1-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem2-gemini-3.1-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem3-gemini-3.1-flash-lite-2-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem3-gemini-3.1-flash-lite-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemini-3.1-pro",
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.48,
-      "outputPerMillionUsd": 2.88,
+      "inputPerMillionUsd": 0.4894,
+      "outputPerMillionUsd": 2.9364,
       "dataProtection": "consent"
     },
     {
@@ -663,8 +641,8 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.2682,
-      "outputPerMillionUsd": 1.6092,
+      "inputPerMillionUsd": 0.42,
+      "outputPerMillionUsd": 2.52,
       "dataProtection": "consent"
     },
     {
@@ -674,7 +652,84 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gem1-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem3-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem4-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm1-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm10-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm11-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm12-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm2-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm3-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm4-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm5-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm6-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm7-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm8-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm9-gemini-3.5-flash-lite-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemini-3.6-flash:free",
@@ -683,16 +738,59 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "gemini-3.7-flash",
-      "vendor": "Google",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.1341,
-      "outputPerMillionUsd": 0.6705,
-      "dataProtection": "consent"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gm1-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm10-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm11-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm12-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm3-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm4-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm6-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm7-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm8-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gm9-gemini-3.6-flash-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemini-3.8-flash",
@@ -704,21 +802,12 @@
       "dataProtection": "consent"
     },
     {
-      "id": "gemini-3.8-flash:free",
-      "vendor": "Google",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
       "id": "gemini-4-argon",
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.48,
-      "outputPerMillionUsd": 2.4,
+      "inputPerMillionUsd": 0.792,
+      "outputPerMillionUsd": 3.96,
       "dataProtection": "consent"
     },
     {
@@ -726,8 +815,17 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.4,
-      "outputPerMillionUsd": 7,
+      "inputPerMillionUsd": 1.08,
+      "outputPerMillionUsd": 5.4,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "gemini-4-helium",
+      "vendor": "Google",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.299217,
+      "outputPerMillionUsd": 1.532589,
       "dataProtection": "consent"
     },
     {
@@ -735,50 +833,56 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.34425,
-      "outputPerMillionUsd": 1.72125,
-      "dataProtection": "consent"
+      "inputPerMillionUsd": 0.675,
+      "outputPerMillionUsd": 3.375,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "Gemini-aigc1-gemini-4-hydrogen",
+          "input": 0.675,
+          "output": 3.375
+        }
+      ]
     },
     {
       "id": "gemini-4-neon",
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.81,
-      "outputPerMillionUsd": 4.05,
+      "inputPerMillionUsd": 0.537,
+      "outputPerMillionUsd": 2.685,
       "dataProtection": "consent"
     },
     {
-      "id": "gemini-embedding-001",
+      "id": "gemini-flash-lite-latest:free",
       "vendor": "Google",
       "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0.13236,
-      "outputPerMillionUsd": 0.13236
-    },
-    {
-      "id": "gemini-embedding-001:free",
-      "vendor": "Google",
-      "online": true,
-      "chat": false,
+      "chat": true,
       "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "gemini-embedding-2",
-      "vendor": "Google",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0.17648,
-      "outputPerMillionUsd": 0.17648
-    },
-    {
-      "id": "gemini-embedding-2:free",
-      "vendor": "Google",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
+      "outputPerMillionUsd": 0,
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gem1-gemini-flash-lite-latest-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem2-gemini-flash-lite-latest-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem3-gemini-flash-lite-latest-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem4-gemini-flash-lite-latest-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemini-nano-banana-2.1",
@@ -789,22 +893,50 @@
       "outputPerMillionUsd": 0
     },
     {
+      "id": "gemini-robotics-er-2-preview:free",
+      "vendor": "Google",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0,
+      "outputPerMillionUsd": 0,
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gem1-gemini-robotics-er-2-preview-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "gem3-gemini-robotics-er-2-preview-free",
+          "input": null,
+          "output": null
+        }
+      ]
+    },
+    {
       "id": "gemma-4-12b:free",
       "vendor": "Google",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "clean"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "mun1-gemma-4-12b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
-      "id": "gemma-4-26b-a4b-it-chimerax:free",
+      "id": "gemma-4-26b",
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 0.166168,
+      "outputPerMillionUsd": 0.564971,
+      "dataProtection": "consent"
     },
     {
       "id": "gemma-4-26b-a4b-it-darksoul:free",
@@ -813,7 +945,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "rtw1-gemma-4-26b-a4b-it-darksoul-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemma-4-26b-a4b-it-luminous:free",
@@ -822,7 +961,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "rtw1-gemma-4-26b-a4b-it-luminous-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemma-4-26b-a4b-it-meromero:free",
@@ -831,7 +977,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "rtw1-gemma-4-26b-a4b-it-meromero-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemma-4-26b-a4b-it-moonlight:free",
@@ -840,7 +993,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "rtw1-gemma-4-26b-a4b-it-moonlight-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gemma-4-26b:free",
@@ -852,13 +1012,29 @@
       "dataProtection": "consent"
     },
     {
+      "id": "gemma-4-31b",
+      "vendor": "Google",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.253383,
+      "outputPerMillionUsd": 0.630214,
+      "dataProtection": "consent"
+    },
+    {
       "id": "gemma-4-31b:free",
       "vendor": "Google",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gem2-gemma-4-31b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "glm-4.5-flash:free",
@@ -874,17 +1050,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.1644,
-      "outputPerMillionUsd": 0.602805,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "glm-4.6v-flash:free",
-      "vendor": "Zhipu",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
+      "inputPerMillionUsd": 0.24966,
+      "outputPerMillionUsd": 0.915428,
       "dataProtection": "consent"
     },
     {
@@ -892,8 +1059,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.03492,
-      "outputPerMillionUsd": 0.128041,
+      "inputPerMillionUsd": 0.22158,
+      "outputPerMillionUsd": 0.812467,
       "dataProtection": "consent"
     },
     {
@@ -901,8 +1068,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.032451,
-      "outputPerMillionUsd": 0.214555,
+      "inputPerMillionUsd": 0.030318,
+      "outputPerMillionUsd": 0.200452,
       "dataProtection": "consent"
     },
     {
@@ -919,8 +1086,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.03492,
-      "outputPerMillionUsd": 0.128041,
+      "inputPerMillionUsd": 0.22158,
+      "outputPerMillionUsd": 0.812467,
       "dataProtection": "consent"
     },
     {
@@ -928,8 +1095,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.218405,
-      "outputPerMillionUsd": 0.724187,
+      "inputPerMillionUsd": 0.42465,
+      "outputPerMillionUsd": 1.408054,
       "dataProtection": "consent"
     },
     {
@@ -937,8 +1104,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.38626,
-      "outputPerMillionUsd": 1.213977,
+      "inputPerMillionUsd": 2.58594,
+      "outputPerMillionUsd": 8.127351,
       "dataProtection": "consent"
     },
     {
@@ -946,8 +1113,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.72002,
-      "outputPerMillionUsd": 2.262951,
+      "inputPerMillionUsd": 1.32748,
+      "outputPerMillionUsd": 4.172137,
       "dataProtection": "consent"
     },
     {
@@ -955,8 +1122,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.30366,
-      "outputPerMillionUsd": 0.954373,
+      "inputPerMillionUsd": 0.25144,
+      "outputPerMillionUsd": 0.790251,
       "dataProtection": "consent"
     },
     {
@@ -964,8 +1131,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.016486,
-      "outputPerMillionUsd": 0.052457,
+      "inputPerMillionUsd": 0.010087,
+      "outputPerMillionUsd": 0.04585,
       "dataProtection": "consent"
     },
     {
@@ -978,12 +1145,21 @@
       "dataProtection": "consent"
     },
     {
+      "id": "glm-5.3-flashx",
+      "vendor": "Zhipu",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.37,
+      "outputPerMillionUsd": 1.250008,
+      "dataProtection": "consent"
+    },
+    {
       "id": "glm-5.4",
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.23814,
-      "outputPerMillionUsd": 0.74845,
+      "inputPerMillionUsd": 0.16002,
+      "outputPerMillionUsd": 0.502927,
       "dataProtection": "consent"
     },
     {
@@ -1002,51 +1178,35 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "kbd2-gpt-4.1-mini-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
-      "id": "gpt-4o-image",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 26.25,
-      "outputPerMillionUsd": 105
-    },
-    {
-      "id": "gpt-4o-mini:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "gpt-4o:free",
+      "id": "gpt-4.1:free",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "gpt-5-mini:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "gpt-5-nano:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "kbd1-gpt-4.1-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "kbd2-gpt-4.1-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gpt-5.4-mini:free",
@@ -1071,44 +1231,87 @@
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.0384,
-      "outputPerMillionUsd": 0.2304,
-      "dataProtection": "clean"
+      "inputPerMillionUsd": 0.03936,
+      "outputPerMillionUsd": 0.23616,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CX-Sale-duck-gpt-5.6-luna",
+          "input": 0.03936,
+          "output": 0.23616
+        },
+        {
+          "group": "CX-duck-gpt-5.6-luna",
+          "input": 0.10496,
+          "output": 0.62976
+        }
+      ]
     },
     {
       "id": "gpt-5.6-sol",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.864,
-      "outputPerMillionUsd": 5.184,
-      "dataProtection": "clean"
+      "inputPerMillionUsd": 1.08,
+      "outputPerMillionUsd": 6.48,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CX-Sale-duck-gpt-5.6-sol",
+          "input": 1.08,
+          "output": 6.48
+        },
+        {
+          "group": "CX-duck-gpt-5.6-sol",
+          "input": 2.88,
+          "output": 17.28
+        }
+      ]
     },
     {
       "id": "gpt-5.6-terra",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.384,
-      "outputPerMillionUsd": 2.304,
-      "dataProtection": "clean"
+      "inputPerMillionUsd": 0.3936,
+      "outputPerMillionUsd": 2.3616,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CX-Sale-duck-gpt-5.6-terra",
+          "input": 0.3936,
+          "output": 2.3616
+        }
+      ]
     },
     {
       "id": "gpt-6-astra",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.92,
-      "outputPerMillionUsd": 9.6,
-      "dataProtection": "clean"
+      "inputPerMillionUsd": 1.968,
+      "outputPerMillionUsd": 9.84,
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CX-Sale-duck-gpt-6-astra",
+          "input": 1.968,
+          "output": 9.84
+        },
+        {
+          "group": "CX-duck-gpt-6-astra",
+          "input": 5.248,
+          "output": 26.24
+        }
+      ]
     },
     {
       "id": "gpt-6-luna",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.0546,
-      "outputPerMillionUsd": 0.273,
+      "inputPerMillionUsd": 0.043,
+      "outputPerMillionUsd": 0.215,
       "dataProtection": "consent"
     },
     {
@@ -1127,7 +1330,19 @@
       "chat": true,
       "inputPerMillionUsd": 0.42,
       "outputPerMillionUsd": 2.1,
-      "dataProtection": "clean"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CX-Sale-duck-gpt-6-sol",
+          "input": 0.42,
+          "output": 2.1
+        },
+        {
+          "group": "CX-duck-gpt-6-sol",
+          "input": 1.12,
+          "output": 5.6
+        }
+      ]
     },
     {
       "id": "gpt-6:free",
@@ -1136,7 +1351,19 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "cga1-gpt-6-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "cga2-gpt-6-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gpt-6.1-sol",
@@ -1145,33 +1372,90 @@
       "chat": true,
       "inputPerMillionUsd": 0.42,
       "outputPerMillionUsd": 2.1,
-      "dataProtection": "clean"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "CX-Sale-duck-gpt-6.1-sol",
+          "input": 0.42,
+          "output": 2.1
+        },
+        {
+          "group": "CX-duck-gpt-6.1-sol",
+          "input": 1.12,
+          "output": 5.6
+        }
+      ]
     },
     {
       "id": "gpt-6.2-astra",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.1792,
-      "outputPerMillionUsd": 0.896,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 0.572,
+      "outputPerMillionUsd": 2.86,
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "CX-cent-2-gpt-6.2-astra",
+          "input": 0.572,
+          "output": 2.86
+        },
+        {
+          "group": "gpt-pro-cent-gpt-6.2-astra",
+          "input": 0.9784,
+          "output": 4.892
+        },
+        {
+          "group": "gpt-ultra-cent-gpt-6.2-astra",
+          "input": 2.4472,
+          "output": 12.236
+        },
+        {
+          "group": "gpt-pro-fast-cent-gpt-6.2-astra",
+          "input": 3.9152,
+          "output": 19.576
+        }
+      ]
     },
     {
       "id": "gpt-6.2-sol",
       "vendor": "OpenAI",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.0672,
-      "outputPerMillionUsd": 0.336,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 0.143,
+      "outputPerMillionUsd": 0.715,
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "CX-cent-2-gpt-6.2-sol",
+          "input": 0.143,
+          "output": 0.715
+        },
+        {
+          "group": "gpt-pro-cent-gpt-6.2-sol",
+          "input": 0.2446,
+          "output": 1.223
+        },
+        {
+          "group": "gpt-ultra-cent-gpt-6.2-sol",
+          "input": 0.6118,
+          "output": 3.059
+        },
+        {
+          "group": "gpt-pro-fast-cent-gpt-6.2-sol",
+          "input": 0.9788,
+          "output": 4.894
+        }
+      ]
     },
     {
-      "id": "gpt-image-1",
+      "id": "gpt-6.3-astra",
       "vendor": "OpenAI",
       "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 1.4,
-      "outputPerMillionUsd": 2.8
+      "chat": true,
+      "inputPerMillionUsd": 0.288,
+      "outputPerMillionUsd": 1.44,
+      "dataProtection": "consent"
     },
     {
       "id": "gpt-image-2",
@@ -1212,7 +1496,7 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "consent"
     },
     {
       "id": "gpt-oss-20b:free",
@@ -1221,7 +1505,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gq1-gpt-oss-20b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "gpt-oss-safeguard-20b:free",
@@ -1230,7 +1521,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "gq1-gpt-oss-safeguard-20b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "granite-4.0-micro:free",
@@ -1242,22 +1540,20 @@
       "dataProtection": "consent"
     },
     {
-      "id": "grok-4.1-fast",
-      "vendor": "xAI",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.0447,
-      "outputPerMillionUsd": 0.11175,
-      "dataProtection": "consent"
-    },
-    {
       "id": "grok-4.5",
       "vendor": "xAI",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0.1,
       "outputPerMillionUsd": 0.3,
-      "dataProtection": "clean"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "Grok-Build-duck-grok-4.5",
+          "input": 0.1,
+          "output": 0.3
+        }
+      ]
     },
     {
       "id": "grok-4.6",
@@ -1266,7 +1562,14 @@
       "chat": true,
       "inputPerMillionUsd": 0.1,
       "outputPerMillionUsd": 0.3,
-      "dataProtection": "clean"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "Grok-Build-duck-grok-4.6",
+          "input": 0.1,
+          "output": 0.3
+        }
+      ]
     },
     {
       "id": "grok-4.7",
@@ -1275,49 +1578,22 @@
       "chat": true,
       "inputPerMillionUsd": 0.1,
       "outputPerMillionUsd": 0.3,
-      "dataProtection": "clean"
-    },
-    {
-      "id": "grok-video-3",
-      "vendor": "xAI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "hassaku-xl-illustrious",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "hy3",
-      "vendor": "Tencent",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.14,
-      "outputPerMillionUsd": 0.580006,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "hy3:free",
-      "vendor": "Tencent",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "Grok-Build-duck-grok-4.7",
+          "input": 0.1,
+          "output": 0.3
+        }
+      ]
     },
     {
       "id": "hy4",
       "vendor": "Tencent",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.78004,
-      "outputPerMillionUsd": 2.339185,
+      "inputPerMillionUsd": 0.7506,
+      "outputPerMillionUsd": 2.250899,
       "dataProtection": "consent"
     },
     {
@@ -1385,78 +1661,6 @@
     {
       "id": "index-translate-9b:free",
       "vendor": "Bilibili",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "intern-s1-mini:free",
-      "vendor": "InternLM",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "intern-s1-pro:free",
-      "vendor": "InternLM",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "intern-s1:free",
-      "vendor": "InternLM",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "intern-s2-preview-35b:free",
-      "vendor": "InternLM",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "intern-s2-preview-397b:free",
-      "vendor": "InternLM",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "intern-s2:free",
-      "vendor": "InternLM",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "ising-calibration-1.5-31b:free",
-      "vendor": "NVIDIA",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "jais-3-mova-36b-a4b:free",
-      "vendor": "Unknown",
       "online": true,
       "chat": true,
       "inputPerMillionUsd": 0,
@@ -1544,29 +1748,12 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "juggernaut-xl",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
       "id": "juggernaut-xl:free",
       "vendor": "AI Horde",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0
-    },
-    {
-      "id": "k-exaone-2.5:free",
-      "vendor": "LG AI Research",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
     },
     {
       "id": "k2-horizon:free",
@@ -1582,8 +1769,17 @@
       "vendor": "Moonshot",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.324995,
-      "outputPerMillionUsd": 1.368391,
+      "inputPerMillionUsd": 1.23861,
+      "outputPerMillionUsd": 5.215167,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "kimi-k2.7-code",
+      "vendor": "Moonshot",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.95,
+      "outputPerMillionUsd": 3.999975,
       "dataProtection": "consent"
     },
     {
@@ -1591,8 +1787,8 @@
       "vendor": "Moonshot",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 2.43,
-      "outputPerMillionUsd": 12.15,
+      "inputPerMillionUsd": 0.3936,
+      "outputPerMillionUsd": 1.968,
       "dataProtection": "consent"
     },
     {
@@ -1600,18 +1796,9 @@
       "vendor": "Moonshot",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.39,
-      "outputPerMillionUsd": 1.95,
+      "inputPerMillionUsd": 0.42,
+      "outputPerMillionUsd": 2.1,
       "dataProtection": "consent"
-    },
-    {
-      "id": "l3-70b-euryale-v2.1:free",
-      "vendor": "Sao10K",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
     },
     {
       "id": "l3-8b-stheno-v3.2:free",
@@ -1620,16 +1807,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "l3.3-ms-nevoria-70b:free",
-      "vendor": "Steelskull",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "mega1-l3-8b-stheno-v3.2-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "laguna-xs-2.1:free",
@@ -1638,33 +1823,29 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "llama-3.1-8b:free",
-      "vendor": "Meta",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "majicmix-realistic",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "manta-flash-1.0:free",
-      "vendor": "MegaNova",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "dsg1-laguna-xs-2.1-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda1-laguna-xs-2.1-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda2-laguna-xs-2.1-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda3-laguna-xs-2.1-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "manta-mini-1.0:free",
@@ -1673,32 +1854,22 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "mercury-3:free",
-      "vendor": "Inception",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "mercury-decide:free",
-      "vendor": "Inception",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "mega1-manta-mini-1.0-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "mimo-v2.6-flash",
       "vendor": "Xiaomi",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.048006,
-      "outputPerMillionUsd": 0.096012,
+      "inputPerMillionUsd": 0.30422,
+      "outputPerMillionUsd": 0.60844,
       "dataProtection": "consent"
     },
     {
@@ -1706,17 +1877,8 @@
       "vendor": "Xiaomi",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.87,
-      "outputPerMillionUsd": 1.74,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "mindshub-air:free",
-      "vendor": "MindsHub",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
+      "inputPerMillionUsd": 0.07308,
+      "outputPerMillionUsd": 0.14616,
       "dataProtection": "consent"
     },
     {
@@ -1729,30 +1891,12 @@
       "dataProtection": "consent"
     },
     {
-      "id": "minimax-m2.7",
-      "vendor": "MiniMax",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.21,
-      "outputPerMillionUsd": 0.84,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "minimax-m2.7:free",
-      "vendor": "MiniMax",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
       "id": "minimax-m3",
       "vendor": "MiniMax",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.44799,
-      "outputPerMillionUsd": 1.79196,
+      "inputPerMillionUsd": 0.48675,
+      "outputPerMillionUsd": 1.947,
       "dataProtection": "consent"
     },
     {
@@ -1760,26 +1904,44 @@
       "vendor": "MiniMax",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.000795,
-      "outputPerMillionUsd": 0.00318,
+      "inputPerMillionUsd": 0.048,
+      "outputPerMillionUsd": 0.192,
       "dataProtection": "consent"
     },
     {
-      "id": "minimax-m3.1-flash:free",
+      "id": "minimax-m4",
       "vendor": "MiniMax",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 0.78224,
+      "outputPerMillionUsd": 3.03118,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "mistral-5-flash",
+      "vendor": "Mistral",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.365064,
+      "outputPerMillionUsd": 1.095192,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "mistral-5-nano",
+      "vendor": "Mistral",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.182532,
+      "outputPerMillionUsd": 0.547596,
+      "dataProtection": "consent"
     },
     {
       "id": "mistral-large-3",
       "vendor": "Mistral",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.475,
-      "outputPerMillionUsd": 1.425,
+      "inputPerMillionUsd": 0.325,
+      "outputPerMillionUsd": 0.975,
       "dataProtection": "consent"
     },
     {
@@ -1787,8 +1949,8 @@
       "vendor": "Mistral",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.4,
-      "outputPerMillionUsd": 4.2,
+      "inputPerMillionUsd": 1.5211,
+      "outputPerMillionUsd": 4.5633,
       "dataProtection": "consent"
     },
     {
@@ -1796,8 +1958,8 @@
       "vendor": "Mistral",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.4,
-      "outputPerMillionUsd": 1.2,
+      "inputPerMillionUsd": 0.32595,
+      "outputPerMillionUsd": 0.97785,
       "dataProtection": "consent"
     },
     {
@@ -1807,7 +1969,32 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "mega1-mistral-small-3.2-free",
+          "input": null,
+          "output": null
+        }
+      ]
+    },
+    {
+      "id": "mistral-small-4-119b-2603",
+      "vendor": "Mistral",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.32595,
+      "outputPerMillionUsd": 0.97785,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "mistral-small-4-119b-2603:free",
+      "vendor": "Mistral",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0,
+      "outputPerMillionUsd": 0,
+      "dataProtection": "consent"
     },
     {
       "id": "mistral-small:free",
@@ -1825,33 +2012,22 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "muse-spark-1.2-contributor",
-      "vendor": "Meta",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.2,
-      "outputPerMillionUsd": 0.4,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "muse-spark-1.3-contributor",
-      "vendor": "Meta",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0.2,
-      "outputPerMillionUsd": 0.4,
-      "dataProtection": "consent"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "mega1-mn-violet-lotus-12b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "muse-wonder",
       "vendor": "Meta",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 8,
-      "outputPerMillionUsd": 40,
+      "inputPerMillionUsd": 8.692,
+      "outputPerMillionUsd": 43.46,
       "dataProtection": "consent"
     },
     {
@@ -1861,7 +2037,39 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "dsg1-nemotron-3-nano-omni-30b-a3b-reasoning-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda1-nemotron-3-nano-omni-30b-a3b-reasoning-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda2-nemotron-3-nano-omni-30b-a3b-reasoning-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda3-nemotron-3-nano-omni-30b-a3b-reasoning-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "psk1-nemotron-3-nano-omni-30b-a3b-reasoning-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "rqst1-nemotron-3-nano-omni-30b-a3b-reasoning-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "nemotron-3-ultra-550b-a55b:free",
@@ -1870,7 +2078,24 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "ng1-nemotron-3-ultra-550b-a55b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda1-nemotron-3-ultra-550b-a55b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda3-nemotron-3-ultra-550b-a55b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "nemotron-3.5-bolt-e4b:free",
@@ -1879,7 +2104,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "nvda1-nemotron-3.5-bolt-e4b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "nemotron-3.5-lightning-30b-a3b:free",
@@ -1888,7 +2120,39 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "dsg1-nemotron-3.5-lightning-30b-a3b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "ng1-nemotron-3.5-lightning-30b-a3b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda1-nemotron-3.5-lightning-30b-a3b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda2-nemotron-3.5-lightning-30b-a3b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda3-nemotron-3.5-lightning-30b-a3b-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "psk1-nemotron-3.5-lightning-30b-a3b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "nemotron-3.5-super-vl:free",
@@ -1897,7 +2161,7 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "consent"
     },
     {
       "id": "nemotron-sea-lion-v4.8-120b-a12b:free",
@@ -1925,14 +2189,6 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "nova-furry-xl",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
       "id": "ntr-mix-il-noob-xl:free",
       "vendor": "AI Horde",
       "online": true,
@@ -1945,8 +2201,17 @@
       "vendor": "Anthropic",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1,
-      "outputPerMillionUsd": 5,
+      "inputPerMillionUsd": 1.0865,
+      "outputPerMillionUsd": 5.4325,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "or-deepseek-v4.1-flash-1214",
+      "vendor": "DeepSeek",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 0.156456,
+      "outputPerMillionUsd": 0.521515,
       "dataProtection": "consent"
     },
     {
@@ -1954,8 +2219,8 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 4,
-      "outputPerMillionUsd": 20,
+      "inputPerMillionUsd": 8.692,
+      "outputPerMillionUsd": 43.46,
       "dataProtection": "consent"
     },
     {
@@ -1963,8 +2228,17 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 4,
-      "outputPerMillionUsd": 20,
+      "inputPerMillionUsd": 4.346,
+      "outputPerMillionUsd": 21.73,
+      "dataProtection": "consent"
+    },
+    {
+      "id": "or-gemini-4-helium",
+      "vendor": "Google",
+      "online": true,
+      "chat": true,
+      "inputPerMillionUsd": 1.62975,
+      "outputPerMillionUsd": 8.14875,
       "dataProtection": "consent"
     },
     {
@@ -1972,8 +2246,8 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.5,
-      "outputPerMillionUsd": 7.5,
+      "inputPerMillionUsd": 1.62975,
+      "outputPerMillionUsd": 8.14875,
       "dataProtection": "consent"
     },
     {
@@ -1981,8 +2255,8 @@
       "vendor": "Google",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 3,
-      "outputPerMillionUsd": 15,
+      "inputPerMillionUsd": 3.2595,
+      "outputPerMillionUsd": 16.2975,
       "dataProtection": "consent"
     },
     {
@@ -1990,8 +2264,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.84,
-      "outputPerMillionUsd": 2.640036,
+      "inputPerMillionUsd": 0.76062,
+      "outputPerMillionUsd": 2.390553,
       "dataProtection": "consent"
     },
     {
@@ -1999,8 +2273,8 @@
       "vendor": "Zhipu",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 2.54548,
-      "outputPerMillionUsd": 8.000189,
+      "inputPerMillionUsd": 2.7657,
+      "outputPerMillionUsd": 8.692319,
       "dataProtection": "consent"
     },
     {
@@ -2008,8 +2282,8 @@
       "vendor": "Moonshot",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.805,
-      "outputPerMillionUsd": 7.599952,
+      "inputPerMillionUsd": 1.96118,
+      "outputPerMillionUsd": 8.257548,
       "dataProtection": "consent"
     },
     {
@@ -2017,8 +2291,8 @@
       "vendor": "Moonshot",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 3.8001,
-      "outputPerMillionUsd": 19.0005,
+      "inputPerMillionUsd": 3.2595,
+      "outputPerMillionUsd": 16.2975,
       "dataProtection": "consent"
     },
     {
@@ -2026,8 +2300,8 @@
       "vendor": "Moonshot",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 2.68,
-      "outputPerMillionUsd": 13.4,
+      "inputPerMillionUsd": 2.1948,
+      "outputPerMillionUsd": 10.974,
       "dataProtection": "consent"
     },
     {
@@ -2035,17 +2309,8 @@
       "vendor": "Particle",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.14,
-      "outputPerMillionUsd": 1.000006,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "particle-1:free",
-      "vendor": "Particle",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
+      "inputPerMillionUsd": 0.15211,
+      "outputPerMillionUsd": 1.086507,
       "dataProtection": "consent"
     },
     {
@@ -2055,7 +2320,14 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "plm1-plamo-3.0-prime-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "plamo-3.1-prime:free",
@@ -2064,27 +2336,18 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "plm1-plamo-3.1-prime-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "plamo-embedding-1b:free",
       "vendor": "Preferred Networks",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "pony-diffusion-v6-xl",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "pony-realism",
-      "vendor": "Runware",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,
@@ -2107,7 +2370,7 @@
       "outputPerMillionUsd": 0
     },
     {
-      "id": "qwen-sea-lion-v4-32b-it:free",
+      "id": "qwen-sea-lion-v4.5-27b-it:free",
       "vendor": "AI Singapore",
       "online": true,
       "chat": true,
@@ -2116,7 +2379,7 @@
       "dataProtection": "consent"
     },
     {
-      "id": "qwen-sea-lion-v4.5-27b-it:free",
+      "id": "qwen-sea-lion-v5-27b:free",
       "vendor": "AI Singapore",
       "online": true,
       "chat": true,
@@ -2134,39 +2397,13 @@
       "dataProtection": "consent"
     },
     {
-      "id": "qwen2.5-vl-7b-instruct-awq:free",
-      "vendor": "Alibaba",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "qwen3-235b:free",
-      "vendor": "Alibaba",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "qwen3-embedding-8b:free",
-      "vendor": "Alibaba",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
       "id": "qwen3.7-max",
       "vendor": "Alibaba",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.17,
-      "outputPerMillionUsd": 3.51,
-      "dataProtection": "own-purpose"
+      "inputPerMillionUsd": 1.254,
+      "outputPerMillionUsd": 3.762,
+      "dataProtection": "consent"
     },
     {
       "id": "qwen3.8-27b:free",
@@ -2175,24 +2412,22 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "clean"
+      "dataProtection": "clean",
+      "channels": [
+        {
+          "group": "ovh1-qwen3.8-27b-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "qwen3.8-flash",
       "vendor": "Alibaba",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.088005,
-      "outputPerMillionUsd": 0.275746,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "qwen3.8-flash-next:free",
-      "vendor": "Alibaba",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
+      "inputPerMillionUsd": 0.149385,
+      "outputPerMillionUsd": 0.468068,
       "dataProtection": "consent"
     },
     {
@@ -2200,8 +2435,8 @@
       "vendor": "Alibaba",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.7,
-      "outputPerMillionUsd": 2.1,
+      "inputPerMillionUsd": 0.42,
+      "outputPerMillionUsd": 1.26,
       "dataProtection": "consent"
     },
     {
@@ -2209,8 +2444,8 @@
       "vendor": "Alibaba",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 0.3,
-      "outputPerMillionUsd": 0.93999,
+      "inputPerMillionUsd": 0.32595,
+      "outputPerMillionUsd": 1.021299,
       "dataProtection": "consent"
     },
     {
@@ -2218,25 +2453,9 @@
       "vendor": "Alibaba",
       "online": true,
       "chat": true,
-      "inputPerMillionUsd": 1.146669,
-      "outputPerMillionUsd": 3.440006,
+      "inputPerMillionUsd": 0.78375,
+      "outputPerMillionUsd": 2.35125,
       "dataProtection": "consent"
-    },
-    {
-      "id": "realistic-vision-v6",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "rev-animated",
-      "vendor": "Runware",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
     },
     {
       "id": "rev-animated:free",
@@ -2253,7 +2472,24 @@
       "chat": true,
       "inputPerMillionUsd": 0,
       "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
+      "dataProtection": "own-purpose",
+      "channels": [
+        {
+          "group": "nvda1-riva-translate-4b-instruct-v2-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda2-riva-translate-4b-instruct-v2-free",
+          "input": null,
+          "output": null
+        },
+        {
+          "group": "nvda3-riva-translate-4b-instruct-v2-free",
+          "input": null,
+          "output": null
+        }
+      ]
     },
     {
       "id": "sea-lion-e5-embedding-600m:free",
@@ -2289,42 +2525,6 @@
       "dataProtection": "consent"
     },
     {
-      "id": "solar-mini4:free",
-      "vendor": "Upstage",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "solar-pro4:free",
-      "vendor": "Upstage",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "consent"
-    },
-    {
-      "id": "step-3.7-flash:free",
-      "vendor": "StepFun",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
-      "id": "step-5-preview:free",
-      "vendor": "StepFun",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
       "id": "swamponyxl:free",
       "vendor": "AI Horde",
       "online": true,
@@ -2342,15 +2542,6 @@
       "dataProtection": "consent"
     },
     {
-      "id": "syn-pro:free",
-      "vendor": "Upstage",
-      "online": true,
-      "chat": true,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0,
-      "dataProtection": "own-purpose"
-    },
-    {
       "id": "tagflow-code-27b:free",
       "vendor": "Tagflow AI",
       "online": true,
@@ -2366,38 +2557,6 @@
       "chat": false,
       "inputPerMillionUsd": 0.0364,
       "outputPerMillionUsd": 0.0364
-    },
-    {
-      "id": "text-embedding-3-large:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "text-embedding-3-small-databricks-new:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "text-embedding-3-small-databricks:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "text-embedding-3-small:free",
-      "vendor": "OpenAI",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
     },
     {
       "id": "tunix-pony:free",
@@ -2483,14 +2642,6 @@
     {
       "id": "wai-cute-pony:free",
       "vendor": "AI Horde",
-      "online": true,
-      "chat": false,
-      "inputPerMillionUsd": 0,
-      "outputPerMillionUsd": 0
-    },
-    {
-      "id": "wai-nsfw-illustrious-sdxl",
-      "vendor": "Runware",
       "online": true,
       "chat": false,
       "inputPerMillionUsd": 0,

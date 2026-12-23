@@ -100,6 +100,10 @@ const schema = z.object({
   OSIRUS_MODEL_POLICY: z
     .enum(["free-first", "configured-first"])
     .default("free-first"),
+  // "unorouter": every model comes from UnoRouter and the other services'
+  // keys are left alone (owner's decision 2026-12-23). Set together with a
+  // funded UnoRouter key; unset, every service with a key is used.
+  OSIRUS_MODEL_SOURCE: z.string().max(40).optional(),
   // Preference hints written by the runtime sync from /v1/models. The
   // runtime still discovers and verifies; an unlisted hint is ignored.
   OSIRUS_FREE_MODEL_PRIMARY: z.string().min(1).optional(),
@@ -166,31 +170,53 @@ export const env = schema.parse(
   ),
 );
 
-export const nvidiaKeys = () =>
+/**
+ * Whether UnoRouter is the only model source. Never without a key for it:
+ * a switch set too early must not leave the product without a model.
+ */
+export const unoRouterOnly = () =>
+  (process.env.OSIRUS_MODEL_SOURCE ?? env.OSIRUS_MODEL_SOURCE)?.trim() ===
+    "unorouter" &&
   [
-    env.NVIDIA_API_KEY,
-    env.NVIDIA_API_KEY_1,
-    env.NVIDIA_API_KEY_2,
-    env.NVIDIA_API_KEY_3,
-    process.env.NVIDIA_API_KEY,
-    process.env.NVIDIA_API_KEY_1,
-    process.env.NVIDIA_API_KEY_2,
-    process.env.NVIDIA_API_KEY_3,
-  ].filter(
-    (value, idx, arr): value is string =>
-      Boolean(value) && arr.indexOf(value) === idx,
+    ...serverKeys(),
+    env.UNOROUTER_API_KEY,
+    process.env.UNOROUTER_API_KEY_1,
+    process.env.UNOROUTER_API_KEY,
+  ].some(Boolean);
+
+const unlessUnoRouterOnly = (keys: string[]) => (unoRouterOnly() ? [] : keys);
+
+export const nvidiaKeys = () =>
+  unlessUnoRouterOnly(
+    [
+      env.NVIDIA_API_KEY,
+      env.NVIDIA_API_KEY_1,
+      env.NVIDIA_API_KEY_2,
+      env.NVIDIA_API_KEY_3,
+      process.env.NVIDIA_API_KEY,
+      process.env.NVIDIA_API_KEY_1,
+      process.env.NVIDIA_API_KEY_2,
+      process.env.NVIDIA_API_KEY_3,
+    ].filter(
+      (value, idx, arr): value is string =>
+        Boolean(value) && arr.indexOf(value) === idx,
+    ),
   );
 
 export const openRouterKeys = () =>
-  [env.OPENROUTER_API_KEY, process.env.OPENROUTER_API_KEY].filter(
-    (value, idx, arr): value is string =>
-      Boolean(value) && arr.indexOf(value) === idx,
+  unlessUnoRouterOnly(
+    [env.OPENROUTER_API_KEY, process.env.OPENROUTER_API_KEY].filter(
+      (value, idx, arr): value is string =>
+        Boolean(value) && arr.indexOf(value) === idx,
+    ),
   );
 
 export const bytezKeys = () =>
-  [env.BYTEZ_API_KEY, process.env.BYTEZ_API_KEY].filter(
-    (value, idx, arr): value is string =>
-      Boolean(value) && arr.indexOf(value) === idx,
+  unlessUnoRouterOnly(
+    [env.BYTEZ_API_KEY, process.env.BYTEZ_API_KEY].filter(
+      (value, idx, arr): value is string =>
+        Boolean(value) && arr.indexOf(value) === idx,
+    ),
   );
 
 export const serverKeys = () =>

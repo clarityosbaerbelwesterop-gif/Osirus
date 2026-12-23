@@ -1,5 +1,5 @@
 import { NVIDIA_TOP_MODELS } from "@/config/recommendations";
-import { env, nvidiaKeys } from "@/lib/env";
+import { env, nvidiaKeys, unoRouterOnly } from "@/lib/env";
 import { parseModelList } from "@/lib/models/free-registry";
 import {
   CATALOG_MODELS,
@@ -121,6 +121,7 @@ export async function listNvidiaTopModels(input?: {
   keys?: readonly string[];
   fetchImpl?: typeof fetch;
 }): Promise<KeyModelList> {
+  if (unoRouterOnly()) return { availability: "ready", models: [] };
   const keys = input?.keys ?? nvidiaKeys();
   const baseUrl =
     input?.baseUrl ??

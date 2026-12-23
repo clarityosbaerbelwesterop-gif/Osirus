@@ -5,7 +5,7 @@ import { quotaEnforced } from "@/lib/billing/enforce";
 import { serializeQuota } from "@/lib/billing/quota";
 import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 import { parseCodingPermission } from "@/lib/coding/intent";
-import { env, serverKeys } from "@/lib/env";
+import { env, serverKeys, unoRouterOnly } from "@/lib/env";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import { automaticPick } from "@/lib/gateway/auto-pick";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/gateway/code-modes";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
 import { listGatewayModels, resolveModelSelection } from "@/lib/gateway/models";
+import { currentRef } from "@/lib/gateway/model-source";
 import { isGatewayRef } from "@/lib/gateway/providers";
 import { isAllowedProductModel } from "@/lib/models/allowlist";
 import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
@@ -175,7 +176,12 @@ export async function startProductRun(input: {
   // Osirus Standard (Code's picker) names no model: the run gets the plan's
   // strongest coding model for the whole run, never a mode's team.
   const standard = isCodeStandard(named);
-  const requestedModel = standard ? "" : named;
+  // A bare catalog id or another service's model runs on today's source.
+  const requestedModel = standard
+    ? ""
+    : named && !named.startsWith("m_")
+      ? currentRef(named)
+      : named;
   if (
     requestedModel &&
     (requestedModel.startsWith("m_") || isGatewayRef(requestedModel))
@@ -265,7 +271,10 @@ export async function startProductRun(input: {
   // empty sends the run to the legacy router, which failed the free-plan
   // journey in 11s with stage_failed (2026-12-04, "Claude Haiku 5.5",
   // fallback unavailable). A run that named no model keeps that router.
-  if (!pinnedModel && (surface === "coding" || modelFallback)) {
+  if (
+    !pinnedModel &&
+    (surface === "coding" || modelFallback || unoRouterOnly())
+  ) {
     // Code defaults to the strongest coding model of the plan, one model
     // for the whole run, or on a paid plan to the hybrid mode below.
     const listing = await listGatewayModels().catch(() => null);

@@ -321,6 +321,7 @@ describe("streaming", () => {
 
   it("never answers a rate limit with another key", async () => {
     process.env.UNOROUTER_API_KEY = "uno-a";
+    process.env.UNOROUTER_API_KEY_1 = "uno-b";
     const { impl, calls } = fakeFetch(
       () =>
         new Response("slow down", {
@@ -339,7 +340,9 @@ describe("streaming", () => {
       code: "rate_limited",
       retryAfterMs: 7000,
     });
-    expect(calls).toHaveLength(1);
+    // One answer asked for, on one key and one channel; the other request
+    // reads the model's public record and carries no key.
+    expect(calls.filter((call) => call.url.includes("/chat/"))).toHaveLength(1);
   });
 
   it("retries once without the optional usage fields when a server refuses them", async () => {

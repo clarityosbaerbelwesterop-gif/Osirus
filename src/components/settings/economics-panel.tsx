@@ -57,31 +57,33 @@ export function EconomicsPanel({
               und Erstattungen
             </td>
           </tr>
-          <tr>
-            <th scope="row">OpenRouter-Guthaben</th>
-            <td>
-              {data.credit ? (
-                <>
-                  {usd(data.credit.remainingUsd)}{" "}
-                  {data.credit.remainingUsd <= MIN_FUNDED_USD ? (
-                    <Badge tone="danger">Aufgebraucht</Badge>
-                  ) : days !== null && days < LOW_CREDIT_DAYS ? (
-                    <Badge tone="warning">Reicht noch {days} Tage</Badge>
-                  ) : (
-                    <Badge tone="success">
-                      {days === null ? "Gedeckt" : `Reicht ${days} Tage`}
-                    </Badge>
-                  )}
-                </>
-              ) : (
-                <>
-                  Nicht abrufbar. OpenRouter nennt den Kontostand nur mit einem
-                  Management Key: als Secret OPENROUTER_MANAGEMENT_KEY
-                  hinterlegen.
-                </>
-              )}
-            </td>
-          </tr>
+          {data.unoRouterOnly ? null : (
+            <tr>
+              <th scope="row">OpenRouter-Guthaben</th>
+              <td>
+                {data.credit ? (
+                  <>
+                    {usd(data.credit.remainingUsd)}{" "}
+                    {data.credit.remainingUsd <= MIN_FUNDED_USD ? (
+                      <Badge tone="danger">Aufgebraucht</Badge>
+                    ) : days !== null && days < LOW_CREDIT_DAYS ? (
+                      <Badge tone="warning">Reicht noch {days} Tage</Badge>
+                    ) : (
+                      <Badge tone="success">
+                        {days === null ? "Gedeckt" : `Reicht ${days} Tage`}
+                      </Badge>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Nicht abrufbar. OpenRouter nennt den Kontostand nur mit
+                    einem Management Key: als Secret OPENROUTER_MANAGEMENT_KEY
+                    hinterlegen.
+                  </>
+                )}
+              </td>
+            </tr>
+          )}
           <tr>
             <th scope="row">UnoRouter-Guthaben</th>
             <td>
@@ -111,13 +113,15 @@ export function EconomicsPanel({
               )}
             </td>
           </tr>
-          <tr>
-            <th scope="row">OpenRouter-Kosten</th>
-            <td>
-              {usd(data.spentWeekUsd)} in 7 Tagen, {usd(data.spentMonthUsd)} in
-              30 Tagen
-            </td>
-          </tr>
+          {data.unoRouterOnly ? null : (
+            <tr>
+              <th scope="row">OpenRouter-Kosten</th>
+              <td>
+                {usd(data.spentWeekUsd)} in 7 Tagen, {usd(data.spentMonthUsd)}{" "}
+                in 30 Tagen
+              </td>
+            </tr>
+          )}
           <tr>
             <th scope="row">Cache (30 Tage)</th>
             <td>
@@ -148,7 +152,10 @@ export function EconomicsPanel({
             </td>
           </tr>
           {data.funding &&
-            (["unorouter", "openrouter"] as const).map((provider) => {
+            (data.unoRouterOnly
+              ? (["unorouter"] as const)
+              : (["unorouter", "openrouter"] as const)
+            ).map((provider) => {
               const budget = data.funding!.providers[provider];
               const uno = provider === "unorouter";
               return (

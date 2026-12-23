@@ -1,3 +1,4 @@
+import { unoRouterOnly } from "@/lib/env";
 import type { GatewayModel } from "./models";
 
 // Which model answers, when the person does not choose one (everywhere but
@@ -186,8 +187,10 @@ export function candidatesFor(
     ...unique.filter(waits),
   ];
   const perService = new Map<string, number>();
+  // The only source has no other service to leave room for.
+  const single = unoRouterOnly();
   const spread = ordered.filter((model) => {
-    if (options.perProvider === undefined) return true;
+    if (options.perProvider === undefined || single) return true;
     const used = perService.get(model.provider) ?? 0;
     perService.set(model.provider, used + 1);
     return used < options.perProvider;
@@ -219,9 +222,16 @@ export function failsWholeService(code: string, ref: string) {
   return !(code === "rate_limited" && capsEachModel(ref));
 }
 
-/** A model whose rate limit is its own, not its service's. */
+/**
+ * A model whose rate limit is its own, not its service's. As the only
+ * source UnoRouter's paid models count here too: each runs on channels of
+ * its own, and dropping the service would leave no one to answer.
+ */
 export function capsEachModel(ref: string) {
-  return /^unorouter:.+:free$/.test(ref);
+  return (
+    /^unorouter:.+:free$/.test(ref) ||
+    (ref.startsWith("unorouter:") && unoRouterOnly())
+  );
 }
 
 /** Error codes after which the next candidate is tried (before any text). */

@@ -17,8 +17,20 @@ import {
   type ProviderSpec,
 } from "@/lib/gateway/providers";
 import { FALLBACK_CODES, failsWholeService } from "@/lib/gateway/routing";
-import { normalizeGatewayUsage, type GatewayUsage } from "@/lib/gateway/stream";
+import {
+  noChannel,
+  normalizeGatewayUsage,
+  withChannelCost,
+  type GatewayUsage,
+} from "@/lib/gateway/stream";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
+import {
+  attemptsFor,
+  nextAttempt,
+  type Channel,
+} from "@/lib/models/unorouter-channels";
+import { currentRef } from "@/lib/gateway/model-source";
+import { channelHeader, channelsFor } from "@/lib/gateway/unorouter-lanes";
 import {
   classifyFailure,
   keyFailoverAllowed,
@@ -162,7 +174,8 @@ export function relayCandidates(
   wantsTools: boolean,
   now = Date.now(),
 ) {
-  const usable = grant.chain.filter((ref) => {
+  const chain = [...new Set(grant.chain.map(currentRef))];
+  const usable = chain.filter((ref) => {
     const parsed = parseModelRef(ref);
     if (!parsed) return false;
     // A person's own key answers in its own path; the relay holds none.
@@ -185,19 +198,23 @@ export async function openUpstream(
   stream: boolean,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
-): Promise<Response> {
+  /** Where a UnoRouter call may go (gateway/unorouter-lanes.ts). */
+  channels: readonly Channel[] = [],
+): Promise<{ response: Response; channel: Channel | null }> {
+  const attempts = attemptsFor(provider.keys, channels);
   let lastError: ProviderError | undefined;
-  for (let index = 0; index < provider.keys.length; index += 1) {
-    const last = index === provider.keys.length - 1;
+  for (let index = 0; index >= 0 && index < attempts.length;) {
+    const { key, channel } = attempts[index];
     let response: Response;
     try {
       response = await fetchImpl(provider.chatUrl, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${provider.keys[index]}`,
+          Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
           Accept: stream ? "text/event-stream" : "application/json",
           ...provider.headers,
+          ...channelHeader(channel),
         },
         body: payload,
         signal,
@@ -211,13 +228,16 @@ export async function openUpstream(
         undefined,
         true,
       );
+      index = nextAttempt(attempts, index, true);
       continue;
     }
     if (response.ok) {
       noteLimits(ref, response.headers);
-      return response;
+      return { response, channel };
     }
     const failure = await classifyFailure(response);
+    const next = nextAttempt(attempts, index, failure.status === 401);
+    const last = next < 0;
     if (toolsRefused(failure.status, failure.message)) {
       throw new ProviderError(
         failure.message,
@@ -226,7 +246,17 @@ export async function openUpstream(
       );
     }
     if (failure.code === "model_not_configured") hideModel(ref);
-    if (failure.code === "insufficient_credit") noteNoCredit(ref);
+    if (failure.code === "insufficient_credit") {
+      // As gateway/stream.ts: a spare key without credit says nothing about
+      // the funded one, which was only disturbed.
+      if (
+        lastError &&
+        lastError.code !== "credential_rejected" &&
+        key !== attempts[0].key
+      )
+        throw lastError;
+      noteNoCredit(ref);
+    }
     if (failure.code === "rate_limited")
       noteRateLimit(ref, failure.retryAfterMs, Date.now(), failure.message);
     if (failure.code === "credential_rejected" && last) {
@@ -247,6 +277,7 @@ export async function openUpstream(
     // rejected key or a provider-side failure, never for a rate limit.
     if (!keyFailoverAllowed(failure) || last) throw failure;
     lastError = failure;
+    index = next;
   }
   throw (
     lastError ??
@@ -360,12 +391,14 @@ export async function relayChat(
     const model = await resolveGatewayModel(ref, {
       fetchImpl: deps.fetchImpl,
     }).catch(() => null);
+    let channel: Channel | null = null;
     const record = (
       status: RelayCallRecord["status"],
-      usage: GatewayUsage,
+      reported: GatewayUsage,
       errorCode: string | null,
-    ) =>
-      deps
+    ) => {
+      const usage = withChannelCost(reported, parsed.model, channel);
+      return deps
         .record({
           ref,
           model,
@@ -376,16 +409,24 @@ export async function relayChat(
           errorCode,
         })
         .catch(() => undefined);
+    };
     let response: Response;
     try {
-      response = await openUpstream(
+      const channels = await channelsFor(
+        provider,
+        parsed.model,
+        deps.fetchImpl,
+      );
+      if (channels?.length === 0) throw noChannel(provider, parsed.model);
+      ({ response, channel } = await openUpstream(
         provider,
         ref,
         JSON.stringify(upstreamRequest(body, provider, parsed.model)),
         stream,
         signal,
         fetchImpl,
-      );
+        channels ?? [],
+      ));
     } catch (error) {
       if (signal.aborted) break;
       const code = codeOf(error);

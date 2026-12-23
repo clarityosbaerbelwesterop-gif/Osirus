@@ -1,4 +1,8 @@
+import { unoRouterOnly } from "../env";
 import snapshot from "./unorouter-catalog.json";
+import type { Channel, DataProtection } from "./unorouter-channels";
+
+export type { DataProtection } from "./unorouter-channels";
 
 /**
  * Public UNOROUTER catalog, captured by scripts/sync-unorouter-catalog.mjs
@@ -8,19 +12,6 @@ import snapshot from "./unorouter-catalog.json";
  * live quote and they do not say which ids this deployment's key may call.
  */
 
-/**
- * Where a chat model's channels may send a prompt (UnoRouter's own
- * provider data, 2026-12-08: for Claude, Gemini, Kimi, DeepSeek, GLM and
- * Qwen every channel sits in China, Hong Kong, Indonesia or Singapore
- * without safeguards, and keeps prompts or does not say):
- * - "clean": some channel outside unsafe third countries keeps nothing
- * - "own-purpose": the channels outside them keep or train on prompts
- * - "consent": every channel needs the account owner's consent to a
- *   transfer to a country without adequate protection
- * - "unknown": no channel listed
- */
-export type DataProtection = "clean" | "own-purpose" | "consent" | "unknown";
-
 export type CatalogModel = {
   id: string;
   vendor: string;
@@ -28,7 +19,14 @@ export type CatalogModel = {
   chat: boolean;
   inputPerMillionUsd: number | null;
   outputPerMillionUsd: number | null;
+  /**
+   * UnoRouter's own provider data. 2026-12-23: Claude, GPT, Grok and one
+   * Gemini have clean channels; for Kimi, DeepSeek, GLM and Qwen nearly
+   * every channel needs a consent.
+   */
   dataProtection?: DataProtection | null;
+  /** The channels a customer's prompt may take, cheapest first. */
+  channels?: readonly Channel[];
 };
 
 export const CATALOG_CAPTURED_AT = snapshot.capturedAt;
@@ -104,11 +102,15 @@ export function isCatalogModelId(id: string) {
  * of it needs no consent to a transfer to an unsafe third country. A
  * consent the account owner gives covers the owner's own inputs, never a
  * customer's, so "consent" models are not offered, nor models the snapshot
- * does not know (rated again by the sync script). Which of the allowed
- * channels UnoRouter takes is the account's setting: with its objection to
- * own-purpose use switched on (Consents page) only "clean" channels remain.
+ * does not know (rated again by the sync script). Each call then names one
+ * of the allowed channels (gateway/unorouter-lanes.ts).
+ *
+ * As the only source UnoRouter is not asked for its free models: most train
+ * on what they receive, many fail more often than they answer (its own
+ * figures, 2026-12-23), and each allows one request a minute per account.
  */
 export function unoRouterMayCarry(id: string) {
+  if (id.endsWith(":free") && unoRouterOnly()) return false;
   const rating = BY_ID.get(id)?.dataProtection;
   return rating === "clean" || rating === "own-purpose";
 }

@@ -16,6 +16,8 @@ import {
   type ResolvedCodeMode,
 } from "../gateway/code-modes";
 import { isGatewayRef } from "../gateway/providers";
+import { unoRouterOnly } from "../env";
+import { unpinnedProvider } from "./unpinned";
 import { withRunOwnKeys } from "../byok/store";
 import { recordingProvider } from "../models/recording";
 import { resolveProductPolicy } from "../strategy/resolve";
@@ -264,7 +266,7 @@ async function planRun(input: {
 }) {
   const repository = new RuntimeRepository(input.identity.userId);
   const baseProvider: ModelProvider = input.pinnedModel
-    ? isGatewayRef(input.pinnedModel)
+    ? isGatewayRef(input.pinnedModel) || unoRouterOnly()
       ? new GatewayProvider({
           ref: input.pinnedModel,
           ...codeModeProviderOptions(input.pinnedModel, input.codeMode),
@@ -286,7 +288,7 @@ async function planRun(input: {
           // model capacity to user requests.
           priority: "P4",
         })
-      : new UnoRouterProvider();
+      : unpinnedProvider();
   // Billing: a user's own run spends their 5-hour/weekly budget.
   const provider = input.policy?.model
     ? baseProvider

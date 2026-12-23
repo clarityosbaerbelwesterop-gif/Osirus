@@ -367,7 +367,7 @@ describe("an engine call", () => {
         ? new Response("invalid key", { status: 401 })
         : new Response(TOOL_STREAM);
     }) as typeof fetch;
-    const response = await openUpstream(
+    const { response } = await openUpstream(
       spec,
       PRIMARY,
       "{}",

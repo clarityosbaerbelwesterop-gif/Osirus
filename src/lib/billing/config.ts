@@ -54,8 +54,9 @@ export type FreePlanLimits = {
 /**
  * The free budgets are the owner's (2026-12-01): three times the earlier
  * proposal (0.25 USD / 7 days, 0.05 USD / 5 hours) once the answer and
- * prompt caches took most of the cost off a conversation. The free plan
- * runs on free models only, so this is shared capacity, not spend.
+ * prompt caches took most of the cost off a conversation. On free models
+ * this is shared capacity; on the cheap models of freePlanLimits it is the
+ * most a free person can cost.
  */
 export const FREE_TIER_AMOUNTS_CONFIRMED = true;
 
@@ -195,7 +196,10 @@ export const BILLING_CONFIG = {
    * config when it lands; keep the ids in sync until then.
    */
   freePlanLimits: {
-    allowedModels: ["glm-5.3-flash"],
+    // The last two cost cents per million tokens on UnoRouter: what the free
+    // plan runs on while UnoRouter is the only source (its free models are
+    // not offered). The free budgets above bound what a person can spend.
+    allowedModels: ["glm-5.3-flash", "gpt-5.6-luna", "grok-4.7"],
     maxSubAgents: 2,
     reviewerModel: "gpt-6.1-sol",
   } as FreePlanLimits,

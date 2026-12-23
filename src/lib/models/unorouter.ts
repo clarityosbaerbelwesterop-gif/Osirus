@@ -3,6 +3,8 @@ import { bytezKeys, env, nvidiaKeys, openRouterKeys, serverKeys } from "../env";
 import type { CapacityPriority } from "./capacity";
 import { reportedWaitMs } from "../gateway/limits";
 import { unoRouterNeedsConsent } from "./catalog";
+import { attemptsFor } from "./unorouter-channels";
+import { channelHeader, channelsFor } from "../gateway/unorouter-lanes";
 import { FailureReportBuilder, type FailureReport } from "./failure-report";
 import { FREE_MODELS } from "./free";
 import {
@@ -117,6 +119,9 @@ export async function classifyFailure(response: Response) {
       /insufficient|balance|credit|quota exceeded|billing|payment required/i.test(
         body,
       ));
+  // UnoRouter: the channels this call named are down (get_channel_failed).
+  // Theirs to recover from; the model itself is served.
+  const channelDown = /get_channel_failed|pinned provider groups/i.test(body);
   // A model the provider does not serve is a configuration fact about that
   // model.
   const unknownModel =
@@ -124,6 +129,7 @@ export async function classifyFailure(response: Response) {
     consentRequired ||
     (!rateLimited &&
       !noCredit &&
+      !channelDown &&
       (status === 404 ||
         /model[^\n]{0,40}not[^\n]{0,20}(found|exist)/i.test(body)));
   return new ProviderError(
@@ -134,15 +140,15 @@ export async function classifyFailure(response: Response) {
         ? "insufficient_credit"
         : unknownModel
           ? "model_not_configured"
-          : credentialFailure
+          : credentialFailure && !channelDown
             ? "credential_rejected"
-            : retryable
+            : retryable || channelDown
               ? status === 408
                 ? "timeout"
                 : "provider_unavailable"
               : "provider_error",
     status,
-    !noCredit && (retryable || credentialFailure),
+    !noCredit && (retryable || credentialFailure || channelDown),
     rateLimited ? rateLimitWaitMs(response.headers, body) : undefined,
   );
 }
@@ -756,12 +762,21 @@ export class UnoRouterProvider implements ModelProvider {
     }
     const keys = this.eligibleKeys(input.model);
     const runtime = this.runtime();
-    const order = runtime.keyOrder(keys.length, Date.now());
+    // UnoRouter calls name their channel here too (unorouter-lanes.ts).
+    const endpoint = this.endpoint(input.model);
+    const channels =
+      endpoint === env.UNOROUTER_BASE_URL
+        ? await channelsFor({ id: "unorouter", chatUrl: endpoint }, input.model)
+        : null;
+    const attempts = attemptsFor(
+      runtime.keyOrder(keys.length, Date.now()),
+      channels ?? [],
+    );
     let lastError: Error | undefined;
 
-    for (let position = 0; position < order.length; position += 1) {
-      const index = order[position];
-      const last = position === order.length - 1;
+    for (let position = 0; position < attempts.length; position += 1) {
+      const { key: index, channel } = attempts[position];
+      const last = position === attempts.length - 1;
       const { signal, cleanup } = this.combineSignal(
         input.requestId,
         input.signal,
@@ -773,6 +788,7 @@ export class UnoRouterProvider implements ModelProvider {
             Authorization: `Bearer ${keys[index]}`,
             "Content-Type": "application/json",
             Accept: input.stream ? "text/event-stream" : "application/json",
+            ...channelHeader(channel),
           },
           body: JSON.stringify({
             model: input.model,

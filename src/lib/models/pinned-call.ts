@@ -5,6 +5,7 @@ import type { ModelRole } from "./provider";
 import { UnoRouterProvider } from "./unorouter";
 import { GatewayProvider } from "../gateway/provider";
 import { isGatewayRef } from "../gateway/providers";
+import { unoRouterOnly } from "../env";
 
 /**
  * One named UNOROUTER model. fallback is off, so a refusal is not answered
@@ -17,8 +18,10 @@ export async function completePinned(input: {
   userId?: string;
   role?: ModelRole;
 }) {
-  if (isGatewayRef(input.modelId)) {
-    // A model behind any configured key ("provider:model"), same guard.
+  if (isGatewayRef(input.modelId) || unoRouterOnly()) {
+    // A model behind any configured key ("provider:model"), same guard. While
+    // UnoRouter is the only source a bare id goes this way too, so a model
+    // saved before the switch still answers (model-source.ts).
     const gateway = new GatewayProvider({ ref: input.modelId });
     const provider = input.userId ? forUser(gateway, input.userId) : gateway;
     const result = await provider.complete({
