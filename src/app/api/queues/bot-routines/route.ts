@@ -1,9 +1,5 @@
 import { workRoutine } from "@/lib/agents/routine-run";
-import {
-  routineQueue,
-  wakeNext,
-  type RoutineMessage,
-} from "@/lib/agents/routine-wake";
+import { routineQueue, type RoutineMessage } from "@/lib/agents/routine-wake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +38,6 @@ export function POST(request: Request) {
       if (typeof id !== "string" || !UUID.test(id)) return;
       const outcome = await workRoutine(id);
       if (outcome.kind === "again") throw new ComeBack(outcome.seconds);
-      if (outcome.status !== "none") await wakeNext(id);
     },
     {
       retry: (error) => ({

@@ -43,7 +43,6 @@ export async function POST(request: Request, context: Context) {
       403,
     );
   const { routine } = result;
-  if (routine.nextRunAt)
-    await wakeRoutine(routine.id, new Date(routine.nextRunAt));
+  await wakeRoutine(routine);
   return json({ routine }, 201);
 }

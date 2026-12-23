@@ -37,8 +37,8 @@ vi.mock("@/lib/gateway/threads", () => ({
   isUuid: (value: string) => value.length === 36,
 }));
 vi.mock("@/lib/agents/routine-wake", () => ({
-  wakeRoutine: async (id: string) => {
-    world.woken.push(id);
+  wakeRoutine: async (routine: { id: string }) => {
+    world.woken.push(routine.id);
     return world.wakes;
   },
 }));
