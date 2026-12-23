@@ -63,6 +63,7 @@ import {
   type ToolStepView,
 } from "./sse";
 import type { RememberedFact } from "@/lib/agents/memories";
+import { RoomTools } from "./room-tools";
 import type { ToolDecisionInput } from "./tool-work";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
 
@@ -1846,36 +1847,27 @@ export function AgentsChat(props: {
                   <Phone size={16} aria-hidden="true" />
                   <span>Anrufen</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm room-action"
-                  aria-label="Computer"
-                  aria-expanded={computerOpen}
-                  onClick={() => setComputerOpen((open) => !open)}
-                >
-                  <Terminal size={16} aria-hidden="true" />
-                  <span>Computer</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm room-action"
-                  aria-label="Routinen"
-                  aria-haspopup="dialog"
-                  onClick={() => setRoutinesOpen(true)}
-                >
-                  <CalendarClock size={16} aria-hidden="true" />
-                  <span>Routinen</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm room-action"
-                  aria-label="Gedächtnis"
-                  aria-haspopup="dialog"
-                  onClick={() => setMemoryOpen(true)}
-                >
-                  <Brain size={16} aria-hidden="true" />
-                  <span>Gedächtnis</span>
-                </button>
+                <RoomTools
+                  name={displayBotName(room.bot.name)}
+                  tools={[
+                    {
+                      label: "Computer",
+                      icon: Terminal,
+                      expanded: computerOpen,
+                      open: () => setComputerOpen((open) => !open),
+                    },
+                    {
+                      label: "Routinen",
+                      icon: CalendarClock,
+                      open: () => setRoutinesOpen(true),
+                    },
+                    {
+                      label: "Gedächtnis",
+                      icon: Brain,
+                      open: () => setMemoryOpen(true),
+                    },
+                  ]}
+                />
               </>
             ) : null}
             {sessionId && !busy && messages.length ? (

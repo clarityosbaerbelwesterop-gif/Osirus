@@ -56,7 +56,8 @@ test("background tasks are started from the room", async ({ page }) => {
     });
   });
   await openSurface(page, "agents-room");
-  await page.getByRole("button", { name: "Computer" }).click();
+  await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+  await page.getByRole("menuitem", { name: "Computer" }).click();
   await page.getByRole("tab", { name: "Projekte" }).click();
   await page.getByLabel("Auftrag", { exact: true }).fill("Monatsbericht");
   await page.getByText("Im Hintergrund starten").click();
@@ -135,7 +136,8 @@ test("browser takeover requires confirmation and scales clicks to the remote scr
     });
   });
   await openSurface(page, "agents-room");
-  await page.getByRole("button", { name: "Computer" }).click();
+  await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+  await page.getByRole("menuitem", { name: "Computer" }).click();
   await page.getByRole("tab", { name: "Browser" }).click();
   const target = page.getByRole("button", { name: "In die Webseite klicken" });
   await expect(target).toBeDisabled();

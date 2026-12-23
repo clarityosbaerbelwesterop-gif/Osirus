@@ -171,7 +171,9 @@ test.describe("the memory of a bot", () => {
     await expect(drawer.getByRole("switch")).toHaveCount(0);
   });
 
-  test("the drawer and the room's buttons fit a phone", async ({ page }) => {
+  test("on a phone the menu in the room opens it, and everything fits", async ({
+    page,
+  }) => {
     await page.setViewportSize(VIEWPORTS.phone);
     await mockApis(page);
     await serveMemory(page, {
@@ -185,7 +187,8 @@ test.describe("the memory of a bot", () => {
           document.documentElement.clientWidth,
       ),
     ).toBeLessThanOrEqual(0);
-    await page.getByRole("button", { name: "Gedächtnis" }).click();
+    await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+    await page.getByRole("menuitem", { name: "Gedächtnis" }).click();
     const drawer = page.getByRole("dialog", { name: "Was Ada sich merkt" });
     await expect(drawer.getByRole("list", { name: "Gemerkt" })).toBeVisible();
     expect(
