@@ -425,6 +425,8 @@ export const MessageView = memo(function MessageView(props: {
     messageId: string,
     decisions: ToolDecisionInput[],
   ) => void;
+  onBundleUndo?: (messageId: string) => Promise<boolean>;
+  onBundleHoldOver?: (messageId: string) => void;
 }) {
   const { message } = props;
   const [copied, setCopied] = useState(false);
@@ -541,6 +543,10 @@ export const MessageView = memo(function MessageView(props: {
             onDecide={(decisions) =>
               props.onBundleDecision?.(message.id, decisions)
             }
+            onUndo={async () =>
+              (await props.onBundleUndo?.(message.id)) ?? false
+            }
+            onHoldOver={() => props.onBundleHoldOver?.(message.id)}
           />
         ) : message.toolRequest ? (
           <ToolRequestCard
@@ -1494,8 +1500,74 @@ export function AgentsChat(props: {
       });
   };
 
-  // The person decides a bot's card: the approved actions run once each,
-  // then the bot answers the same question with what came of them.
+  const heldRef = useRef<{ messageId: string; undone: boolean } | null>(null);
+  const updateBundle = (
+    messageId: string,
+    next: (current: ToolBundleView) => ToolBundleView,
+  ) =>
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === messageId && message.toolBundle
+          ? { ...message, toolBundle: next(message.toolBundle) }
+          : message,
+      ),
+    );
+
+  /** The seconds to take an approval back are over: now it runs. */
+  const bundleRuns = (messageId: string) =>
+    updateBundle(messageId, (current) =>
+      current.status === "held"
+        ? {
+            ...current,
+            status: "running",
+            actions: current.actions.map((action) =>
+              action.status === "pending"
+                ? { ...action, status: "running" }
+                : action,
+            ),
+          }
+        : current,
+    );
+
+  /** Take an approval back before anything has run. */
+  const undoBundle = async (messageId: string) => {
+    const bundle = messages.find(
+      (message) => message.id === messageId,
+    )?.toolBundle;
+    if (!bundle || !sessionId) return false;
+    const held = heldRef.current;
+    try {
+      const response = await fetch("/api/chat/tool", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          messageId,
+          bundleId: bundle.id,
+          undo: true,
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        bundle?: ToolBundleView;
+      } | null;
+      if (!response.ok || !body?.bundle) return false;
+      const now = body.bundle;
+      if (now.status === "pending" && held?.messageId === messageId) {
+        // The request that holds the approval ends by itself and runs
+        // nothing; the person can go on right away.
+        held.undone = true;
+        setBusy(false);
+      }
+      updateBundle(messageId, () => now);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // The person decides a bot's card: after a few seconds in which they can
+  // take it back, the approved actions run once each, then the bot answers
+  // the same question with what came of them.
   const decideBundle = async (
     messageId: string,
     decisions: ToolDecisionInput[],
@@ -1510,39 +1582,34 @@ export function AgentsChat(props: {
       messages.slice(0, index + 1).findLast(asksSomething),
     );
     const update = (next: (current: ToolBundleView) => ToolBundleView) =>
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === messageId && message.toolBundle
-            ? { ...message, toolBundle: next(message.toolBundle) }
-            : message,
-        ),
-      );
+      updateBundle(messageId, next);
     const byId = new Map(decisions.map((entry) => [entry.id, entry]));
     const failRunning = (error: string) =>
       update((current) => ({
         ...current,
         status: "settled",
         actions: current.actions.map((action) =>
-          action.status === "running"
+          action.status === "running" || action.status === "pending"
             ? { ...action, status: "failed", error }
             : action,
         ),
       }));
+    const held = { messageId, undone: false };
+    heldRef.current = held;
     update((current) => ({
       ...current,
-      status: "running",
+      status: decisions.some((entry) => entry.approve) ? "held" : "running",
       actions: current.actions.map((action) => {
         const decision = byId.get(action.id);
         return decision?.approve
           ? {
               ...action,
-              status: "running",
               arguments: decision.arguments ?? action.arguments,
             }
           : { ...action, status: "denied" };
       }),
     }));
-    // Nothing else is sent while the card runs: the answer follows it.
+    // Nothing else is sent until the card has run: the answer follows it.
     setBusy(true);
     let settled = false;
     try {
@@ -1560,21 +1627,24 @@ export function AgentsChat(props: {
         bundle?: ToolBundleView;
         message?: string;
       } | null;
+      if (held.undone) return;
       if (response.ok && body?.bundle) {
         const next = body.bundle;
         update(() => next);
-        settled = true;
+        settled = next.status === "settled";
       } else {
         failRunning(
           body?.message ?? "Die Freigabe konnte nicht gespeichert werden.",
         );
       }
     } catch {
+      if (held.undone) return;
       failRunning(
         "Keine Verbindung. Lade den Chat neu, um zu sehen, was ausgeführt wurde.",
       );
     } finally {
-      setBusy(false);
+      // Taken back, the chat may already be busy with the next message.
+      if (!held.undone) setBusy(false);
     }
     if (settled && question)
       void send(question, {
@@ -2069,6 +2139,8 @@ export function AgentsChat(props: {
                 onHandoff={handoff}
                 onToolDecision={decideTool}
                 onBundleDecision={decideBundle}
+                onBundleUndo={undoBundle}
+                onBundleHoldOver={bundleRuns}
               />
             ))}
           </div>

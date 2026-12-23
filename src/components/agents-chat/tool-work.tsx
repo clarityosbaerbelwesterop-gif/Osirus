@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronRight, Loader2, Wrench, X } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { cx } from "../ui/cx";
 import type { ToolActionView, ToolBundleView, ToolStepView } from "./sse";
 
@@ -221,6 +221,7 @@ function cardTitle(bundle: ToolBundleView) {
     return total === 1
       ? "Eine Aktion wartet auf deine Freigabe"
       : `${total} Aktionen warten auf deine Freigabe`;
+  if (bundle.status === "held") return "Geht gleich raus";
   if (bundle.status === "running") return "Wird ausgeführt …";
   const done = bundle.actions.filter(
     (action) => action.status === "done",
@@ -229,6 +230,65 @@ function cardTitle(bundle: ToolBundleView) {
     return "Verworfen";
   if (done === total) return total === 1 ? "Ausgeführt" : "Alle ausgeführt";
   return `${done} von ${total} ausgeführt`;
+}
+
+/** How long an approval can be taken back (WORK_LIMITS.holdMs on the server). */
+const HOLD_SECONDS = 10;
+
+/** The seconds in which nothing has run yet, with the way back. */
+function HoldNotice(props: {
+  onUndo: () => Promise<boolean>;
+  onOver: () => void;
+}) {
+  const [left, setLeft] = useState(HOLD_SECONDS);
+  const [undoing, setUndoing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const over = useRef(props.onOver);
+  useEffect(() => {
+    over.current = props.onOver;
+  });
+  useEffect(() => {
+    // Against the clock: a phone in the background skips ticks.
+    const end = Date.now() + HOLD_SECONDS * 1000;
+    const timer = setInterval(() => {
+      const seconds = Math.ceil((end - Date.now()) / 1000);
+      setLeft(Math.max(0, seconds));
+      if (seconds > 0) return;
+      clearInterval(timer);
+      over.current();
+    }, 250);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="ac-hold">
+      <p className="ac-tool-status" role="status">
+        <span className="sr-only">
+          Wird in {HOLD_SECONDS} Sekunden ausgeführt. Bis dahin kannst du es
+          zurücknehmen.
+        </span>
+        <span aria-hidden="true">Noch {left} s</span>
+      </p>
+      <button
+        type="button"
+        className="ac-tool-deny"
+        disabled={undoing}
+        onClick={async () => {
+          setUndoing(true);
+          setFailed(false);
+          if (await props.onUndo()) return;
+          setFailed(true);
+          setUndoing(false);
+        }}
+      >
+        Rückgängig
+      </button>
+      {failed ? (
+        <p className="ac-card-error" role="alert">
+          Das Zurücknehmen hat nicht geklappt. Versuch es noch einmal.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -240,9 +300,14 @@ export function ToolBundleCard(props: {
   bundle: ToolBundleView;
   disabled: boolean;
   onDecide: (decisions: ToolDecisionInput[]) => void;
+  /** Take the approval back; false when that did not get through. */
+  onUndo: () => Promise<boolean>;
+  /** The seconds to take it back are over. */
+  onHoldOver: () => void;
 }) {
   const { bundle } = props;
   const waiting = bundle.status === "pending";
+  const held = bundle.status === "held";
   // Only the person who gave the task decides: it is their connection.
   const pending = waiting && !bundle.othersCard;
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
@@ -314,7 +379,7 @@ export function ToolBundleCard(props: {
                 ) : (
                   <span className="ac-card-action-label">{action.label}</span>
                 )}
-                {waiting ? null : (
+                {waiting || (held && action.status === "pending") ? null : (
                   <span
                     className={cx(
                       "ac-card-status",
@@ -381,6 +446,9 @@ export function ToolBundleCard(props: {
         <p className="ac-tool-status">
           Das entscheidet die Person, die den Auftrag gegeben hat.
         </p>
+      ) : null}
+      {held && !bundle.othersCard ? (
+        <HoldNotice onUndo={props.onUndo} onOver={props.onHoldOver} />
       ) : null}
       {bundle.status === "running" ? (
         <p className="ac-tool-status" role="status">

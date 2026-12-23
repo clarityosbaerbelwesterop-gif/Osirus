@@ -1714,6 +1714,25 @@
   cursor: default;
 }
 
+.ac-hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2-5);
+}
+
+.ac-hold .ac-tool-status {
+  min-width: 5ch;
+  margin-top: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-hold .ac-card-error {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
 .ac-tool-status {
   margin-top: var(--space-2);
   font-size: var(--text-xs);

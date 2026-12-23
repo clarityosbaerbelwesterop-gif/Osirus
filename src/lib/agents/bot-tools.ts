@@ -9,6 +9,7 @@ import {
 } from "../tools/registry";
 import {
   WORK_LIMITS,
+  cardStatus,
   mayDecide,
   parseToolPlan,
   toolErrorText,
@@ -348,11 +349,14 @@ async function saveToolBundle(
   );
 }
 
-/** "pending" to `next` in one statement; true when this caller won. */
-async function claimToolBundle(
+/**
+ * From `current` to `next` in one statement; true when this caller won. A
+ * held card only moves for the approval that holds it.
+ */
+async function moveToolBundle(
   identity: ProductIdentity,
   messageId: string,
-  bundleId: string,
+  current: BotToolBundle,
   next: BotToolBundle,
 ) {
   const rows = await queryAs<{ id: string }>(
@@ -361,11 +365,42 @@ async function claimToolBundle(
         set metadata = metadata || jsonb_build_object('toolBundle', $2::jsonb)
       where id = $1::uuid and workspace_id = $3::uuid
         and metadata->'toolBundle'->>'id' = $4
-        and metadata->'toolBundle'->>'status' = 'pending'
+        and metadata->'toolBundle'->>'status' = $5
+        and metadata->'toolBundle'->'hold'->>'id' is not distinct from $6::text
       returning id`,
-    [messageId, JSON.stringify(next), identity.workspaceId, bundleId],
+    [
+      messageId,
+      JSON.stringify(next),
+      identity.workspaceId,
+      current.id,
+      current.status,
+      current.hold?.id ?? null,
+    ],
   );
   return rows.length === 1;
+}
+
+/**
+ * Take an approval back while it is held: the card waits again, exactly as
+ * it was. Once it runs this changes nothing and returns the card as it is.
+ */
+export async function undoToolBundle(
+  identity: ProductIdentity,
+  input: { sessionId: string; messageId: string; bundleId: string },
+): Promise<BotToolBundle | null> {
+  const bundle = await loadToolBundle(
+    identity,
+    input.sessionId,
+    input.messageId,
+  );
+  if (!bundle || bundle.id !== input.bundleId) return null;
+  if (bundle.status !== "held" || !mayDecide(bundle, identity.userId))
+    return bundle;
+  const { hold: _hold, ...rest } = bundle;
+  const waiting: BotToolBundle = { ...rest, status: "pending" };
+  if (await moveToolBundle(identity, input.messageId, bundle, waiting))
+    return waiting;
+  return loadToolBundle(identity, input.sessionId, input.messageId);
 }
 
 export type ToolDecision = {
@@ -378,9 +413,10 @@ export type ToolDecision = {
 const EDITED_INPUT_CHARS = 8_000;
 
 /**
- * Decide a card. Each approved action runs once, in the order planned,
- * with the input the person approved; the rest are recorded as not run. A
- * card that is not pending any more (a double click, a second tab) is
+ * Decide a card. An approval is held first (`holdMs`), so the person can
+ * take it back (undoToolBundle); then each approved action runs once, in the
+ * order planned, with the input the person approved, and the rest are
+ * recorded as not run. A card that is not pending any more (a double click, a second tab) is
  * returned as it is now and runs nothing. So is the card of somebody else's
  * task: it would use their connections.
  */
@@ -392,6 +428,7 @@ export async function decideToolBundle(
     bundleId: string;
     decisions: ToolDecision[];
   },
+  holdMs: number = WORK_LIMITS.holdMs,
 ): Promise<BotToolBundle | null> {
   const bundle = await loadToolBundle(
     identity,
@@ -399,11 +436,12 @@ export async function decideToolBundle(
     input.messageId,
   );
   if (!bundle || bundle.id !== input.bundleId) return null;
-  if (bundle.status !== "pending" || !mayDecide(bundle, identity.userId))
+  if (cardStatus(bundle) !== "pending" || !mayDecide(bundle, identity.userId))
     return bundle;
+  const { hold: _lost, ...asked } = bundle;
   const decided = new Map(input.decisions.map((entry) => [entry.id, entry]));
   const running: BotToolBundle = {
-    ...bundle,
+    ...asked,
     status: "running",
     actions: bundle.actions.map((action) => {
       const decision = decided.get(action.id);
@@ -422,15 +460,28 @@ export async function decideToolBundle(
       };
     }),
   };
-  if (!(await claimToolBundle(identity, input.messageId, bundle.id, running))) {
-    return (
-      (await loadToolBundle(identity, input.sessionId, input.messageId)) ??
-      bundle
-    );
+  const now = async () =>
+    (await loadToolBundle(identity, input.sessionId, input.messageId)) ??
+    bundle;
+  const runs = running.actions.some((action) => action.status === "running");
+  let from = bundle;
+  // Nothing has left yet: discarding everything needs no way back.
+  if (runs && holdMs > 0) {
+    from = {
+      ...asked,
+      status: "held",
+      hold: {
+        id: randomUUID(),
+        until: new Date(Date.now() + holdMs).toISOString(),
+      },
+    };
+    if (!(await moveToolBundle(identity, input.messageId, bundle, from)))
+      return now();
+    await new Promise((resolve) => setTimeout(resolve, holdMs));
   }
-  const catalog = running.actions.some((action) => action.status === "running")
-    ? await botToolCatalog(identity)
-    : [];
+  if (!(await moveToolBundle(identity, input.messageId, from, running)))
+    return now();
+  const catalog = runs ? await botToolCatalog(identity) : [];
   const actions = [...running.actions];
   for (let index = 0; index < actions.length; index += 1) {
     const action = actions[index]!;
