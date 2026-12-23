@@ -464,6 +464,10 @@ dialog.bc-drawer:has(.desk-board) {
 .rt-actions .btn {
   min-height: 44px;
 }
+.rt-delete {
+  margin-inline-start: auto;
+  color: var(--color-danger);
+}
 .rt-new h3 {
   margin: 0 0 8px;
   font-size: var(--text-md);

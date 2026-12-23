@@ -267,6 +267,17 @@ export function RoutinesDrawer(props: {
               setError(null);
             }}
             onSubmit={save}
+            onDelete={async () => {
+              const { id, name } = draft;
+              if (
+                id &&
+                window.confirm(
+                  `Routine „${name}“ löschen? Ihre Nachrichten bleiben im Chat.`,
+                ) &&
+                (await change(`${url}/${id}`, "DELETE"))
+              )
+                setDraft(null);
+            }}
           />
         ) : data ? (
           <>
@@ -288,14 +299,6 @@ export function RoutinesDrawer(props: {
                       setDraft(draftOf(routine));
                     }}
                     onTry={() => void change(`${url}/${routine.id}`, "POST")}
-                    onDelete={() => {
-                      if (
-                        window.confirm(
-                          `Routine „${routine.name}“ löschen? Ihre Nachrichten bleiben im Chat.`,
-                        )
-                      )
-                        void change(`${url}/${routine.id}`, "DELETE");
-                    }}
                   />
                 ))}
               </ul>
@@ -368,7 +371,6 @@ function RoutineItem(props: {
   onToggle: (enabled: boolean) => void;
   onEdit: () => void;
   onTry: () => void;
-  onDelete: () => void;
 }) {
   const { routine, working } = props;
   const { timeZone } = routine.schedule;
@@ -438,14 +440,6 @@ function RoutineItem(props: {
         >
           Ändern
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          disabled={props.busy}
-          onClick={props.onDelete}
-        >
-          Löschen
-        </button>
       </div>
     </li>
   );
@@ -458,6 +452,7 @@ function RoutineForm(props: {
   onChange: (draft: Draft) => void;
   onCancel: () => void;
   onSubmit: (event: FormEvent) => void;
+  onDelete: () => void;
 }) {
   const { draft } = props;
   const set = (change: Partial<Draft>) =>
@@ -577,6 +572,16 @@ function RoutineForm(props: {
         >
           Abbrechen
         </button>
+        {draft.id ? (
+          <button
+            type="button"
+            className="btn btn-ghost rt-delete"
+            disabled={props.busy}
+            onClick={props.onDelete}
+          >
+            Löschen
+          </button>
+        ) : null}
       </div>
     </form>
   );

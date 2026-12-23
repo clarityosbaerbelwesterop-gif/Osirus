@@ -79,7 +79,8 @@ vi.mock("../src/lib/agents/bot-tools", async (original) => ({
 
 const { createRoutine } = await import("../src/lib/agents/routine-store");
 const { workRoutine } = await import("../src/lib/agents/routine-run");
-const { loadChatThread } = await import("../src/lib/gateway/threads");
+const { chatContext, loadChatThread, saveChatMessage } =
+  await import("../src/lib/gateway/threads");
 
 let db: TestDatabase;
 let me: TestIdentity;
@@ -216,6 +217,41 @@ describe("the bot speaks first", () => {
     await workRoutine(id);
 
     expect(await thread(id)).toHaveLength(2);
+  });
+
+  it("keeps the answer the person got just before it", async () => {
+    const id = await dueRoutine();
+    await workRoutine(id);
+    const sessionId = (await state(id)).session_id!;
+    for (const [role, content] of [
+      ["user", "Danke, und morgen?"],
+      ["assistant", "Morgen hast du frei."],
+    ] as const)
+      await saveChatMessage(me, { sessionId, role, content, metadata: {} });
+    await makeDue(id);
+    await workRoutine(id);
+
+    expect((await thread(id)).map((message) => message.content)).toEqual([
+      "Guten Morgen, heute ist ruhig.",
+      "Danke, und morgen?",
+      "Morgen hast du frei.",
+      "Guten Morgen, heute ist ruhig.",
+    ]);
+  });
+
+  it("reads as question and answer to the bot in the chat", async () => {
+    const id = await dueRoutine();
+    await workRoutine(id);
+
+    const { turns } = await chatContext(me, (await state(id)).session_id!);
+
+    expect(turns).toEqual([
+      {
+        role: "user",
+        content: "Routine „Morgen-Briefing“: Lies meine Mails.",
+      },
+      { role: "assistant", content: "Guten Morgen, heute ist ruhig." },
+    ]);
   });
 
   it("gives the bot what it read", async () => {

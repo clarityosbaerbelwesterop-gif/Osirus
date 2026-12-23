@@ -90,12 +90,31 @@ export async function answerModels(input: {
   return { own, tier, candidates: onTier(tier), onTier };
 }
 
-/** What an answer of this length would cost at most, at list prices. */
-function answerCost(model: GatewayModel, chars: number, maxTokens: number) {
-  return callCostUsd(model, {
-    inputTokens: Math.ceil(chars / 4),
-    outputTokens: maxTokens,
-  });
+/** What an answer may cost, and the most tokens it needs. */
+export type AnswerCeiling = { costUsd: number; maxTokens: number };
+
+/** Below this a model that thinks first may end before it has written. */
+const MIN_ANSWER_TOKENS = 2_000;
+
+/**
+ * How long this model may answer without passing the ceiling, or 0 when that
+ * is too short to be an answer. The person's own key costs Osirus nothing.
+ */
+export function answerRoom(
+  model: GatewayModel,
+  chars: number,
+  ceiling: AnswerCeiling,
+) {
+  if (isOwnProviderId(model.provider)) return ceiling.maxTokens;
+  const costOf = (outputTokens: number) =>
+    callCostUsd(model, { inputTokens: Math.ceil(chars / 4), outputTokens });
+  const reading = costOf(0);
+  const writing = costOf(ceiling.maxTokens) - reading;
+  if (reading + writing <= ceiling.costUsd) return ceiling.maxTokens;
+  const room = Math.floor(
+    ((ceiling.costUsd - reading) / writing) * ceiling.maxTokens,
+  );
+  return room >= MIN_ANSWER_TOKENS ? room : 0;
 }
 
 export async function botAnswer(input: {
@@ -112,11 +131,8 @@ export async function botAnswer(input: {
   access?: ModelAccess;
   tier?: ModelTier;
   sessionId?: string | null;
-  /**
-   * The most this answer may cost and how long it may get. A model above it
-   * is left out; when all of its class are, a smaller class answers.
-   */
-  ceiling?: { costUsd: number; maxTokens: number };
+  /** A model too dear for this is left out, then a smaller class answers. */
+  ceiling?: AnswerCeiling;
   onCall?: (use: CallUse) => void;
 }): Promise<{ text: string; modelName: string } | { error: string }> {
   const access =
@@ -158,8 +174,7 @@ export async function botAnswer(input: {
         .filter(
           (model, index, all) =>
             all.findIndex((other) => other.ref === model.ref) === index &&
-            (isOwnProviderId(model.provider) ||
-              answerCost(model, chars, ceiling.maxTokens) <= ceiling.costUsd),
+            answerRoom(model, chars, ceiling) > 0,
         )
     : candidates;
   let last = affordable.length ? "provider_error" : "over_ceiling";
@@ -174,7 +189,7 @@ export async function botAnswer(input: {
           ref: model.ref,
           messages,
           signal: input.signal,
-          ...(ceiling ? { maxTokens: ceiling.maxTokens } : {}),
+          ...(ceiling ? { maxTokens: answerRoom(model, chars, ceiling) } : {}),
         }),
       );
       if (!result.text.trim())

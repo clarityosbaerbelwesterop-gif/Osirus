@@ -48,7 +48,8 @@ const PLAN_BUDGET_MS = 25_000;
 const ANSWER_BUDGET_MS = 110_000;
 /** The share of a run's ceiling the tool work may use; the rest answers. */
 const WORK_SHARE = 0.5;
-const ANSWER_TOKENS = 3_000;
+/** Room for a model that thinks before it writes; the message is short. */
+const ANSWER_TOKENS = 8_000;
 /** A second attempt a little later: most provider trouble is short. */
 const RETRY_SECONDS = 180;
 
@@ -209,7 +210,7 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
       ceiling: {
         costUsd: Math.max(0, maxCostUsd - use.costUsd),
         maxTokens: Math.max(
-          500,
+          2_000,
           Math.min(ANSWER_TOKENS, maxTokens - use.tokens),
         ),
       },

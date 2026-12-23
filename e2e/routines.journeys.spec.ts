@@ -32,7 +32,12 @@ async function serveRoutines(
       routines.push(routine);
       return route.fulfill({ status: 201, json: { routine } });
     }
-    if (method === "PATCH") Object.assign(routines[at]!, body);
+    if (method === "PATCH")
+      Object.assign(routines[at]!, body, {
+        // Switched off, a routine has no next time.
+        nextRunAt: body?.enabled === false ? null : stored.nextRunAt,
+        lastStatus: null,
+      });
     if (method === "POST")
       Object.assign(routines[at]!, { lastStatus: "running" });
     if (method === "DELETE") routines.splice(at, 1);
@@ -83,7 +88,7 @@ test.describe("routines", () => {
     const drawer = await openRoutines(page);
 
     await drawer.getByRole("button", { name: /Morgen-Briefing/ }).click();
-    await drawer.getByLabel("Uhrzeit").fill("06:45");
+    await drawer.getByLabel("Uhrzeit", { exact: true }).fill("06:45");
     await drawer.getByRole("button", { name: "Speichern" }).click();
 
     await expect(
@@ -114,10 +119,12 @@ test.describe("routines", () => {
     const drawer = await openRoutines(page);
 
     await drawer.getByRole("button", { name: /Wochenrückblick/ }).click();
-    await expect(drawer.getByLabel("Tag")).toHaveValue("5");
+    await expect(drawer.getByRole("combobox", { name: "Tag" })).toHaveValue(
+      "5",
+    );
     await drawer.getByLabel("Rhythmus").selectOption("hourly");
 
-    await expect(drawer.getByLabel("Uhrzeit")).toHaveCount(0);
+    await expect(drawer.getByLabel("Uhrzeit", { exact: true })).toHaveCount(0);
     await drawer.getByRole("button", { name: "Speichern" }).click();
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0]!.body).toMatchObject({ schedule: { cadence: "hourly" } });
@@ -137,6 +144,7 @@ test.describe("routines", () => {
       .getByRole("switch", { name: "Morgen-Briefing eingeschaltet" })
       .click();
     await expect(drawer.getByText(/ausgeschaltet/)).toBeVisible();
+    await drawer.getByRole("button", { name: "Ändern" }).click();
     await drawer.getByRole("button", { name: "Löschen" }).click();
 
     await expect(
