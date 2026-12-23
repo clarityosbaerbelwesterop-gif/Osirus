@@ -512,3 +512,47 @@ dialog.bc-drawer:has(.desk-board) {
   gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
+
+/* What a bot remembers: the drawer, and the hint under an answer. */
+.mem-note,
+.mem-facts,
+.mem-edit {
+  display: grid;
+  gap: var(--space-2);
+}
+.mem-facts {
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+.mem-facts h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.mem-facts .switch {
+  min-height: 44px;
+}
+.mem-facts .rt-list,
+.mem-edit {
+  width: 100%;
+}
+.mem-facts .rt-delete {
+  min-height: 44px;
+}
+.ac-remembered {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.ac-remembered li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  overflow-wrap: anywhere;
+}

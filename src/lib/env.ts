@@ -73,6 +73,10 @@ const schema = z.object({
   // Read by engine/flag.ts: any other value is "off" (a typo never stops
   // the app from starting).
   OSIRUS_CODE_ENGINE: z.string().max(20).optional(),
+  // Whose bots remember facts about their person (lib/agents/memory-store):
+  // the owner sign-ins ("owners", the default), everyone ("all") or nobody
+  // ("off"). Everyone only once the privacy policy describes it.
+  OSIRUS_BOT_MEMORY: z.string().max(20).optional(),
   LAB_FALLBACK_MODEL_ROUGE: z.string().min(1).optional(),
   LAB_FALLBACK_MODEL_QUASNIR: z.string().min(1).optional(),
   LAB_FALLBACK_MODEL_DARUS: z.string().min(1).optional(),

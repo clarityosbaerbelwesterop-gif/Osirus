@@ -1,3 +1,5 @@
+import type { RememberedFact } from "@/lib/agents/memories";
+
 // Reads the Agents chat stream: "data: {json}" frames separated by a blank line.
 
 /** One command the bot ran on its own cloud computer. */
@@ -92,6 +94,8 @@ export type ChatStreamEvent =
       cached?: boolean;
       usage?: { inputTokens?: number; outputTokens?: number };
     }
+  /** After "done": what the bot kept from the person's message. */
+  | { type: "memory"; facts: RememberedFact[] }
   | { type: "error"; code: string; message: string; retryAfterMs?: number };
 
 export function parseChatFrames(buffer: string): {

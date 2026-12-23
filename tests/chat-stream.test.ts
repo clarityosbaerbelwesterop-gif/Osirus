@@ -1055,6 +1055,93 @@ describe("POST /api/chat/stream", () => {
 // Reported 2026-11-25: "bin kurz aus Safari raus, er bricht ab und
 // verbraucht Limit". Safari in the background drops the connection; the
 // answer must run to its end and be saved. Only the stop button ends it.
+describe("what a bot remembers from the chat", () => {
+  /** Which call reads the message for facts, told from the answering one. */
+  const reads = (body: Record<string, unknown> | null) =>
+    JSON.stringify(body?.messages ?? "").includes(
+      "long-term memory of the bot",
+    );
+
+  async function botThatLearns(facts: string[]) {
+    process.env.OSIRUS_BOT_MEMORY = "all";
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        providerCalls.push({ url, body });
+        if (url.endsWith("/models")) return Response.json(MODELS);
+        const content = reads(body) ? JSON.stringify({ facts }) : "Gerne.";
+        return sse([
+          { choices: [{ delta: { content } }] },
+          { choices: [], usage: { prompt_tokens: 40, completion_tokens: 8 } },
+        ]);
+      },
+    );
+    const { createAgent } = await import("../src/lib/agents/store");
+    return createAgent({
+      identity: tenant,
+      name: "Ada",
+      systemPrompt: "Du hilfst.",
+      modelId: "openrouter:qwen/qwen3-235b-a22b:free",
+    });
+  }
+  afterEach(() => {
+    delete process.env.OSIRUS_BOT_MEMORY;
+  });
+
+  const answeringPrompt = () =>
+    String(
+      (
+        chatCalls().findLast((call) => !reads(call.body))?.body?.messages as
+          Array<{ content: string }> | undefined
+      )?.[0]?.content,
+    );
+
+  it("says what it kept after the answer is done, and uses it in the next chat", async () => {
+    const bot = await botThatLearns(["Mag kurze Antworten."]);
+    const events = await frames(
+      await post({ message: "Ich mag kurze Antworten.", botId: bot.id }),
+    );
+    expect(events.at(-2)).toMatchObject({ type: "done" });
+    expect(events.at(-1)).toEqual({
+      type: "memory",
+      facts: [{ id: expect.any(String), fact: "Mag kurze Antworten." }],
+    });
+    expect(answeringPrompt()).not.toContain("Erinnerungen der Person");
+
+    await frames(
+      await post({ message: "Wie wird Milch zu Käse?", botId: bot.id }),
+    );
+    expect(answeringPrompt()).toContain("Erinnerungen der Person");
+    expect(answeringPrompt()).toContain("- Mag kurze Antworten.");
+
+    const { forgetEverything } = await import("../src/lib/agents/memory-store");
+    await forgetEverything(tenant, bot.id);
+    await frames(await post({ message: "Und wie wird Quark?", botId: bot.id }));
+    expect(answeringPrompt()).not.toContain("Erinnerungen der Person");
+  });
+
+  it("reads nothing when remembering is off, in a plain chat or for an answer written again", async () => {
+    const bot = await botThatLearns(["Mag kurze Antworten."]);
+    const { setRemembering } = await import("../src/lib/agents/memory-store");
+    await setRemembering(tenant, bot.id, false);
+    const message = "Ich mag kurze Antworten.";
+    const [first] = await frames(await post({ message, botId: bot.id }));
+    await frames(await post({ message }));
+    await setRemembering(tenant, bot.id, true);
+    await frames(
+      await post({
+        message,
+        botId: bot.id,
+        sessionId: first!.sessionId,
+        regenerate: true,
+      }),
+    );
+    expect(chatCalls().filter((call) => reads(call.body))).toEqual([]);
+  });
+});
+
 describe("an answer when the page goes away", () => {
   function heldProvider() {
     let release: () => void = () => undefined;

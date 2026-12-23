@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DocumentRow } from "@/lib/agents/projects";
 
 type Desk = {
-  note: string;
   bots: { id: string; name: string }[];
   documents: DocumentRow[];
   checkpoint: string | null;
@@ -25,7 +24,6 @@ export function ProjectPanel({
   reset: () => void;
 }) {
   const [data, setData] = useState<Desk | null>(null),
-    [note, setNote] = useState(""),
     [goal, setGoal] = useState(""),
     [folder, setFolder] = useState("Allgemein"),
     [source, setSource] = useState(""),
@@ -37,14 +35,13 @@ export function ProjectPanel({
   const version = useRef(0);
   const url = (bot: string) => "/api/agents/" + bot + "/projects";
   const refresh = useCallback(
-    async (initial = false, signal?: AbortSignal) => {
+    async (signal?: AbortSignal) => {
       const ticket = ++version.current;
       try {
         const res = await fetch(url(id), { cache: "no-store", signal });
         if (!res.ok) throw new Error();
         const next: Desk = await res.json();
         if (version.current !== ticket) return;
-        if (initial) setNote(next.note);
         setData(next);
         setOffline(false);
       } catch {
@@ -61,7 +58,7 @@ export function ProjectPanel({
   );
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => void refresh(true, controller.signal), 0);
+    const timer = setTimeout(() => void refresh(controller.signal), 0);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -118,7 +115,7 @@ export function ProjectPanel({
       ) : null}
       <button
         className="bc-link"
-        onClick={() => void refresh(!data)}
+        onClick={() => void refresh()}
         disabled={busy}
       >
         Aktualisieren
@@ -126,30 +123,6 @@ export function ProjectPanel({
       {message ? <p role="status">{message}</p> : null}
       {data ? (
         <>
-          <section>
-            <h3>Gedächtnis</h3>
-            <label>
-              Notiz für {name}
-              <textarea
-                value={note}
-                rows={2}
-                placeholder="Was soll sich dein Bot merken?"
-                maxLength={4000}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </label>
-            <p>
-              Diese Notiz bleibt für deine Gespräche und Aufträge mit {name}{" "}
-              gespeichert. Zum Löschen leer speichern.
-            </p>
-            <button
-              disabled={busy || data.note === note}
-              className="btn btn-secondary"
-              onClick={() => void write("note", { note }, "Notiz gespeichert.")}
-            >
-              Notiz speichern
-            </button>
-          </section>
           <section>
             <h3>Neuer Auftrag</h3>
             <label>
