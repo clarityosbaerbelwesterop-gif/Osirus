@@ -93,7 +93,8 @@ test("the computer can retry an offline listing and download a file", async ({
         }),
   );
   await openSurface(page, "agents-room");
-  await page.getByRole("button", { name: "Computer" }).click();
+  await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+  await page.getByRole("menuitem", { name: "Computer" }).click();
   const drawer = page.getByRole("dialog");
   await drawer.getByRole("tab", { name: "Dateien" }).click();
   await expect(drawer.getByRole("alert")).toContainText("Computer");
@@ -150,7 +151,8 @@ test("the drawer shows only recorded commands and changed files", async ({
   await message.fill("Speichere die Zahl.");
   await message.press("Enter");
   await expect(page.getByText("Die Datei ist fertig.")).toBeVisible();
-  await page.getByRole("button", { name: "Computer" }).click();
+  await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+  await page.getByRole("menuitem", { name: "Computer" }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText(/printf 123/)).toHaveCount(1);
   await expect(
