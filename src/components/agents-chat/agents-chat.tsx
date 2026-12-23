@@ -63,7 +63,6 @@ import {
   type ToolStepView,
 } from "./sse";
 import type { RememberedFact } from "@/lib/agents/memories";
-import { RoomTools } from "./room-tools";
 import type { ToolDecisionInput } from "./tool-work";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
 
@@ -80,6 +79,9 @@ const ComputerActivity = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.ComputerActivity),
 );
 // Loaded once a bot works with tools: most chats never show either.
+const RoomTools = dynamic(() =>
+  import("./room-tools").then((m) => m.RoomTools),
+);
 const MemoryDrawer = dynamic(() =>
   import("./memory-drawer").then((m) => m.MemoryDrawer),
 );

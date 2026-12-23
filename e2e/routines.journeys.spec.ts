@@ -69,9 +69,12 @@ const stored: Routine = {
   sessionId: null,
 };
 
-async function openRoutines(page: Page) {
+async function openRoutines(page: Page, onPhone = false) {
   await openSurface(page, "agents-room");
-  await page.getByRole("button", { name: "Routinen" }).click();
+  if (onPhone) {
+    await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+    await page.getByRole("menuitem", { name: "Routinen" }).click();
+  } else await page.getByRole("button", { name: "Routinen" }).click();
   const drawer = page.getByRole("dialog", { name: "Routinen von Ada" });
   await expect(drawer).toBeVisible();
   return drawer;
@@ -180,7 +183,7 @@ test.describe("routines", () => {
     await page.setViewportSize(VIEWPORTS.phone);
     await mockApis(page);
     await serveRoutines(page, { routines: [{ ...stored }] });
-    const drawer = await openRoutines(page);
+    const drawer = await openRoutines(page, true);
     await drawer.getByRole("button", { name: "Ändern" }).click();
     await expect(drawer.getByLabel("Auftrag")).toBeVisible();
 
