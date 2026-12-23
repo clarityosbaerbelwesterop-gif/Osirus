@@ -168,7 +168,8 @@ export async function buildToolbox(
     let connectorRun = false;
     let agentRun = false;
     try {
-      const { codingGrantFromRunInput } = await import("../product/surfaces");
+      const { codingGrantFromRunInput } =
+        await import("../product/coding-grant");
       const input = await context.runtime.repository.getRunInput?.(
         context.work.runId,
       );

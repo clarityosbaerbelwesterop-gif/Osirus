@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { botRuntimeBody } from "../src/lib/product/bot-run";
-import { codingGrantFromRunInput } from "../src/lib/product/surfaces";
+import { codingGrantFromRunInput } from "../src/lib/product/coding-grant";
 import { pollNudge } from "../src/lib/runtime/poll-nudge";
 import {
   retryAttemptsLeft,

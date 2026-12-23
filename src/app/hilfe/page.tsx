@@ -1,6 +1,7 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { unoRouterOnly } from "@/lib/env";
 import { OPERATOR } from "../legal/operator";
 
 export const metadata: Metadata = {
@@ -14,6 +15,17 @@ type Entry = { id: string; q: string; a: ReactNode; text: string };
 
 const mail = (subject: string) =>
   `mailto:${OPERATOR.email}?subject=${encodeURIComponent(subject)}`;
+
+const MODELS = unoRouterOnly()
+  ? {
+      makers: "Anthropic, OpenAI, Google, xAI",
+      services: "den Dienst UnoRouter, überwiegend außerhalb der EU",
+    }
+  : {
+      makers: "Anthropic, OpenAI, Google, xAI, Qwen, DeepSeek",
+      services:
+        "die Dienste NVIDIA, OpenRouter und weitere, überwiegend in den USA",
+    };
 
 const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
   {
@@ -35,13 +47,12 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
       {
         id: "modelle",
         q: "Welche Modelle nutzt Osirus, und wo laufen sie?",
-        text: "Sprachmodelle verschiedener Hersteller über die Dienste NVIDIA, OpenRouter und weitere, überwiegend in den USA. Gespeichert wird in Frankfurt. Eine Vereinbarung über Null-Speicherung (Zero Data Retention) mit den Modellanbietern besteht derzeit nicht.",
+        text: `Sprachmodelle verschiedener Hersteller über ${MODELS.services}. Gespeichert wird in Frankfurt. Eine Vereinbarung über Null-Speicherung (Zero Data Retention) mit den Modellanbietern besteht derzeit nicht.`,
         a: (
           <>
-            Sprachmodelle verschiedener Hersteller (etwa Anthropic, OpenAI,
-            Google, xAI, Qwen, DeepSeek) über die Dienste NVIDIA, OpenRouter und
-            weitere, überwiegend in den USA. Gespeichert wird in Frankfurt; an
-            den Modelldienst geht nur, was eine Anfrage zum Beantworten braucht.
+            Sprachmodelle verschiedener Hersteller (etwa {MODELS.makers}) über{" "}
+            {MODELS.services}. Gespeichert wird in Frankfurt; an den
+            Modelldienst geht nur, was eine Anfrage zum Beantworten braucht.
             Eine Vereinbarung über Null-Speicherung (Zero Data Retention) mit
             den Modellanbietern besteht derzeit nicht. Die vollständige Liste:{" "}
             <Link href={"/legal/unterauftragsverarbeiter" as Route}>

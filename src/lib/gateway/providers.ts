@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { env } from "@/lib/env";
+import { env, unoRouterOnly } from "@/lib/env";
 
 // The model gateway: every OpenAI-compatible provider whose key is set.
 // A provider without a key is not offered anywhere -- no placeholders.
@@ -325,7 +325,11 @@ export function configuredProviders(): ProviderSpec[] {
       { freeByDefault: !paidProvider("cerebras") },
     ),
   ];
-  return all.filter((provider): provider is ProviderSpec => provider !== null);
+  const only = unoRouterOnly();
+  return all.filter(
+    (provider): provider is ProviderSpec =>
+      provider !== null && (!only || provider.id === "unorouter"),
+  );
 }
 
 export function providerById(id: string): ProviderSpec | null {

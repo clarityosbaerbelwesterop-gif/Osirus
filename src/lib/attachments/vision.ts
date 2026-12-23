@@ -72,6 +72,9 @@ export function visionCandidates(
         Number(HOSTS_IMAGES.has(b.provider)) -
           Number(HOSTS_IMAGES.has(a.provider)) ||
         a.rank - b.rank ||
+        // Equally good readers: the cheapest reads the picture.
+        (a.inputPerMillionUsd ?? Infinity) -
+          (b.inputPerMillionUsd ?? Infinity) ||
         a.ref.localeCompare(b.ref),
     )
     .slice(0, limit);

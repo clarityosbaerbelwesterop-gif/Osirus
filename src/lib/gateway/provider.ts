@@ -20,6 +20,8 @@ import {
   verifiedBackup,
   type GatewayModel,
 } from "./models";
+import { unoRouterOnly } from "@/lib/env";
+import { currentRef } from "./model-source";
 import { isOwnProviderId, parseModelRef } from "./providers";
 import {
   candidatesFor,
@@ -117,41 +119,60 @@ function logAttempt(ref: string, code: string, index: number, total: number) {
  */
 export const AUTO_ATTEMPT_BUDGET_MS = 120_000;
 
+type ProviderOptions = {
+  /** Gateway reference used for every role without its own entry. */
+  ref: string;
+  /**
+   * A role's own model, or its models answering in turn (Code's modes,
+   * code-modes.ts): each call goes to the next, the others back it up.
+   */
+  roleRefs?: Partial<Record<ModelRole, string | readonly string[]>>;
+  /** Tried after a role's own models, before the run's model. */
+  roleFallbacks?: Partial<Record<ModelRole, readonly string[]>>;
+  /** Tried in order when the model fails before producing output. */
+  fallbackRefs?: string[];
+  /** Without fallbackRefs: fall back to listed models of the same class. */
+  autoFallback?: boolean;
+  /**
+   * The platform picked the model (the person chose none): every call
+   * asks the models that have not failed lately first, so a model that
+   * times out is not waited for again on each step of a long run. A
+   * model the person chose keeps going first.
+   */
+  routeByHealth?: boolean;
+  /**
+   * How long one model may take for one answer before the next model is
+   * asked. Default: AUTO_ATTEMPT_BUDGET_MS with routeByHealth, else none
+   * (a model the person chose is waited for).
+   */
+  attemptBudgetMs?: number;
+  fetchImpl?: typeof fetch;
+};
+
 export class GatewayProvider implements ModelProvider {
   private readonly controllers = new Map<string, AbortController>();
 
-  constructor(
-    private readonly options: {
-      /** Gateway reference used for every role without its own entry. */
-      ref: string;
-      /**
-       * A role's own model, or its models answering in turn (Code's modes,
-       * code-modes.ts): each call goes to the next, the others back it up.
-       */
-      roleRefs?: Partial<Record<ModelRole, string | readonly string[]>>;
-      /** Tried after a role's own models, before the run's model. */
-      roleFallbacks?: Partial<Record<ModelRole, readonly string[]>>;
-      /** Tried in order when the model fails before producing output. */
-      fallbackRefs?: string[];
-      /** Without fallbackRefs: fall back to listed models of the same class. */
-      autoFallback?: boolean;
-      /**
-       * The platform picked the model (the person chose none): every call
-       * asks the models that have not failed lately first, so a model that
-       * times out is not waited for again on each step of a long run. A
-       * model the person chose keeps going first.
-       */
-      routeByHealth?: boolean;
-      /**
-       * How long one model may take for one answer before the next model is
-       * asked. Default: AUTO_ATTEMPT_BUDGET_MS with routeByHealth, else none
-       * (a model the person chose is waited for).
-       */
-      attemptBudgetMs?: number;
-      fetchImpl?: typeof fetch;
-    },
-  ) {
-    if (!parseModelRef(options.ref)) {
+  private readonly options: ProviderOptions;
+
+  constructor(options: ProviderOptions) {
+    // A run saved before a change of source goes on with today's models.
+    const today = (refs: string | readonly string[]) =>
+      typeof refs === "string" ? currentRef(refs) : refs.map(currentRef);
+    const perRole = <T extends string | readonly string[]>(
+      roles: Partial<Record<ModelRole, T>> | undefined,
+    ) =>
+      roles &&
+      (Object.fromEntries(
+        Object.entries(roles).map(([role, refs]) => [role, today(refs)]),
+      ) as Partial<Record<ModelRole, T>>);
+    this.options = {
+      ...options,
+      ref: currentRef(options.ref),
+      roleRefs: perRole(options.roleRefs),
+      roleFallbacks: perRole(options.roleFallbacks),
+      fallbackRefs: options.fallbackRefs?.map(currentRef),
+    };
+    if (!parseModelRef(this.options.ref)) {
       throw new ProviderError(
         "Unknown model reference",
         "model_not_configured",
@@ -212,10 +233,12 @@ export class GatewayProvider implements ModelProvider {
         // A pin the list no longer has (hidden for an hour after a 404) still
         // gets fallbacks. Production 2026-11-25: such a pin got none, and
         // every run on it failed at once. Its price is unknown then, so it
-        // falls back to free models only, never to paid ones.
+        // falls back to free models only, never to paid ones. With UnoRouter
+        // as the only source there are no free ones; a free person's pin is
+        // still held to their plan's models below.
         const pinned = listed ?? describeModelRef(this.options.ref);
         if (!pinned) return [];
-        const pinnedFree = listed ? listed.free : true;
+        const pinnedFree = listed ? listed.free : !unoRouterOnly();
         const { models } = await listGatewayModels({
           fetchImpl: this.options.fetchImpl,
         });

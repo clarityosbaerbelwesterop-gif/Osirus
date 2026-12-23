@@ -13,6 +13,14 @@ import {
 } from "./models";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
 import {
+  attemptsFor,
+  nextAttempt,
+  type Channel,
+} from "@/lib/models/unorouter-channels";
+import { callCostUsd } from "./cost";
+import { currentRef } from "./model-source";
+import { channelHeader, channelsFor } from "./unorouter-lanes";
+import {
   longCacheApplies,
   noteLongCacheRefused,
   withCacheBreakpoints,
@@ -59,6 +67,9 @@ export type GatewayEvent =
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }
   | { type: "usage"; usage: GatewayUsage };
+
+/** Channels come back within minutes; the model returns to the lists then. */
+const NO_CHANNEL_HIDE_MS = 5 * 60 * 1000;
 
 export type StreamOptions = {
   ref: string;
@@ -263,7 +274,7 @@ async function openStream(
   model: string,
   options: StreamOptions,
   signal: AbortSignal,
-) {
+): Promise<{ response: Response; channel: Channel | null }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   // A UnoRouter model whose every channel needs a transfer consent is not
   // asked at all, also when it was picked before it left the lists: a
@@ -276,9 +287,13 @@ async function openStream(
       true,
     );
   }
+  const channels = await channelsFor(provider, model, options.fetchImpl);
+  if (channels?.length === 0) throw noChannel(provider, model);
+  const attempts = attemptsFor(provider.keys, channels ?? []);
   let lastError: ProviderError | undefined;
-  for (let index = 0; index < provider.keys.length; index += 1) {
-    const last = index === provider.keys.length - 1;
+  for (let index = 0; index >= 0 && index < attempts.length;) {
+    const { key, channel } = attempts[index];
+    let next = -1;
     let minimal = false;
     // The minimal retry after a refusal of a call that asked for the
     // hour-long cache: if it then answers, the hour was the problem.
@@ -289,10 +304,11 @@ async function openStream(
         response = await fetchImpl(provider.chatUrl, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${provider.keys[index]}`,
+            Authorization: `Bearer ${key}`,
             "Content-Type": "application/json",
             Accept: "text/event-stream",
             ...provider.headers,
+            ...channelHeader(channel),
           },
           body: requestBody(model, provider, options, minimal),
           signal,
@@ -306,6 +322,7 @@ async function openStream(
           undefined,
           true,
         );
+        next = nextAttempt(attempts, index, true);
         break;
       }
       if (response.ok) {
@@ -314,7 +331,7 @@ async function openStream(
           formatModelRef({ provider: provider.id, model }),
           response.headers,
         );
-        return response;
+        return { response, channel };
       }
       const failure = await classifyFailure(response);
       // Some OpenAI-compatible servers refuse the optional usage fields, or
@@ -344,7 +361,17 @@ async function openStream(
             : undefined,
         );
       }
+      next = nextAttempt(attempts, index, failure.status === 401);
+      const last = next < 0;
       if (failure.code === "insufficient_credit") {
+        // The funded key was only disturbed: a spare key without credit
+        // says nothing about it and must not take the service off.
+        if (
+          lastError &&
+          lastError.code !== "credential_rejected" &&
+          key !== attempts[0].key
+        )
+          throw lastError;
         noteNoCredit(formatModelRef({ provider: provider.id, model }));
       }
       if (failure.code === "rate_limited") {
@@ -376,6 +403,7 @@ async function openStream(
       lastError = failure;
       break;
     }
+    index = next;
   }
   throw (
     lastError ??
@@ -386,11 +414,50 @@ async function openStream(
   );
 }
 
+/** A UnoRouter model without a channel a customer's prompt may take now. */
+export function noChannel(provider: ProviderSpec, model: string) {
+  hideModel(
+    formatModelRef({ provider: provider.id, model }),
+    Date.now(),
+    NO_CHANNEL_HIDE_MS,
+  );
+  return new ProviderError(
+    `${model} has no channel with adequate data protection right now`,
+    "model_not_configured",
+    403,
+    true,
+  );
+}
+
+/**
+ * The usage with what the call cost on the channel it took: the listed price
+ * is the cheapest channel's, and prices move between two snapshots.
+ */
+export function withChannelCost(
+  usage: GatewayUsage,
+  model: string,
+  channel: Channel | null,
+): GatewayUsage {
+  if (!channel?.input || !channel.output || usage.costUsd) return usage;
+  return {
+    ...usage,
+    costUsd: callCostUsd(
+      {
+        id: model,
+        free: false,
+        inputPerMillionUsd: channel.input,
+        outputPerMillionUsd: channel.output,
+      },
+      usage,
+    ),
+  };
+}
+
 /** Streams one answer. Throws ProviderError (name "ProviderError") on refusal. */
 export async function* streamGateway(
   options: StreamOptions,
 ): AsyncGenerator<GatewayEvent> {
-  const ref = parseModelRef(options.ref);
+  const ref = parseModelRef(currentRef(options.ref));
   if (!ref) {
     throw new ProviderError(
       "Unknown model reference",
@@ -439,13 +506,14 @@ export async function* streamGateway(
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     let response: Response;
+    let channel: Channel | null;
     try {
-      response = await openStream(
+      ({ response, channel } = await openStream(
         provider,
         ref.model,
         options,
         controller.signal,
-      );
+      ));
     } catch (error) {
       if (watch.timedOut) throw timeoutError(watch.timedOut);
       throw error;
@@ -456,6 +524,13 @@ export async function* streamGateway(
         "invalid_stream",
       );
     }
+    const priced = (event: GatewayEvent): GatewayEvent =>
+      event.type === "usage"
+        ? {
+            type: "usage",
+            usage: withChannelCost(event.usage, ref.model, channel),
+          }
+        : event;
     reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -480,12 +555,13 @@ export async function* streamGateway(
           break;
         }
         if (!parsed) continue;
-        yield* handleChunk(parsed, splitter);
+        for (const event of handleChunk(parsed, splitter)) yield priced(event);
       }
     }
     if (buffer.trim()) {
       const parsed = parseFrame(buffer);
-      if (parsed && parsed !== "done") yield* handleChunk(parsed, splitter);
+      if (parsed && parsed !== "done")
+        for (const event of handleChunk(parsed, splitter)) yield priced(event);
     }
     for (const event of splitter.flush()) yield event;
   } finally {

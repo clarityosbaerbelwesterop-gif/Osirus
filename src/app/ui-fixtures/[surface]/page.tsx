@@ -578,6 +578,7 @@ export default async function FixturePage({
                   <EconomicsPanel
                     modelShare={0.6}
                     data={{
+                      unoRouterOnly: false,
                       plans: [
                         { plan: "pro", label: "Pro", count: 1, priceEur: 20 },
                       ],

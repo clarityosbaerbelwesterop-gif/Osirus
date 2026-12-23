@@ -4,10 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EffortMotion } from "../src/components/coding/effort-motion";
-import {
-  codingGrantFromRunInput,
-  effortScale,
-} from "../src/lib/product/surfaces";
+import { codingGrantFromRunInput } from "../src/lib/product/coding-grant";
+import { effortScale } from "../src/lib/product/surfaces";
 
 describe("product surfaces", () => {
   it("reads the GitHub grant only from a coding run selection", () => {

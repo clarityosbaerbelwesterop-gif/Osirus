@@ -5,16 +5,12 @@
 //
 //   NODE_USE_ENV_PROXY=1 node scripts/sync-unorouter-catalog.mjs
 //
-// dataProtection, from /api/pricing/catalog/model's group_providers:
-//   "clean"        some channel is outside the unsafe third countries and
-//                  keeps nothing of a prompt (prompts: "none")
-//   "own-purpose"  the channels outside the unsafe third countries keep or
-//                  train on prompts, or do not say (prompts: "unknown")
-//   "consent"      every channel sits in a third country without adequate
-//                  protection; UnoRouter sends a prompt there only after
-//                  the account owner consented (Art. 49(1)(a) GDPR)
-//   "unknown"      UnoRouter lists no channel for it (offline)
+// Each chat model gets its rating and the channels a customer's prompt may
+// take (src/lib/models/unorouter-channels.ts). Its price is the cheapest of
+// those channels, so a budget is charged what the call costs; the catalog's
+// own price is the cheapest channel of all, often one that needs a consent.
 import { writeFile } from "node:fs/promises";
+import { rateChannels } from "../src/lib/models/unorouter-channels.ts";
 
 const API = "https://api.unorouter.com";
 const OUT = new URL(
@@ -37,48 +33,6 @@ async function get(path) {
   throw new Error(`GET ${path} failed (${status})`);
 }
 
-const channelsOf = (groupProviders) =>
-  Object.entries(
-    Array.isArray(groupProviders)
-      ? Object.fromEntries(groupProviders)
-      : (groupProviders ?? {}),
-  );
-
-export function dataProtection(groupProviders) {
-  const channels = channelsOf(groupProviders).map(([, c]) => c);
-  if (!channels.length) return "unknown";
-  const reachable = channels.filter(
-    (c) => c && c.unsafe_third_country === false,
-  );
-  if (reachable.some((c) => c.prompts === "none")) return "clean";
-  return reachable.length ? "own-purpose" : "consent";
-}
-
-/**
- * The price on the channels a prompt may take under that rating (the
- * cheapest clean one; for "own-purpose" the cheapest outside the unsafe
- * third countries), so a budget is charged what the call will cost once
- * UnoRouter routes only there. The catalog's own price is the cheapest
- * channel of all, often one that needs a consent. Null: keep the catalog's.
- */
-export function compliantPrice(detail, protection) {
-  const ratio = Number(detail?.model_ratio);
-  const completion = Number(detail?.completion_ratio);
-  const groups = detail?.group_ratio ?? {};
-  if (!(ratio > 0) || !(completion > 0)) return null;
-  const allowed = channelsOf(detail?.group_providers)
-    .filter(
-      ([, c]) =>
-        c?.unsafe_third_country === false &&
-        (protection === "clean" ? c.prompts === "none" : true),
-    )
-    .map(([group]) => Number(groups[group]))
-    .filter((value) => value > 0);
-  if (!allowed.length) return null;
-  const input = ratio * 2 * Math.min(...allowed);
-  return { input, output: input * completion };
-}
-
 const price = (value) =>
   typeof value === "number" && Number.isFinite(value)
     ? Math.round(value * 1e6) / 1e6
@@ -91,27 +45,24 @@ for (const entry of catalog.models ?? []) {
     typeof entry.model_name === "string" ? entry.model_name.trim() : "";
   if (!id) continue;
   const chat = entry.chat === true;
-  let protection = null;
-  let compliant = null;
+  let rated = null;
   if (chat) {
     const detail = await get(
       `/api/pricing/catalog/model?model=${encodeURIComponent(id)}`,
     );
-    protection = dataProtection(detail.group_providers);
-    if (protection === "clean" || protection === "own-purpose")
-      compliant = compliantPrice(detail, protection);
+    rated = rateChannels(detail);
     await sleep(120);
   }
+  const best = rated?.channels[0];
   models.push({
     id,
     vendor: typeof entry.vendor === "string" ? entry.vendor : "Unknown",
     online: entry.online === true,
     chat,
-    inputPerMillionUsd: price(compliant ? compliant.input : entry.input_price),
-    outputPerMillionUsd: price(
-      compliant ? compliant.output : entry.output_price,
-    ),
-    ...(chat ? { dataProtection: protection } : {}),
+    inputPerMillionUsd: price(best?.input ?? entry.input_price),
+    outputPerMillionUsd: price(best?.output ?? entry.output_price),
+    ...(rated ? { dataProtection: rated.dataProtection } : {}),
+    ...(rated?.channels.length ? { channels: rated.channels } : {}),
   });
 }
 models.sort((a, b) => a.id.localeCompare(b.id));

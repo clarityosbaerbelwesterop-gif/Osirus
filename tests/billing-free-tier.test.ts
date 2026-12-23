@@ -80,7 +80,7 @@ describe("free tier config", () => {
     expect(BILLING_CONFIG.plans.free.fiveHourBudgetUsd).toBe(0.15);
     expect(BILLING_CONFIG.plans.free.priceEnv).toBeNull();
     expect(BILLING_CONFIG.freePlanLimits).toEqual({
-      allowedModels: ["glm-5.3-flash"],
+      allowedModels: ["glm-5.3-flash", "gpt-5.6-luna", "grok-4.7"],
       maxSubAgents: 2,
       reviewerModel: "gpt-6.1-sol",
     });

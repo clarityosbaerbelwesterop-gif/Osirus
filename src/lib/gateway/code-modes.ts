@@ -1,5 +1,6 @@
 import type { BillingPlan } from "@/lib/billing/config";
 import type { ModelRole } from "@/lib/models/provider";
+import { unoRouterOnly } from "@/lib/env";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
 import type { ModelAccess } from "./access";
 import { automaticPick } from "./auto-pick";
@@ -41,8 +42,8 @@ type ModelPick = {
   newest?: RegExp;
   /**
    * Where it may run, preferred first: UnoRouter (cheaper) for models it
-   * carries for customers, OpenRouter (with data_collection "deny") for the
-   * ones UnoRouter carries only with a transfer consent (Claude).
+   * has a channel for that a customer's prompt may take, else OpenRouter
+   * (with data_collection "deny").
    */
   services: readonly Service[];
 };
@@ -54,15 +55,16 @@ const SOL: ModelPick = {
 };
 const FABLE: ModelPick = {
   ids: ["claude-fable-5.2"],
-  services: ["openrouter"],
+  services: ["unorouter", "openrouter"],
 };
 const ASTRA_62: ModelPick = {
   ids: ["gpt-6.2-astra"],
   services: ["unorouter", "openrouter"],
 };
 const OPUS: ModelPick = {
-  newest: /^(?:anthropic\/)?claude-opus-(\d+(?:\.\d+)?)$/,
-  services: ["openrouter"],
+  // "5.6" on one service is "5-6" on another; a date is not a version.
+  newest: /^(?:anthropic\/)?claude-opus-(\d{1,2}(?:[.-]\d{1,2})?)$/,
+  services: ["unorouter", "openrouter"],
 };
 /** Sol for Ultra: on OpenRouter too, so the mode runs whole on it. */
 const SOL_ANY: ModelPick = {
@@ -179,7 +181,13 @@ function planIncludes(spec: ModeSpec, access: ModelAccess) {
  * out (an empty account refuses every call of the mode).
  */
 function knownFunded(service: Service) {
-  if (service === "unorouter") return knownUnoRouterFunding() === true;
+  if (service === "unorouter") {
+    const funded = knownUnoRouterFunding();
+    // The only source pays for everything or for nothing: unless its
+    // balance reads empty (or a call was just refused, then its models are
+    // not listed), it is asked.
+    return unoRouterOnly() ? funded !== false : funded === true;
+  }
   return knownOpenRouterFunding() === true;
 }
 
@@ -201,7 +209,7 @@ function failing(ref: string, measured: ReadonlyMap<string, MeasuredStat>) {
 
 function version(id: string, family: RegExp): number[] | null {
   const match = family.exec(id);
-  return match ? match[1].split(".").map(Number) : null;
+  return match ? match[1].split(/[.-]/).map(Number) : null;
 }
 
 function newer(a: number[], b: number[]) {

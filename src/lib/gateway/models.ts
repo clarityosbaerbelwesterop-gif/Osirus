@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { env } from "@/lib/env";
+import { env, unoRouterOnly } from "@/lib/env";
 import { catalogModel, unoRouterMayCarry } from "@/lib/models/catalog";
 import {
   knownOpenRouterFunding,
@@ -19,6 +19,8 @@ import {
   spentForMs,
   untilUtcMidnight,
 } from "./limits";
+import { currentRef, UNOROUTER_FAST, UNOROUTER_TOP } from "./model-source";
+import { resetUnoRouterLanes } from "./unorouter-lanes";
 import {
   configuredProviders,
   formatModelRef,
@@ -57,6 +59,12 @@ const FRESH_MS = 10 * 60 * 1000;
 const STALE_MS = 6 * 60 * 60 * 1000;
 const LIST_TIMEOUT_MS = 6000;
 const HIDE_MS = 60 * 60 * 1000;
+/**
+ * How long the only source stays off after a refused key or an empty
+ * balance: an hour without any model would outlast most top-ups.
+ */
+const ONLY_SOURCE_OFF_MS = 5 * 60 * 1000;
+const serviceOffMs = () => (unoRouterOnly() ? ONLY_SOURCE_OFF_MS : HIDE_MS);
 /** A model refused for a missing transfer consent: a day (hideModel). */
 export const CONSENT_HIDE_MS = 24 * 60 * 60 * 1000;
 
@@ -625,9 +633,10 @@ export async function listGatewayModels(options?: {
  * call itself then reports what the provider says.
  */
 export async function resolveGatewayModel(
-  ref: string,
+  saved: string,
   options?: { fetchImpl?: typeof fetch },
 ): Promise<GatewayModel | null> {
+  const ref = currentRef(saved);
   const parsed = parseModelRef(ref);
   if (!parsed) return null;
   const { models, providers } = await listGatewayModels(options);
@@ -643,7 +652,8 @@ export async function resolveGatewayModel(
  * A reference described without its listing: a model hidden for an hour
  * after a 404, or one the list no longer has. Prices are unknown.
  */
-export function describeModelRef(ref: string): GatewayModel | null {
+export function describeModelRef(saved: string): GatewayModel | null {
+  const ref = currentRef(saved);
   const parsed = parseModelRef(ref);
   const spec = parsed ? providerById(parsed.provider) : undefined;
   if (!parsed || !spec) return null;
@@ -704,6 +714,8 @@ function noCredit(provider: ProviderId, now: number) {
   if (provider === "unorouter") {
     const funded = knownUnoRouterFunding(now);
     if (funded !== null) return !funded;
+    // The sync's flag was measured on the keys before the switch.
+    if (unoRouterOnly()) return false;
   }
   const measured =
     env.OSIRUS_UNFUNDED_PROVIDERS ?? process.env.OSIRUS_UNFUNDED_PROVIDERS;
@@ -726,7 +738,7 @@ export function noteNoCredit(ref: string, now = Date.now()) {
     .get(parsed.provider)
     ?.models.find((model) => model.ref === ref);
   if (listed?.free) hideModel(ref, now);
-  else unfunded.set(parsed.provider, now + HIDE_MS);
+  else unfunded.set(parsed.provider, now + serviceOffMs());
 }
 
 /**
@@ -735,7 +747,7 @@ export function noteNoCredit(ref: string, now = Date.now()) {
  * next list after that hour tries it again (a renewed key is picked up).
  */
 export function noteCredentialRejected(provider: string, now = Date.now()) {
-  rejected.set(provider as ProviderId, now + HIDE_MS);
+  rejected.set(provider as ProviderId, now + serviceOffMs());
 }
 
 /**
@@ -753,7 +765,23 @@ export function pickDefaultModel(
   models: readonly GatewayModel[],
   options: { freeOnly?: boolean; preferReasoning?: boolean } = {},
 ): GatewayModel | null {
-  const pool = options.freeOnly ? models.filter((model) => model.free) : models;
+  // UnoRouter alone has no free model worth offering: the free plan's own
+  // models are the pool then (billing/config.ts).
+  const pool = options.freeOnly
+    ? models.filter(
+        (model) =>
+          model.free ||
+          (unoRouterOnly() &&
+            (UNOROUTER_FAST as readonly string[]).includes(model.id)),
+      )
+    : models;
+  if (unoRouterOnly()) {
+    const lead = leading(
+      pool,
+      options.freeOnly ? UNOROUTER_FAST : UNOROUTER_TOP,
+    );
+    if (lead.length) return lead[0];
+  }
   const configured = env.OSIRUS_DEFAULT_CHAT_MODEL;
   if (configured) {
     const match = pool.find((model) => model.ref === configured);
@@ -777,6 +805,7 @@ export function resetGatewayModelCache() {
   strikes.clear();
   unfunded.clear();
   resetProviderCredit();
+  resetUnoRouterLanes();
 }
 
 /**
@@ -830,17 +859,8 @@ export type PublicModel = {
   own?: true;
 };
 
-/**
- * The free models the runtime sync verified with a chat probe
- * (OSIRUS_FREE_MODEL_PRIMARY/SECONDARY/TERTIARY), in that order, when they
- * are among the given models.
- */
-export function verifiedFastModels(models: readonly GatewayModel[]) {
-  const ids = [
-    env.OSIRUS_FREE_MODEL_PRIMARY,
-    env.OSIRUS_FREE_MODEL_SECONDARY,
-    env.OSIRUS_FREE_MODEL_TERTIARY,
-  ].filter((id): id is string => Boolean(id));
+/** The named UnoRouter models among the given ones, in that order. */
+function leading(models: readonly GatewayModel[], ids: readonly string[]) {
   return ids
     .map((id) =>
       models.find((model) => model.provider === "unorouter" && model.id === id),
@@ -849,11 +869,29 @@ export function verifiedFastModels(models: readonly GatewayModel[]) {
 }
 
 /**
+ * The free models the runtime sync verified with a chat probe
+ * (OSIRUS_FREE_MODEL_PRIMARY/SECONDARY/TERTIARY), in that order, when they
+ * are among the given models.
+ */
+export function verifiedFastModels(models: readonly GatewayModel[]) {
+  if (unoRouterOnly()) return leading(models, UNOROUTER_FAST);
+  return leading(
+    models,
+    [
+      env.OSIRUS_FREE_MODEL_PRIMARY,
+      env.OSIRUS_FREE_MODEL_SECONDARY,
+      env.OSIRUS_FREE_MODEL_TERTIARY,
+    ].filter((id): id is string => Boolean(id)),
+  );
+}
+
+/**
  * The top-class models the runtime sync verified with a real question
  * (OSIRUS_VERIFIED_TOP_MODELS), in that order, when they are among the given
  * models.
  */
 export function verifiedTopModels(models: readonly GatewayModel[]) {
+  if (unoRouterOnly()) return leading(models, UNOROUTER_TOP);
   const refs = (
     env.OSIRUS_VERIFIED_TOP_MODELS ??
     process.env.OSIRUS_VERIFIED_TOP_MODELS ??

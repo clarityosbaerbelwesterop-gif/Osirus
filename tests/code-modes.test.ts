@@ -442,38 +442,24 @@ describe("Ultra", () => {
     });
   });
 
-  it("never takes Claude through UnoRouter, which carries it only with a transfer consent", async () => {
-    // Arrange: Fable, then Opus, listed on UnoRouter only
+  it("takes Claude from UnoRouter first, the newest Opus under either spelling", async () => {
+    // Arrange: UnoRouter writes versions with a dot or with a dash
     await fundUnoRouter(20);
     await fundOpenRouter(20);
-    const onlyOnUnoRouter = (family: string, id: string) => [
-      ...ULTRA_POOL.filter(
-        (entry) =>
-          !(entry.provider === "openrouter" && entry.id.includes(family)),
-      ),
-      model(`unorouter:${id}`),
+    const pool = [
+      ...ULTRA_POOL,
+      model("unorouter:claude-fable-5.2"),
+      model("unorouter:claude-opus-5.5"),
+      model("unorouter:claude-opus-5-6"),
+      model("unorouter:claude-opus-4-20250514"),
     ];
 
     // Act
-    const withoutFable = resolveCodeMode(
-      "ultra",
-      onlyOnUnoRouter("claude-fable", "claude-fable-5.2"),
-      NONE,
-      on("ultra_200"),
-    );
-    const withoutOpus = resolveCodeMode(
-      "ultra",
-      onlyOnUnoRouter("claude-opus", "claude-opus-5.5"),
-      NONE,
-      on("ultra_200"),
-    );
+    const mode = resolveCodeMode("ultra", pool, NONE, on("ultra_200"));
 
-    // Assert: another model plans in Fable's place, and nothing codes in
-    // Opus's.
-    const planners = withoutFable?.roles.THINKING ?? [];
-    expect(planners).toHaveLength(2);
-    expect(planners.join()).not.toContain("claude-fable");
-    expect(withoutOpus).toBeNull();
+    // Assert
+    expect(mode?.roles.THINKING?.[0]).toBe("unorouter:claude-fable-5.2");
+    expect(mode?.roles.CODING).toEqual(["unorouter:claude-opus-5-6"]);
   });
 });
 
@@ -740,7 +726,11 @@ describe("a run in a mode", () => {
     const answer = await ask(provider, "CODING");
 
     // Assert
-    expect(tried.slice(0, 2)).toEqual(["gpt-6.1-sol", "gpt-6-astra"]);
+    // Sol on each of its channels, then the next model
+    expect([...new Set(tried)].slice(0, 2)).toEqual([
+      "gpt-6.1-sol",
+      "gpt-6-astra",
+    ]);
     expect(answer.text).toBe("from gpt-6-astra");
   });
 
@@ -780,7 +770,7 @@ describe("a run in a mode", () => {
     const answer = await ask(provider, "CODING");
 
     // Assert
-    expect(tried.slice(0, 3)).toEqual([
+    expect([...new Set(tried)].slice(0, 3)).toEqual([
       "anthropic/claude-opus-5.5",
       "gpt-6.1-sol",
       "grok-4.7",

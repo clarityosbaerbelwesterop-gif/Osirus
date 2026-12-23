@@ -4,8 +4,8 @@ import { RuntimeRepository } from "../runtime/repository";
 import {
   codingDemoFromRunInput,
   codingGrantFromRunInput,
-  type SessionSurface,
-} from "./surfaces";
+} from "./coding-grant";
+import { type SessionSurface } from "./surfaces";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

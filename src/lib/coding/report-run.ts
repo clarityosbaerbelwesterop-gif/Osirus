@@ -1,5 +1,5 @@
 import "server-only";
-import { codingGrantFromRunInput } from "../product/surfaces";
+import { codingGrantFromRunInput } from "../product/coding-grant";
 import type { RuntimeRepository } from "../runtime/repository";
 import { failureMessage } from "../ui/labels";
 import { failureCause } from "../ui/run-view";

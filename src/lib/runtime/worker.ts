@@ -21,6 +21,8 @@ import { codeModeProviderOptions } from "../gateway/code-modes";
 import { GatewayProvider } from "../gateway/provider";
 import { withRunOwnKeys } from "../byok/store";
 import { isGatewayRef } from "../gateway/providers";
+import { unoRouterOnly } from "../env";
+import { unpinnedProvider } from "./unpinned";
 import type { Verdict } from "../verification/engine";
 import {
   checkpointStageBudget,
@@ -307,7 +309,7 @@ async function executeStage(
       ? work.stageInput.pinnedModel
       : null;
   const baseProvider: ModelProvider = pinnedModel
-    ? isGatewayRef(pinnedModel)
+    ? isGatewayRef(pinnedModel) || unoRouterOnly()
       ? new GatewayProvider({
           ref: pinnedModel,
           // Code's mode: each role on its own models (code-modes.ts).
@@ -333,7 +335,7 @@ async function executeStage(
           // model capacity to user requests.
           priority: "P4",
         })
-      : new UnoRouterProvider();
+      : unpinnedProvider();
   const runtime: ArmRuntime = {
     // Billing: a user's own run spends their 5-hour/weekly budget.
     provider: stagePolicy.model
