@@ -5,19 +5,27 @@ import { routinesDueBy } from "./routine-store";
 
 // What starts a routine at its time.
 //
-// The platform's cron runs once a day, so it cannot. A delayed queue message
-// can: one for each planned time of the next day. It carries the routine's id
-// and nothing else; the database decides whether the routine is due.
+// The platform's cron runs once a day, and its schedules start up to fifteen
+// minutes late. A delayed queue message is on time: one for each planned time
+// ahead. It carries the routine's id and nothing else; the database decides
+// whether the routine is due.
 //
-// A message is delivered to the version of Osirus that sent it, also after a
-// newer one went live. So a run never plans the next one: such a chain would
-// stay with an old version for good. The daily cron, always the live version,
-// plans the day ahead (armRoutines), so an old version is done within a day.
-// It also makes up for lost messages: one costs at most one run.
+// A message is delivered to the version of Osirus that sent it, and is gone
+// when the platform deletes that version, which it does after a few newer
+// ones. So a run never plans the next one: such a chain would stay with an old
+// version or end with it. An hourly schedule (vercel.json), always delivered
+// to the live version, plans the next hours instead, so a new version takes
+// over within the hour. The daily cron plans a whole day, in case the schedule
+// ever stops. Planning a time twice does no harm.
 
 export const ROUTINE_TOPIC = "bot-routines";
+/** The name of the hourly schedule in vercel.json. */
+export const AHEAD_SCHEDULE = "bot-routines-ahead";
+const HOUR_MS = 60 * 60 * 1000;
+/** The hour until its next run, its delay of up to 15 minutes, and a spare. */
+const HOURLY_HORIZON_MS = 3 * HOUR_MS;
 /** A day and the hour within which the daily cron starts, twice. */
-const HORIZON_MS = 26 * 60 * 60 * 1000;
+const HORIZON_MS = 26 * HOUR_MS;
 /** How long an undelivered message stays useful past its time. */
 const KEEP_SECONDS = 6 * 60 * 60;
 
@@ -29,8 +37,13 @@ export function routineQueue() {
 }
 
 /** The planned time and every later one within the horizon. */
-export function timesAhead(next: Date, schedule: RoutineSchedule, now: Date) {
-  const until = now.getTime() + HORIZON_MS;
+function timesAhead(
+  next: Date,
+  schedule: RoutineSchedule,
+  now: Date,
+  horizonMs: number,
+) {
+  const until = now.getTime() + horizonMs;
   const times: Date[] = [];
   // A time that has passed is one run now; the ones after it count from here.
   for (
@@ -44,7 +57,7 @@ export function timesAhead(next: Date, schedule: RoutineSchedule, now: Date) {
 
 /**
  * Plans the wake-ups for the coming day. False when the first one could not
- * be sent, or is left to the daily cron because it is further away.
+ * be sent, or is left to a later planning because it is further away.
  */
 export async function wakeRoutine(
   routine: {
@@ -52,12 +65,17 @@ export async function wakeRoutine(
     nextRunAt: string | Date | null;
     schedule: RoutineSchedule;
   },
-  options: { again?: string; now?: Date } = {},
+  options: { again?: string; now?: Date; horizonMs?: number } = {},
 ) {
   // Only where the platform delivers: not in tests or on a laptop.
   if (!process.env.VERCEL || !routine.nextRunAt) return false;
   const now = options.now ?? new Date();
-  const times = timesAhead(new Date(routine.nextRunAt), routine.schedule, now);
+  const times = timesAhead(
+    new Date(routine.nextRunAt),
+    routine.schedule,
+    now,
+    options.horizonMs ?? HORIZON_MS,
+  );
   const sent = await Promise.all(
     times.map(async (at) => {
       const wait = at.getTime() - now.getTime();
@@ -83,18 +101,24 @@ export async function wakeRoutine(
   return sent[0] ?? false;
 }
 
-/** The daily cron: the wake-ups for everything planned until its next run. */
-export async function armRoutines(now = new Date()) {
-  const due = await routinesDueBy(new Date(now.getTime() + HORIZON_MS));
-  const again = now.toISOString().slice(0, 10);
+/** The wake-ups of every routine that is planned within the horizon. */
+async function arm(now: Date, horizonMs: number, again?: string) {
+  const due = await routinesDueBy(new Date(now.getTime() + horizonMs));
   let armed = 0;
   for (let index = 0; index < due.length; index += 10) {
     const sent = await Promise.all(
       due
         .slice(index, index + 10)
-        .map((routine) => wakeRoutine(routine, { again, now })),
+        .map((routine) => wakeRoutine(routine, { again, now, horizonMs })),
     );
     armed += sent.filter(Boolean).length;
   }
   return armed;
 }
+
+/** The hourly schedule. What this version already planned is not sent twice. */
+export const armNextHours = (now = new Date()) => arm(now, HOURLY_HORIZON_MS);
+
+/** The daily cron. Sends everything once more, in case a message got lost. */
+export const armRoutines = (now = new Date()) =>
+  arm(now, HORIZON_MS, now.toISOString().slice(0, 10));
