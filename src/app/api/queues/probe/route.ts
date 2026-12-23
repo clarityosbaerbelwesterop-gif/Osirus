@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     : [
         await call(base, "POST", {
           name: AHEAD_SCHEDULE,
-          target: { topic: ROUTINE_TOPIC },
+          target: { type: "queue", topic: ROUTINE_TOPIC },
           expression: { type: "cron", cron: "0 * * * *" },
         }),
         await call(`${one}/invoke`, "POST"),
