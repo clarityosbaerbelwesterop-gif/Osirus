@@ -28,6 +28,16 @@ let handler: ((request: Request) => Promise<Response>) | null = null;
 export function POST(request: Request) {
   handler ??= routineQueue().handleCallback<RoutineMessage>(
     async (message) => {
+      const probe = (message as { probe?: string } | null)?.probe;
+      if (probe) {
+        const count = (globalThis as { probes?: number }).probes ?? 0;
+        (globalThis as { probes?: number }).probes = count + 1;
+        console.info(
+          `queue.probe delivered sent=${probe} now=${new Date().toISOString()} try=${count + 1}`,
+        );
+        if (count === 0) throw new ComeBack(30);
+        return;
+      }
       const id = message?.routineId;
       if (typeof id !== "string" || !UUID.test(id)) return;
       const outcome = await workRoutine(id);
