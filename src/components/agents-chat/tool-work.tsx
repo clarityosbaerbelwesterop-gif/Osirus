@@ -1,8 +1,23 @@
 "use client";
 
-import { Check, ChevronRight, Loader2, Wrench, X } from "lucide-react";
-import { memo, useState } from "react";
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  FileText,
+  Loader2,
+  Mail,
+  Wrench,
+  X,
+} from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import {
+  actionKind,
+  fieldLabels,
+  readableDate,
+} from "@/lib/agents/action-fields";
 import { cx } from "../ui/cx";
+import type { ToolRequestView } from "./agents-chat";
 import type { ToolActionView, ToolBundleView, ToolStepView } from "./sse";
 
 // A bot's tool work in the chat: the reads it ran on its own (live while it
@@ -113,6 +128,26 @@ export function applyEdits(
   return next;
 }
 
+/** A date in words, so a wrong day is easy to see. */
+function DateHint(props: { value: string }) {
+  const text = readableDate(props.value);
+  return text ? <p className="ac-arg-hint">{text}</p> : null;
+}
+
+const KIND_ICON = {
+  mail: Mail,
+  event: CalendarDays,
+  file: FileText,
+  other: null,
+};
+
+function KindIcon(props: { action: ToolActionView }) {
+  const Icon = KIND_ICON[actionKind(props.action.arguments)];
+  return Icon ? (
+    <Icon size={15} className="ac-card-kind" aria-hidden="true" />
+  ) : null;
+}
+
 function ActionArguments(props: {
   action: ToolActionView;
   editable: boolean;
@@ -121,6 +156,7 @@ function ActionArguments(props: {
 }) {
   const entries = Object.entries(props.action.arguments);
   if (!entries.length) return null;
+  const labels = fieldLabels(entries.map(([key]) => key));
   return (
     <dl className="ac-args">
       {entries.map(([key, value]) => {
@@ -132,7 +168,9 @@ function ActionArguments(props: {
           return (
             <div key={key} className="ac-arg">
               <dt>
-                <label htmlFor={id}>{key}</label>
+                <label htmlFor={id} title={key}>
+                  {labels[key]}
+                </label>
               </dt>
               <dd>
                 {long ? (
@@ -150,6 +188,7 @@ function ActionArguments(props: {
                     onChange={(event) => props.onEdit(key, event.target.value)}
                   />
                 )}
+                <DateHint value={text} />
               </dd>
             </div>
           );
@@ -158,7 +197,9 @@ function ActionArguments(props: {
           return (
             <div key={key} className="ac-arg">
               <dt>
-                <label htmlFor={id}>{key}</label>
+                <label htmlFor={id} title={key}>
+                  {labels[key]}
+                </label>
               </dt>
               <dd>
                 <input
@@ -177,7 +218,9 @@ function ActionArguments(props: {
           return (
             <div key={key} className="ac-arg ac-arg-flag">
               <dt>
-                <label htmlFor={id}>{key}</label>
+                <label htmlFor={id} title={key}>
+                  {labels[key]}
+                </label>
               </dt>
               <dd>
                 <input
@@ -194,10 +237,13 @@ function ActionArguments(props: {
         }
         return (
           <div key={key} className="ac-arg">
-            <dt>{key}</dt>
+            <dt title={key}>{labels[key]}</dt>
             <dd>
               {typeof value === "string" ? (
-                <span className="ac-arg-text">{value}</span>
+                <>
+                  <span className="ac-arg-text">{value}</span>
+                  <DateHint value={value} />
+                </>
               ) : (
                 <pre className="ac-arg-json">
                   {JSON.stringify(value, null, 2)}
@@ -221,6 +267,7 @@ function cardTitle(bundle: ToolBundleView) {
     return total === 1
       ? "Eine Aktion wartet auf deine Freigabe"
       : `${total} Aktionen warten auf deine Freigabe`;
+  if (bundle.status === "held") return "Geht gleich raus";
   if (bundle.status === "running") return "Wird ausgeführt …";
   const done = bundle.actions.filter(
     (action) => action.status === "done",
@@ -229,6 +276,65 @@ function cardTitle(bundle: ToolBundleView) {
     return "Verworfen";
   if (done === total) return total === 1 ? "Ausgeführt" : "Alle ausgeführt";
   return `${done} von ${total} ausgeführt`;
+}
+
+/** How long an approval can be taken back (WORK_LIMITS.holdMs on the server). */
+const HOLD_SECONDS = 10;
+
+/** The seconds in which nothing has run yet, with the way back. */
+function HoldNotice(props: {
+  onUndo: () => Promise<boolean>;
+  onOver: () => void;
+}) {
+  const [left, setLeft] = useState(HOLD_SECONDS);
+  const [undoing, setUndoing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const over = useRef(props.onOver);
+  useEffect(() => {
+    over.current = props.onOver;
+  });
+  useEffect(() => {
+    // Against the clock: a phone in the background skips ticks.
+    const end = Date.now() + HOLD_SECONDS * 1000;
+    const timer = setInterval(() => {
+      const seconds = Math.ceil((end - Date.now()) / 1000);
+      setLeft(Math.max(0, seconds));
+      if (seconds > 0) return;
+      clearInterval(timer);
+      over.current();
+    }, 250);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="ac-hold">
+      <p className="ac-tool-status" role="status">
+        <span className="sr-only">
+          Wird in {HOLD_SECONDS} Sekunden ausgeführt. Bis dahin kannst du es
+          zurücknehmen.
+        </span>
+        <span aria-hidden="true">Noch {left} s</span>
+      </p>
+      <button
+        type="button"
+        className="ac-tool-deny"
+        disabled={undoing}
+        onClick={async () => {
+          setUndoing(true);
+          setFailed(false);
+          if (await props.onUndo()) return;
+          setFailed(true);
+          setUndoing(false);
+        }}
+      >
+        Rückgängig
+      </button>
+      {failed ? (
+        <p className="ac-card-error" role="alert">
+          Das Zurücknehmen hat nicht geklappt. Versuch es noch einmal.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -240,9 +346,14 @@ export function ToolBundleCard(props: {
   bundle: ToolBundleView;
   disabled: boolean;
   onDecide: (decisions: ToolDecisionInput[]) => void;
+  /** Take the approval back; false when that did not get through. */
+  onUndo: () => Promise<boolean>;
+  /** The seconds to take it back are over. */
+  onHoldOver: () => void;
 }) {
   const { bundle } = props;
   const waiting = bundle.status === "pending";
+  const held = bundle.status === "held";
   // Only the person who gave the task decides: it is their connection.
   const pending = waiting && !bundle.othersCard;
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
@@ -307,6 +418,7 @@ export function ToolBundleCard(props: {
                     onChange={() => toggle(action.id)}
                   />
                 ) : null}
+                <KindIcon action={action} />
                 {pending && several ? (
                   <label htmlFor={checkId} className="ac-card-action-label">
                     {action.label}
@@ -314,7 +426,7 @@ export function ToolBundleCard(props: {
                 ) : (
                   <span className="ac-card-action-label">{action.label}</span>
                 )}
-                {waiting ? null : (
+                {waiting || (held && action.status === "pending") ? null : (
                   <span
                     className={cx(
                       "ac-card-status",
@@ -382,11 +494,73 @@ export function ToolBundleCard(props: {
           Das entscheidet die Person, die den Auftrag gegeben hat.
         </p>
       ) : null}
+      {held && !bundle.othersCard ? (
+        <HoldNotice onUndo={props.onUndo} onOver={props.onHoldOver} />
+      ) : null}
       {bundle.status === "running" ? (
         <p className="ac-tool-status" role="status">
           Die freigegebenen Aktionen laufen. Danach antwortet der Bot.
         </p>
       ) : null}
+    </section>
+  );
+}
+
+const REQUEST_STATUS: Record<ToolRequestView["status"], string> = {
+  pending: "Wartet auf deine Freigabe",
+  running: "Läuft …",
+  done: "Ausgeführt",
+  failed: "Fehlgeschlagen",
+  denied: "Abgelehnt",
+};
+
+/** The card for a single call, on messages from before the bundled card. */
+export function ToolRequestCard(props: {
+  request: ToolRequestView;
+  disabled: boolean;
+  onDecide: (approve: boolean) => void;
+}) {
+  const { request } = props;
+  const args = JSON.stringify(request.arguments, null, 2);
+  return (
+    <section className="ac-tool-request" aria-label="Werkzeug-Anfrage">
+      <p className="ac-tool-title">
+        <Wrench size={14} aria-hidden="true" /> {request.label}
+      </p>
+      {request.reason ? (
+        <p className="ac-tool-reason">{request.reason}</p>
+      ) : null}
+      {args !== "{}" ? <pre className="ac-tool-args">{args}</pre> : null}
+      {request.status === "pending" ? (
+        <div className="ac-tool-actions">
+          <button
+            type="button"
+            className="ac-tool-approve"
+            disabled={props.disabled}
+            onClick={() => props.onDecide(true)}
+          >
+            Freigeben
+          </button>
+          <button
+            type="button"
+            className="ac-tool-deny"
+            disabled={props.disabled}
+            onClick={() => props.onDecide(false)}
+          >
+            Ablehnen
+          </button>
+        </div>
+      ) : (
+        <p
+          className={cx("ac-tool-status", `ac-tool-${request.status}`)}
+          role="status"
+        >
+          {REQUEST_STATUS[request.status]}
+          {request.status === "failed" && request.error
+            ? `: ${request.error}`
+            : ""}
+        </p>
+      )}
     </section>
   );
 }

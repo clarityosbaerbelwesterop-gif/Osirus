@@ -41,7 +41,7 @@ export type ToolBundleView = {
   id: string;
   /** Somebody else gave the task: they decide, this card only shows. */
   othersCard?: true;
-  status: "pending" | "running" | "settled";
+  status: "pending" | "held" | "running" | "settled";
   steps: ToolStepView[];
   actions: ToolActionView[];
 };

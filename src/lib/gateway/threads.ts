@@ -1,7 +1,7 @@
 import "server-only";
 import { queryAs } from "@/lib/db/client";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
-import { mayDecide } from "@/lib/agents/bot-tool-plan";
+import { cardStatus, mayDecide } from "@/lib/agents/bot-tool-plan";
 import { routineQuestion } from "@/lib/agents/routine-prompt";
 
 // Chat threads of the Agents surface: osirus.sessions with surface "ai" or
@@ -57,7 +57,7 @@ export type ChatMessage = {
     id: string;
     /** Somebody else gave the task: only they decide. */
     othersCard?: true;
-    status: "pending" | "running" | "settled";
+    status: "pending" | "held" | "running" | "settled";
     steps: ToolStepView[];
     actions: Array<NonNullable<ChatMessage["toolRequest"]>>;
   };
@@ -186,13 +186,10 @@ function toolBundleView(
   viewerId: string | null,
 ): NonNullable<ChatMessage["toolBundle"]> {
   const row = value as Record<string, unknown>;
-  const status = String(row.status ?? "pending");
   return {
     id: String(row.id ?? ""),
     ...(mayDecide(row, viewerId) ? {} : { othersCard: true as const }),
-    status: (["pending", "running", "settled"].includes(status)
-      ? status
-      : "pending") as NonNullable<ChatMessage["toolBundle"]>["status"],
+    status: cardStatus(row),
     steps: Array.isArray(row.steps) ? toolStepsView(row.steps) : [],
     actions: Array.isArray(row.actions)
       ? row.actions

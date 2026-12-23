@@ -180,10 +180,32 @@ export type BotToolBundle = {
    * they decide; missing on cards from before it was recorded.
    */
   askedBy?: string;
-  status: "pending" | "running" | "settled";
+  /**
+   * "held": approved, and the person can still take it back until `hold`
+   * ends. The actions stay as they were asked for until then.
+   */
+  status: "pending" | "held" | "running" | "settled";
+  hold?: { id: string; until: string };
   steps: BotToolStep[];
   actions: BotToolRequest[];
 };
+
+/**
+ * What a card is right now. A hold whose request was cut off never ran:
+ * some time after its end the card waits for a decision again.
+ */
+export function cardStatus(
+  card: { status?: unknown; hold?: unknown },
+  now = Date.now(),
+): BotToolBundle["status"] {
+  if (card.status === "running" || card.status === "settled")
+    return card.status;
+  if (card.status !== "held") return "pending";
+  const until = Date.parse(
+    String((card.hold as { until?: unknown } | undefined)?.until),
+  );
+  return until + WORK_LIMITS.holdGraceMs > now ? "held" : "pending";
+}
 
 /** How far one bot turn may go with tools. */
 export const WORK_LIMITS = {
@@ -197,6 +219,10 @@ export const WORK_LIMITS = {
   budgetMs: 45_000,
   /** One tool call. */
   callMs: 20_000,
+  /** How long an approval can be taken back before anything runs. */
+  holdMs: 10_000,
+  /** After this much longer, a hold that never ran counts as lost. */
+  holdGraceMs: 20_000,
   /** Characters of one result kept for the answer. */
   resultChars: 6_000,
   /** Characters of one result the planner sees. */
@@ -434,7 +460,7 @@ export function publicToolBundle(bundle: BotToolBundle, viewerId: string) {
   return {
     id: bundle.id,
     ...(mayDecide(bundle, viewerId) ? {} : { othersCard: true as const }),
-    status: bundle.status,
+    status: cardStatus(bundle),
     steps: bundle.steps.map(publicToolStep),
     actions: bundle.actions.map(publicToolAction),
   };

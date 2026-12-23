@@ -25,7 +25,6 @@ import {
   Terminal,
   Volume2,
   VolumeX,
-  Wrench,
   X,
 } from "lucide-react";
 import type { Route } from "next";
@@ -55,7 +54,6 @@ import { OsirusMark } from "../shell/osirus-mark";
 import { TopBar } from "../shell/top-bar";
 import { cx } from "../ui/cx";
 import type { Activity } from "./bot-computer-drawer";
-import { ShareDialog } from "./share-dialog";
 import {
   readChatStream,
   type ComputerStepView,
@@ -78,7 +76,9 @@ const RoutinesDrawer = dynamic(() =>
 const ComputerActivity = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.ComputerActivity),
 );
-// Loaded once a bot works with tools: most chats never show either.
+const ShareDialog = dynamic(() =>
+  import("./share-dialog").then((m) => m.ShareDialog),
+);
 const RoomTools = dynamic(() =>
   import("./room-tools").then((m) => m.RoomTools),
 );
@@ -88,7 +88,11 @@ const MemoryDrawer = dynamic(() =>
 const RememberedFacts = dynamic(() =>
   import("./remembered-facts").then((m) => m.RememberedFacts),
 );
+// Loaded once a bot works with tools: most chats never show these.
 const ToolSteps = dynamic(() => import("./tool-work").then((m) => m.ToolSteps));
+const ToolRequestCard = dynamic(() =>
+  import("./tool-work").then((m) => m.ToolRequestCard),
+);
 const ToolBundleCard = dynamic(() =>
   import("./tool-work").then((m) => m.ToolBundleCard),
 );
@@ -136,65 +140,6 @@ export type ToolRequestView = {
   status: "pending" | "running" | "done" | "failed" | "denied";
   error: string | null;
 };
-
-const TOOL_STATUS: Record<ToolRequestView["status"], string> = {
-  pending: "Wartet auf deine Freigabe",
-  running: "Läuft …",
-  done: "Ausgeführt",
-  failed: "Fehlgeschlagen",
-  denied: "Abgelehnt",
-};
-
-/** The card a bot shows instead of text when it wants to use a tool. */
-function ToolRequestCard(props: {
-  request: ToolRequestView;
-  disabled: boolean;
-  onDecide: (approve: boolean) => void;
-}) {
-  const { request } = props;
-  const args = JSON.stringify(request.arguments, null, 2);
-  return (
-    <section className="ac-tool-request" aria-label="Werkzeug-Anfrage">
-      <p className="ac-tool-title">
-        <Wrench size={14} aria-hidden="true" /> {request.label}
-      </p>
-      {request.reason ? (
-        <p className="ac-tool-reason">{request.reason}</p>
-      ) : null}
-      {args !== "{}" ? <pre className="ac-tool-args">{args}</pre> : null}
-      {request.status === "pending" ? (
-        <div className="ac-tool-actions">
-          <button
-            type="button"
-            className="ac-tool-approve"
-            disabled={props.disabled}
-            onClick={() => props.onDecide(true)}
-          >
-            Freigeben
-          </button>
-          <button
-            type="button"
-            className="ac-tool-deny"
-            disabled={props.disabled}
-            onClick={() => props.onDecide(false)}
-          >
-            Ablehnen
-          </button>
-        </div>
-      ) : (
-        <p
-          className={cx("ac-tool-status", `ac-tool-${request.status}`)}
-          role="status"
-        >
-          {TOOL_STATUS[request.status]}
-          {request.status === "failed" && request.error
-            ? `: ${request.error}`
-            : ""}
-        </p>
-      )}
-    </section>
-  );
-}
 
 /** A file picked for the next message: uploading, ready, or refused. */
 type PendingFile = {
@@ -425,6 +370,8 @@ export const MessageView = memo(function MessageView(props: {
     messageId: string,
     decisions: ToolDecisionInput[],
   ) => void;
+  onBundleUndo?: (messageId: string) => Promise<boolean>;
+  onBundleHoldOver?: (messageId: string) => void;
 }) {
   const { message } = props;
   const [copied, setCopied] = useState(false);
@@ -541,6 +488,10 @@ export const MessageView = memo(function MessageView(props: {
             onDecide={(decisions) =>
               props.onBundleDecision?.(message.id, decisions)
             }
+            onUndo={async () =>
+              (await props.onBundleUndo?.(message.id)) ?? false
+            }
+            onHoldOver={() => props.onBundleHoldOver?.(message.id)}
           />
         ) : message.toolRequest ? (
           <ToolRequestCard
@@ -1416,7 +1367,7 @@ export function AgentsChat(props: {
   // The stop button is the only thing that ends an answer: it tells the
   // server first, then closes the connection (a dropped connection alone
   // lets the answer finish and be saved).
-  const stop = () => {
+  const stopAnswer = () => {
     if (sessionId)
       void fetch("/api/chat/stop", {
         method: "POST",
@@ -1425,6 +1376,15 @@ export function AgentsChat(props: {
         body: JSON.stringify({ sessionId }),
       }).catch(() => undefined);
     abortRef.current?.abort();
+  };
+  // While an approval is held there is no answer yet: stopping takes the
+  // approval back.
+  const heldCard = busy
+    ? messages.find((message) => message.toolBundle?.status === "held")
+    : undefined;
+  const stop = () => {
+    if (heldCard) void undoBundle(heldCard.id);
+    else stopAnswer();
   };
 
   const regenerate = () => {
@@ -1494,8 +1454,74 @@ export function AgentsChat(props: {
       });
   };
 
-  // The person decides a bot's card: the approved actions run once each,
-  // then the bot answers the same question with what came of them.
+  const heldRef = useRef<{ messageId: string; undone: boolean } | null>(null);
+  const updateBundle = (
+    messageId: string,
+    next: (current: ToolBundleView) => ToolBundleView,
+  ) =>
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === messageId && message.toolBundle
+          ? { ...message, toolBundle: next(message.toolBundle) }
+          : message,
+      ),
+    );
+
+  /** The seconds to take an approval back are over: now it runs. */
+  const bundleRuns = (messageId: string) =>
+    updateBundle(messageId, (current) =>
+      current.status === "held"
+        ? {
+            ...current,
+            status: "running",
+            actions: current.actions.map((action) =>
+              action.status === "pending"
+                ? { ...action, status: "running" }
+                : action,
+            ),
+          }
+        : current,
+    );
+
+  /** Take an approval back before anything has run. */
+  const undoBundle = async (messageId: string) => {
+    const bundle = messages.find(
+      (message) => message.id === messageId,
+    )?.toolBundle;
+    if (!bundle || !sessionId) return false;
+    const held = heldRef.current;
+    try {
+      const response = await fetch("/api/chat/tool", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          messageId,
+          bundleId: bundle.id,
+          undo: true,
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        bundle?: ToolBundleView;
+      } | null;
+      if (!response.ok || !body?.bundle) return false;
+      const now = body.bundle;
+      if (now.status === "pending" && held?.messageId === messageId) {
+        // The request that holds the approval ends by itself and runs
+        // nothing; the person can go on right away.
+        held.undone = true;
+        setBusy(false);
+      }
+      updateBundle(messageId, () => now);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // The person decides a bot's card: after a few seconds in which they can
+  // take it back, the approved actions run once each, then the bot answers
+  // the same question with what came of them.
   const decideBundle = async (
     messageId: string,
     decisions: ToolDecisionInput[],
@@ -1510,39 +1536,34 @@ export function AgentsChat(props: {
       messages.slice(0, index + 1).findLast(asksSomething),
     );
     const update = (next: (current: ToolBundleView) => ToolBundleView) =>
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === messageId && message.toolBundle
-            ? { ...message, toolBundle: next(message.toolBundle) }
-            : message,
-        ),
-      );
+      updateBundle(messageId, next);
     const byId = new Map(decisions.map((entry) => [entry.id, entry]));
     const failRunning = (error: string) =>
       update((current) => ({
         ...current,
         status: "settled",
         actions: current.actions.map((action) =>
-          action.status === "running"
+          action.status === "running" || action.status === "pending"
             ? { ...action, status: "failed", error }
             : action,
         ),
       }));
+    const held = { messageId, undone: false };
+    heldRef.current = held;
     update((current) => ({
       ...current,
-      status: "running",
+      status: decisions.some((entry) => entry.approve) ? "held" : "running",
       actions: current.actions.map((action) => {
         const decision = byId.get(action.id);
         return decision?.approve
           ? {
               ...action,
-              status: "running",
               arguments: decision.arguments ?? action.arguments,
             }
           : { ...action, status: "denied" };
       }),
     }));
-    // Nothing else is sent while the card runs: the answer follows it.
+    // Nothing else is sent until the card has run: the answer follows it.
     setBusy(true);
     let settled = false;
     try {
@@ -1560,21 +1581,24 @@ export function AgentsChat(props: {
         bundle?: ToolBundleView;
         message?: string;
       } | null;
+      if (held.undone) return;
       if (response.ok && body?.bundle) {
         const next = body.bundle;
         update(() => next);
-        settled = true;
+        settled = next.status === "settled";
       } else {
         failRunning(
           body?.message ?? "Die Freigabe konnte nicht gespeichert werden.",
         );
       }
     } catch {
+      if (held.undone) return;
       failRunning(
         "Keine Verbindung. Lade den Chat neu, um zu sehen, was ausgeführt wurde.",
       );
     } finally {
-      setBusy(false);
+      // Taken back, the chat may already be busy with the next message.
+      if (!held.undone) setBusy(false);
     }
     if (settled && question)
       void send(question, {
@@ -1796,8 +1820,10 @@ export function AgentsChat(props: {
             type="button"
             className="ac-send ac-send-stop"
             onClick={stop}
-            aria-label="Antwort stoppen"
-            title="Antwort stoppen (Esc)"
+            aria-label={heldCard ? "Freigabe zurücknehmen" : "Antwort stoppen"}
+            title={
+              heldCard ? "Freigabe zurücknehmen (Esc)" : "Antwort stoppen (Esc)"
+            }
           >
             <Square size={14} aria-hidden="true" />
           </button>
@@ -1884,7 +1910,7 @@ export function AgentsChat(props: {
           name={displayBotName(room.bot.name)}
           role={room.role}
           voice={voice}
-          interrupt={stop}
+          interrupt={stopAnswer}
           sendImage={(picture, question) =>
             void send(question, { spoken: true, picture })
           }
@@ -2069,6 +2095,8 @@ export function AgentsChat(props: {
                 onHandoff={handoff}
                 onToolDecision={decideTool}
                 onBundleDecision={decideBundle}
+                onBundleUndo={undoBundle}
+                onBundleHoldOver={bundleRuns}
               />
             ))}
           </div>

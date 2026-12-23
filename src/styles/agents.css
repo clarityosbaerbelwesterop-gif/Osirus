@@ -1714,6 +1714,25 @@
   cursor: default;
 }
 
+.ac-hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2-5);
+}
+
+.ac-hold .ac-tool-status {
+  min-width: 5ch;
+  margin-top: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-hold .ac-card-error {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
 .ac-tool-status {
   margin-top: var(--space-2);
   font-size: var(--text-xs);
@@ -1875,6 +1894,11 @@
   min-width: 0;
 }
 
+.ac-card-kind {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .ac-card-pick {
   flex: none;
   width: 18px;
@@ -1936,7 +1960,12 @@ label.ac-card-action-label {
 
 .ac-arg dt {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.ac-arg-hint {
+  margin-top: var(--space-0-5);
+  color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
 

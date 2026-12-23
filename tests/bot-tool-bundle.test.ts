@@ -44,8 +44,13 @@ vi.mock("../src/lib/connectors/mcp-store", () => ({
     })),
 }));
 
-const { decideToolBundle } = await import("../src/lib/agents/bot-tools");
-const { createChatSession, saveChatMessage } =
+const tools = await import("../src/lib/agents/bot-tools");
+const { undoToolBundle } = tools;
+/** Without the seconds to take it back, unless a test is about them. */
+const decideToolBundle = (
+  ...[identity, input, holdMs = 0]: Parameters<typeof tools.decideToolBundle>
+) => tools.decideToolBundle(identity, input, holdMs);
+const { createChatSession, loadChatThread, saveChatMessage } =
   await import("../src/lib/gateway/threads");
 
 let db: TestDatabase;
@@ -345,5 +350,182 @@ describe("deciding a bot's card", () => {
     expect(wrongId).toBeNull();
     expect(foreign).toBeNull();
     expect(holder.calls).toEqual([]);
+  });
+});
+
+describe("taking an approval back", () => {
+  const settle = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  const target = (card: { sessionId: string; messageId: string }) => ({
+    sessionId: card.sessionId,
+    messageId: card.messageId,
+    bundleId: BUNDLE_ID,
+  });
+  const stored = async (messageId: string) =>
+    (
+      await db.querySystem<{ bundle: Record<string, unknown> }>(
+        `select metadata->'toolBundle' as bundle from osirus.messages where id = $1::uuid`,
+        [messageId],
+      )
+    )[0]!.bundle;
+  /** Waits until the approval is held, so the undo cannot come too early. */
+  const held = async (messageId: string) => {
+    while ((await stored(messageId)).status !== "held") await settle(5);
+  };
+
+  it("runs nothing when the person takes it back in time, and the card waits as before", async () => {
+    // Arrange
+    holder.calls = [];
+    const card = await pendingCard();
+    const before = await stored(card.messageId);
+    const approval = decideToolBundle(
+      card.identity as never,
+      { ...target(card), decisions: approveAll },
+      400,
+    );
+    await held(card.messageId);
+
+    // Act
+    const undone = await undoToolBundle(card.identity as never, target(card));
+    const answer = await approval;
+
+    // Assert
+    expect(undone?.status).toBe("pending");
+    expect(answer?.status).toBe("pending");
+    expect(holder.calls).toEqual([]);
+    expect(await stored(card.messageId)).toEqual(before);
+  });
+
+  it("runs only the second approval after the first one was taken back", async () => {
+    // Arrange
+    holder.calls = [];
+    const card = await pendingCard();
+    const first = decideToolBundle(
+      card.identity as never,
+      { ...target(card), decisions: approveAll },
+      300,
+    );
+    await held(card.messageId);
+    await undoToolBundle(card.identity as never, target(card));
+
+    // Act: decided again while the first request still sleeps.
+    const second = decideToolBundle(
+      card.identity as never,
+      {
+        ...target(card),
+        decisions: [{ id: ARCHIVE.id, approve: true }],
+      },
+      600,
+    );
+    await first;
+    const callsAfterFirst = [...holder.calls];
+    const settled = await second;
+
+    // Assert
+    expect(callsAfterFirst).toEqual([]);
+    expect(holder.calls.map((entry) => entry.tool)).toEqual(["archive"]);
+    expect(settled?.actions.map((action) => action.status)).toEqual([
+      "denied",
+      "done",
+    ]);
+  });
+
+  it("changes nothing once the actions have run", async () => {
+    // Arrange
+    const card = await pendingCard();
+    await decideToolBundle(card.identity as never, {
+      ...target(card),
+      decisions: approveAll,
+    });
+
+    // Act
+    const late = await undoToolBundle(card.identity as never, target(card));
+
+    // Assert
+    expect(late?.status).toBe("settled");
+    expect(late?.actions.map((action) => action.status)).toEqual([
+      "done",
+      "done",
+    ]);
+  });
+
+  it("refuses the undo of somebody else and of another card", async () => {
+    // Arrange
+    const card = await pendingCard();
+    const stranger = await db.seedTenant("undo-stranger");
+    const approval = decideToolBundle(
+      card.identity as never,
+      { ...target(card), decisions: approveAll },
+      300,
+    );
+    await held(card.messageId);
+
+    // Act
+    const foreign = await undoToolBundle(stranger as never, target(card));
+    const wrongCard = await undoToolBundle(card.identity as never, {
+      ...target(card),
+      bundleId: SEND.id,
+    });
+
+    // Assert
+    expect(foreign).toBeNull();
+    expect(wrongCard).toBeNull();
+    expect((await approval)?.status).toBe("settled");
+  });
+
+  it("asks again when the request was cut off while the approval was held", async () => {
+    // Arrange: held, and long past its end without having run.
+    holder.calls = [];
+    const card = await pendingCard();
+    await db.querySystem(
+      `update osirus.messages
+          set metadata = jsonb_set(metadata, '{toolBundle}', metadata->'toolBundle' || $2::jsonb)
+        where id = $1::uuid`,
+      [
+        card.messageId,
+        JSON.stringify({
+          status: "held",
+          hold: {
+            id: "0b6f6f2e-8a51-4d39-9a0e-333333333333",
+            until: new Date(Date.now() - 60_000).toISOString(),
+          },
+        }),
+      ],
+    );
+
+    // Act
+    const shown = (
+      await loadChatThread(card.identity as never, card.sessionId)
+    )?.messages.at(-1)?.toolBundle;
+    const settled = await decideToolBundle(card.identity as never, {
+      ...target(card),
+      decisions: approveAll,
+    });
+
+    // Assert
+    expect(shown?.status).toBe("pending");
+    expect(settled?.status).toBe("settled");
+    expect(settled).not.toHaveProperty("hold");
+    expect(holder.calls.map((entry) => entry.tool)).toEqual([
+      "send",
+      "archive",
+    ]);
+  });
+
+  it("discards a card at once", async () => {
+    // Arrange
+    const card = await pendingCard();
+    const started = Date.now();
+
+    // Act
+    const settled = await decideToolBundle(
+      card.identity as never,
+      { ...target(card), decisions: [] },
+      10_000,
+    );
+
+    // Assert
+    expect(settled?.status).toBe("settled");
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
