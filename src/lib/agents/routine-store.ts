@@ -459,27 +459,27 @@ export async function settleWithMessage(
   return rows[0] ? { messageId: rows[0].id, sessionId } : null;
 }
 
-/** When the routine runs next, after a settled time. */
-export async function nextPlanned(id: string) {
-  const [row] = await querySystem<{ next_run_at: Date | string }>(
-    `select next_run_at from osirus.automations
-      where id = $1::uuid and agent_id is not null and enabled
-        and next_run_at is not null`,
-    [id],
-  );
-  return row ? new Date(row.next_run_at) : null;
-}
-
 /** Everything planned until `until`, overdue times included. */
-export async function routinesDueBy(until: Date, limit = 1_000) {
-  const rows = await querySystem<{ id: string; next_run_at: Date | string }>(
-    `select id, next_run_at from osirus.automations
+export async function routinesDueBy(until: Date, limit = 5_000) {
+  const rows = await querySystem<{
+    id: string;
+    next_run_at: Date | string;
+    schedule: unknown;
+  }>(
+    `select id, next_run_at, schedule from osirus.automations
       where agent_id is not null and enabled and next_run_at <= $1::timestamptz
       order by next_run_at
       limit $2`,
     [until.toISOString(), limit],
   );
-  return rows.map((row) => ({ id: row.id, at: new Date(row.next_run_at) }));
+  // The operator has to know before routines are left out for good.
+  if (rows.length === limit)
+    console.error(JSON.stringify({ event: "bot.routines_over_limit", limit }));
+  return rows.map((row) => ({
+    id: row.id,
+    nextRunAt: new Date(row.next_run_at),
+    schedule: parseRoutineSchedule(row.schedule),
+  }));
 }
 
 export type { RoutineCadence, RoutineSchedule, RoutineView };

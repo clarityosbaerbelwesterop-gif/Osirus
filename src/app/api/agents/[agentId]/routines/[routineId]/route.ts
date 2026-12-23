@@ -41,8 +41,7 @@ export async function PATCH(request: Request, context: Context) {
       403,
     );
   const { routine } = result;
-  if (routine.nextRunAt)
-    await wakeRoutine(routine.id, new Date(routine.nextRunAt));
+  await wakeRoutine(routine);
   return json({ routine });
 }
 
@@ -62,8 +61,7 @@ export async function POST(request: Request, context: Context) {
       { error: "running", message: "Diese Routine läuft gerade." },
       409,
     );
-  if (await wakeRoutine(routineId, new Date(planned.nextRunAt!)))
-    return json({ routine: planned }, 202);
+  if (await wakeRoutine(planned)) return json({ routine: planned }, 202);
   // Nobody will start it: its next regular time counts again.
   await updateRoutine(guard.identity, agentId, routineId, {
     schedule: planned.schedule,

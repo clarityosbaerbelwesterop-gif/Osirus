@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// What starts a routine at its time: one delayed message per planned time,
-// and the daily cron for later times and lost messages.
+// What starts a routine at its time: one delayed message for each planned time
+// of the coming day. The daily cron sends them; a run never plans the next one,
+// because a message stays with the version of Osirus that sent it.
 
 const world = vi.hoisted(() => ({
   sent: [] as Array<{
@@ -14,8 +15,7 @@ const world = vi.hoisted(() => ({
     };
   }>,
   broken: false,
-  due: [] as Array<{ id: string; at: Date }>,
-  next: null as Date | null,
+  due: [] as unknown[],
   outcome: { kind: "done", status: "completed" } as unknown,
   worked: [] as string[],
   handler: null as null | ((message: unknown) => Promise<void>),
@@ -23,7 +23,7 @@ const world = vi.hoisted(() => ({
 }));
 
 vi.mock("@vercel/queue", () => ({
-  Queue: class {
+  QueueClient: class {
     async send(topic: string, payload: unknown, options: never) {
       if (world.broken) throw new Error("queue down");
       world.sent.push({ topic, payload, options });
@@ -39,7 +39,6 @@ vi.mock("@vercel/queue", () => ({
   },
 }));
 vi.mock("../src/lib/agents/routine-store", () => ({
-  nextPlanned: async () => world.next,
   routinesDueBy: async () => world.due,
 }));
 vi.mock("../src/lib/agents/routine-run", () => ({
@@ -54,78 +53,108 @@ const { armRoutines, wakeRoutine } =
 const { POST } = await import("../src/app/api/queues/bot-routines/route");
 
 const ROUTINE = "00000000-0000-4000-8000-00000000000a";
+// Monday, 7:00 in Berlin.
 const now = new Date("2027-01-04T06:00:00.000Z");
-const inHours = (hours: number) =>
-  new Date(now.getTime() + hours * 60 * 60 * 1000);
+const daily = (nextRunAt: string) => ({
+  id: ROUTINE,
+  nextRunAt,
+  schedule: {
+    cadence: "daily" as const,
+    time: "07:30",
+    timeZone: "Europe/Berlin",
+  },
+});
+const today = "2027-01-04T06:30:00.000Z";
+const delays = () => world.sent.map((entry) => entry.options.delaySeconds);
 
 beforeEach(() => {
   vi.stubEnv("VERCEL", "1");
   world.sent = [];
   world.broken = false;
   world.due = [];
-  world.next = null;
   world.worked = [];
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("a wake-up", () => {
-  it("is delivered at the planned time and carries only the routine", async () => {
-    expect(await wakeRoutine(ROUTINE, inHours(1.5), { now })).toBe(true);
+describe("the wake-ups of a routine", () => {
+  it("come at each planned time of the coming day and carry only the routine", async () => {
+    expect(await wakeRoutine(daily(today), { now })).toBe(true);
 
-    expect(world.sent).toMatchObject([
-      {
-        topic: "bot-routines",
-        payload: { routineId: ROUTINE },
-        options: { delaySeconds: 5_400 },
-      },
+    expect(delays()).toEqual([30 * 60, 24 * 60 * 60 + 30 * 60]);
+    expect(world.sent[0]).toMatchObject({
+      topic: "bot-routines",
+      payload: { routineId: ROUTINE },
+    });
+  });
+
+  it("cover every hour of an hourly routine without a run planning the next", async () => {
+    const hourly = {
+      ...daily("2027-01-04T07:00:00.000Z"),
+      schedule: { ...daily(today).schedule, cadence: "hourly" as const },
+    };
+
+    await wakeRoutine(hourly, { now });
+
+    // 8 to 20 o'clock today, 7, 8 and 9 o'clock tomorrow.
+    expect(delays().map((seconds) => seconds / 3600)).toEqual([
+      ...Array.from({ length: 13 }, (_, index) => index + 1),
+      24,
+      25,
+      26,
     ]);
   });
 
-  it("is the same message when the same time is planned twice", async () => {
-    await wakeRoutine(ROUTINE, inHours(1), { now });
-    await wakeRoutine(ROUTINE, inHours(1), { now });
+  it("are the same messages when the same times are planned twice", async () => {
+    await wakeRoutine(daily(today), { now });
+    await wakeRoutine(daily(today), { now });
 
-    const [first, second] = world.sent.map(
-      (entry) => entry.options.idempotencyKey,
-    );
-    expect(second).toBe(first);
+    const keys = world.sent.map((entry) => entry.options.idempotencyKey);
+    expect(new Set(keys).size).toBe(keys.length / 2);
   });
 
-  it("comes at once for a time that has passed", async () => {
-    await wakeRoutine(ROUTINE, inHours(-1), { now });
+  it("start once and at once for times that have passed", async () => {
+    await wakeRoutine(daily("2027-01-01T06:30:00.000Z"), { now });
 
-    expect(world.sent[0]!.options.delaySeconds).toBe(0);
+    expect(delays()[0]).toBe(0);
+    expect(delays().filter((seconds) => seconds === 0)).toHaveLength(1);
   });
 
-  it("is left to the daily cron for a time days away", async () => {
-    expect(await wakeRoutine(ROUTINE, inHours(48), { now })).toBe(false);
+  it("are left to the daily cron for a time days away", async () => {
+    const later = daily("2027-01-06T06:30:00.000Z");
+
+    expect(await wakeRoutine(later, { now })).toBe(false);
     expect(world.sent).toEqual([]);
   });
 
-  it("does not break the request when the queue is down", async () => {
+  it("do not break the request when the queue is down", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     world.broken = true;
 
-    expect(await wakeRoutine(ROUTINE, inHours(1), { now })).toBe(false);
+    expect(await wakeRoutine(daily(today), { now })).toBe(false);
   });
 
-  it("is not sent outside the platform", async () => {
+  it("are not sent outside the platform", async () => {
     vi.stubEnv("VERCEL", "");
 
-    expect(await wakeRoutine(ROUTINE, inHours(1), { now })).toBe(false);
+    expect(await wakeRoutine(daily(today), { now })).toBe(false);
     expect(world.sent).toEqual([]);
   });
 });
 
 describe("the daily cron", () => {
-  it("sends again for a time whose first message may be lost", async () => {
-    await wakeRoutine(ROUTINE, inHours(3), { now });
-    world.due = [{ id: ROUTINE, at: inHours(3) }];
+  it("sends again for times whose first message may be lost", async () => {
+    await wakeRoutine(daily(today), { now });
+    const before = new Set(
+      world.sent.map((entry) => entry.options.idempotencyKey),
+    );
+    world.sent = [];
+    world.due = [daily(today)];
 
     expect(await armRoutines(now)).toBe(1);
 
-    const keys = world.sent.map((entry) => entry.options.idempotencyKey);
-    expect(new Set(keys).size).toBe(2);
+    expect(world.sent).toHaveLength(2);
+    for (const entry of world.sent)
+      expect(before.has(entry.options.idempotencyKey)).toBe(false);
   });
 });
 
@@ -134,14 +163,13 @@ describe("what a delivered message does", () => {
     await POST(new Request("https://osirus.test/api/queues/bot-routines"));
   });
 
-  it("runs the routine and plans the next wake-up", async () => {
+  it("runs the routine and leaves the next times to the live version", async () => {
     world.outcome = { kind: "done", status: "completed" };
-    world.next = new Date(Date.now() + 60 * 60 * 1000);
 
     await world.handler!({ routineId: ROUTINE });
 
     expect(world.worked).toEqual([ROUTINE]);
-    expect(world.sent).toHaveLength(1);
+    expect(world.sent).toEqual([]);
   });
 
   it("comes back later when the routine asks for it", async () => {
@@ -152,7 +180,6 @@ describe("what a delivered message does", () => {
       .catch((reason: unknown) => reason);
 
     expect(world.retry!(error)).toEqual({ afterSeconds: 180 });
-    expect(world.sent).toEqual([]);
   });
 
   it("ignores what is not a routine's id", async () => {
