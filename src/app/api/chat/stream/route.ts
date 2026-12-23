@@ -1129,19 +1129,26 @@ async function answerChat({
         Date.now() - requestStarted >
         CHAT_LIMITS.answerEndsAfterMs - MEMORY_LIMITS.learnMs;
       if (!bot || !questionId || late) return;
+      const cheap = candidatesFor(allowed, "fast", {
+        limit: 4,
+        perProvider: 1,
+        penalty: (ref) => modelPenalty(ref),
+        waiting: (ref) => coolingDown(ref),
+        lead: [...verifiedLead(allowed, "fast"), ...verifiedBackup(allowed)],
+      });
+      // The thread's model last: a free one allows few calls a minute, and
+      // the person's next message needs it.
+      const next = (model: GatewayModel) => model.ref === chosen.ref;
       const facts = await learnFrom({
         identity,
         bot,
         sessionId,
         message: body.message,
         messageId: questionId,
-        models: candidatesFor(allowed, "fast", {
-          limit: 4,
-          perProvider: 1,
-          penalty: (ref) => modelPenalty(ref),
-          waiting: (ref) => coolingDown(ref),
-          lead: [...verifiedLead(allowed, "fast"), ...verifiedBackup(allowed)],
-        }),
+        models: [
+          ...cheap.filter((model) => !next(model)),
+          ...cheap.filter(next),
+        ],
       });
       if (facts.length) send({ type: "memory", facts });
     }
