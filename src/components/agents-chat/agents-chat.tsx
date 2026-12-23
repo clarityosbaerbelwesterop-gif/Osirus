@@ -1422,7 +1422,7 @@ export function AgentsChat(props: {
   // The stop button is the only thing that ends an answer: it tells the
   // server first, then closes the connection (a dropped connection alone
   // lets the answer finish and be saved).
-  const stop = () => {
+  const stopAnswer = () => {
     if (sessionId)
       void fetch("/api/chat/stop", {
         method: "POST",
@@ -1431,6 +1431,15 @@ export function AgentsChat(props: {
         body: JSON.stringify({ sessionId }),
       }).catch(() => undefined);
     abortRef.current?.abort();
+  };
+  // While an approval is held there is no answer yet: stopping takes the
+  // approval back.
+  const heldCard = busy
+    ? messages.find((message) => message.toolBundle?.status === "held")
+    : undefined;
+  const stop = () => {
+    if (heldCard) void undoBundle(heldCard.id);
+    else stopAnswer();
   };
 
   const regenerate = () => {
@@ -1866,8 +1875,10 @@ export function AgentsChat(props: {
             type="button"
             className="ac-send ac-send-stop"
             onClick={stop}
-            aria-label="Antwort stoppen"
-            title="Antwort stoppen (Esc)"
+            aria-label={heldCard ? "Freigabe zurücknehmen" : "Antwort stoppen"}
+            title={
+              heldCard ? "Freigabe zurücknehmen (Esc)" : "Antwort stoppen (Esc)"
+            }
           >
             <Square size={14} aria-hidden="true" />
           </button>
@@ -1954,7 +1965,7 @@ export function AgentsChat(props: {
           name={displayBotName(room.bot.name)}
           role={room.role}
           voice={voice}
-          interrupt={stop}
+          interrupt={stopAnswer}
           sendImage={(picture, question) =>
             void send(question, { spoken: true, picture })
           }

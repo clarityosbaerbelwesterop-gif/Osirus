@@ -1894,6 +1894,11 @@
   min-width: 0;
 }
 
+.ac-card-kind {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .ac-card-pick {
   flex: none;
   width: 18px;
@@ -1955,7 +1960,12 @@ label.ac-card-action-label {
 
 .ac-arg dt {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.ac-arg-hint {
+  margin-top: var(--space-0-5);
+  color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
 

@@ -1,7 +1,21 @@
 "use client";
 
-import { Check, ChevronRight, Loader2, Wrench, X } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  FileText,
+  Loader2,
+  Mail,
+  Wrench,
+  X,
+} from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import {
+  actionKind,
+  fieldLabels,
+  readableDate,
+} from "@/lib/agents/action-fields";
 import { cx } from "../ui/cx";
 import type { ToolActionView, ToolBundleView, ToolStepView } from "./sse";
 
@@ -113,6 +127,26 @@ export function applyEdits(
   return next;
 }
 
+/** A date in words, so a wrong day is easy to see. */
+function DateHint(props: { value: string }) {
+  const text = readableDate(props.value);
+  return text ? <p className="ac-arg-hint">{text}</p> : null;
+}
+
+const KIND_ICON = {
+  mail: Mail,
+  event: CalendarDays,
+  file: FileText,
+  other: null,
+};
+
+function KindIcon(props: { action: ToolActionView }) {
+  const Icon = KIND_ICON[actionKind(props.action.arguments)];
+  return Icon ? (
+    <Icon size={15} className="ac-card-kind" aria-hidden="true" />
+  ) : null;
+}
+
 function ActionArguments(props: {
   action: ToolActionView;
   editable: boolean;
@@ -121,6 +155,7 @@ function ActionArguments(props: {
 }) {
   const entries = Object.entries(props.action.arguments);
   if (!entries.length) return null;
+  const labels = fieldLabels(entries.map(([key]) => key));
   return (
     <dl className="ac-args">
       {entries.map(([key, value]) => {
@@ -132,7 +167,9 @@ function ActionArguments(props: {
           return (
             <div key={key} className="ac-arg">
               <dt>
-                <label htmlFor={id}>{key}</label>
+                <label htmlFor={id} title={key}>
+                  {labels[key]}
+                </label>
               </dt>
               <dd>
                 {long ? (
@@ -150,6 +187,7 @@ function ActionArguments(props: {
                     onChange={(event) => props.onEdit(key, event.target.value)}
                   />
                 )}
+                <DateHint value={text} />
               </dd>
             </div>
           );
@@ -158,7 +196,9 @@ function ActionArguments(props: {
           return (
             <div key={key} className="ac-arg">
               <dt>
-                <label htmlFor={id}>{key}</label>
+                <label htmlFor={id} title={key}>
+                  {labels[key]}
+                </label>
               </dt>
               <dd>
                 <input
@@ -177,7 +217,9 @@ function ActionArguments(props: {
           return (
             <div key={key} className="ac-arg ac-arg-flag">
               <dt>
-                <label htmlFor={id}>{key}</label>
+                <label htmlFor={id} title={key}>
+                  {labels[key]}
+                </label>
               </dt>
               <dd>
                 <input
@@ -194,10 +236,13 @@ function ActionArguments(props: {
         }
         return (
           <div key={key} className="ac-arg">
-            <dt>{key}</dt>
+            <dt title={key}>{labels[key]}</dt>
             <dd>
               {typeof value === "string" ? (
-                <span className="ac-arg-text">{value}</span>
+                <>
+                  <span className="ac-arg-text">{value}</span>
+                  <DateHint value={value} />
+                </>
               ) : (
                 <pre className="ac-arg-json">
                   {JSON.stringify(value, null, 2)}
@@ -372,6 +417,7 @@ export function ToolBundleCard(props: {
                     onChange={() => toggle(action.id)}
                   />
                 ) : null}
+                <KindIcon action={action} />
                 {pending && several ? (
                   <label htmlFor={checkId} className="ac-card-action-label">
                     {action.label}
