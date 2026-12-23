@@ -13,7 +13,7 @@ import { DEMO_FILES, DEMO_REPOSITORY } from "../src/lib/coding/demo-project";
 import {
   codingDemoFromRunInput,
   codingGrantFromRunInput,
-} from "../src/lib/product/surfaces";
+} from "../src/lib/product/coding-grant";
 
 // The demo project for Code (customer review 2026-12-01): a new account
 // tries Code without GitHub. Its task must stay real: one test fails as

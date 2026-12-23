@@ -13,7 +13,7 @@ import {
 import { selfCheck } from "../coding/self-check";
 import type { WorkspaceSession } from "../coding/session";
 import type { ModelProvider, ModelRole } from "../models/provider";
-import type { CodingGrantTarget } from "../product/surfaces";
+import type { CodingGrantTarget } from "../product/coding-grant";
 import type {
   ToolContext,
   ToolDefinition,

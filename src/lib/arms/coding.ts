@@ -368,7 +368,7 @@ export class CodingArm extends BaseArm {
     const { WorkspaceSession, repositoryInObjective } =
       await import("../coding/session");
     const { codingDemoFromRunInput, codingGrantFromRunInput } =
-      await import("../product/surfaces");
+      await import("../product/coding-grant");
     const runInput = await context.runtime.repository
       .getRunInput(context.work.runId)
       .catch(() => null);
@@ -521,7 +521,7 @@ export class CodingArm extends BaseArm {
         artifact,
       );
     };
-    const { codingGrantFromRunInput } = await import("../product/surfaces");
+    const { codingGrantFromRunInput } = await import("../product/coding-grant");
     const runInput = await context.runtime.repository
       .getRunInput(context.work.runId)
       .catch(() => null);
@@ -553,7 +553,7 @@ export class CodingArm extends BaseArm {
             baseBranch: () => record.branch ?? "main",
             writeCredential: async () => {
               const { codingGrantFromRunInput } =
-                await import("../product/surfaces");
+                await import("../product/coding-grant");
               const input = await context.runtime.repository
                 .getRunInput(context.work.runId)
                 .catch(() => null);
