@@ -171,7 +171,9 @@ async function frames(response: Response) {
 const chatCalls = () =>
   providerCalls.filter((call) => call.url.endsWith("/chat/completions"));
 
-describe("a bot's cloud computer in the chat", () => {
+// These start real processes, and the first one loads the computer's code: on
+// a busy machine that takes longer than the usual five seconds.
+describe("a bot's cloud computer in the chat", { timeout: 30_000 }, () => {
   it("runs the command, streams it and answers from the real output", async () => {
     const { createAgent } = await import("../src/lib/agents/store");
     const bot = await createAgent({
