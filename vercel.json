@@ -27,6 +27,12 @@
       ]
     }
   },
+  "schedules": {
+    "bot-routines-ahead": {
+      "schedule": "0 * * * *",
+      "topic": "bot-routines"
+    }
+  },
   "crons": [
     {
       "path": "/api/scheduler/tick",

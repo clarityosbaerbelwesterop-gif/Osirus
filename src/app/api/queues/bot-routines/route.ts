@@ -1,12 +1,17 @@
 import { workRoutine } from "@/lib/agents/routine-run";
-import { routineQueue, type RoutineMessage } from "@/lib/agents/routine-wake";
+import {
+  AHEAD_SCHEDULE,
+  armNextHours,
+  routineQueue,
+  type RoutineMessage,
+} from "@/lib/agents/routine-wake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// The platform's queue calls this at a routine's time (vercel.json names the
-// topic). The route is not reachable from outside. Whoever calls it can only
+// The platform's queue calls this at a routine's time, and once an hour for
+// the hourly schedule (vercel.json names the topic and the schedule). The route is not reachable from outside. Whoever calls it can only
 // ask to look at one routine; whether that routine is due, and whose it is,
 // is decided by the database (routine-store.ts claimRoutine).
 
@@ -22,16 +27,15 @@ class ComeBack extends Error {
 let handler: ((request: Request) => Promise<Response>) | null = null;
 
 export function POST(request: Request) {
-  handler ??= routineQueue().handleCallback<RoutineMessage>(
+  handler ??= routineQueue().handleCallback<
+    Partial<RoutineMessage> & { name?: string }
+  >(
     async (message) => {
-      const probe = (message as { probe?: string } | null)?.probe;
-      if (probe) {
-        const count = (globalThis as { probes?: number }).probes ?? 0;
-        (globalThis as { probes?: number }).probes = count + 1;
+      if (message?.name === AHEAD_SCHEDULE) {
+        // Probe: only shows that the live version gets it.
         console.info(
-          `queue.probe delivered sent=${probe} now=${new Date().toISOString()} try=${count + 1}`,
+          `schedule.probe ${JSON.stringify(message)} by=${process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7)} arm=${typeof armNextHours}`,
         );
-        if (count === 0) throw new ComeBack(30);
         return;
       }
       const id = message?.routineId;

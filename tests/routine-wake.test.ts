@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What starts a routine at its time: one delayed message for each planned time
-// of the coming day. The daily cron sends them; a run never plans the next one,
-// because a message stays with the version of Osirus that sent it.
+// ahead. The hourly schedule and the daily cron send them; a run never plans
+// the next one, because a message stays with the version that sent it.
 
 const world = vi.hoisted(() => ({
   sent: [] as Array<{
@@ -48,7 +49,7 @@ vi.mock("../src/lib/agents/routine-run", () => ({
   },
 }));
 
-const { armRoutines, wakeRoutine } =
+const { AHEAD_SCHEDULE, ROUTINE_TOPIC, armRoutines, wakeRoutine } =
   await import("../src/lib/agents/routine-wake");
 const { POST } = await import("../src/app/api/queues/bot-routines/route");
 
@@ -163,6 +164,18 @@ describe("what a delivered message does", () => {
     await POST(new Request("https://osirus.test/api/queues/bot-routines"));
   });
 
+  it("plans the next three hours when it is the hourly schedule", async () => {
+    vi.useFakeTimers({ now });
+    world.due = [daily(today)];
+
+    await world.handler!({ name: AHEAD_SCHEDULE, source: "static" });
+    vi.useRealTimers();
+
+    expect(world.worked).toEqual([]);
+    // Today's time, not tomorrow's: the next runs of the schedule plan that.
+    expect(delays()).toEqual([30 * 60]);
+  });
+
   it("runs the routine and leaves the next times to the live version", async () => {
     world.outcome = { kind: "done", status: "completed" };
 
@@ -188,4 +201,14 @@ describe("what a delivered message does", () => {
 
     expect(world.worked).toEqual([]);
   });
+});
+
+it("the platform's configuration names the schedule and the topic the code expects", () => {
+  const config = JSON.parse(readFileSync("vercel.json", "utf8"));
+
+  expect(config.schedules[AHEAD_SCHEDULE].topic).toBe(ROUTINE_TOPIC);
+  expect(
+    config.functions["src/app/api/queues/bot-routines/route.ts"]
+      .experimentalTriggers[0].topic,
+  ).toBe(ROUTINE_TOPIC);
 });
