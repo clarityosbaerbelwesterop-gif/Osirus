@@ -111,6 +111,24 @@ describe("which channels a prompt may take", () => {
     ).toEqual({ dataProtection: "consent", channels: [] });
   });
 
+  it("takes a channel that adds a hidden instruction only after the others", () => {
+    const { channels } = rateChannels({
+      model_ratio: 1,
+      completion_ratio: 2,
+      group_ratio: { "a-prefix": 0.1, "b-nothink": 0.2, c: 0.9 },
+      group_providers: {
+        "a-prefix": { prompts: "none", unsafe_third_country: false },
+        "b-nothink": { prompts: "none", unsafe_third_country: false },
+        c: { prompts: "none", unsafe_third_country: false },
+      },
+    });
+    expect(channels.map((channel) => channel.group)).toEqual([
+      "c",
+      "a-prefix",
+      "b-nothink",
+    ]);
+  });
+
   it("leaves out a name that cannot be sent as a header", () => {
     expect(
       rateChannels({
@@ -211,6 +229,33 @@ describe("a call to UnoRouter", () => {
     expect(calls[0].group).toBe(
       catalogModel("gpt-6.1-sol")?.channels?.[0].group,
     );
+  });
+
+  it("treats a channel this key may not use as closed, not the key as refused", async () => {
+    // Arrange
+    const { impl, calls } = unoRouter(SOL_RECORD, (call) =>
+      call.group === "sale"
+        ? Response.json(
+            { error: { message: "No permission to access group sale" } },
+            { status: 403 },
+          )
+        : new Response("upstream error", { status: 502 }),
+    );
+
+    // Act and assert
+    await expect(ask(impl)).rejects.toMatchObject({
+      code: "provider_unavailable",
+    });
+    expect(calls.map((call) => call.group)).toEqual(["sale", "plain"]);
+    const { impl: closed } = unoRouter(SOL_RECORD, () =>
+      Response.json(
+        { error: { message: "No permission to access group sale" } },
+        { status: 403 },
+      ),
+    );
+    await expect(ask(closed)).rejects.toMatchObject({
+      code: "provider_unavailable",
+    });
   });
 
   it("does not mistake an empty spare key for an empty account", async () => {

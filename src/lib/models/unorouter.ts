@@ -119,9 +119,16 @@ export async function classifyFailure(response: Response) {
       /insufficient|balance|credit|quota exceeded|billing|payment required/i.test(
         body,
       ));
-  // UnoRouter: the channels this call named are down (get_channel_failed).
-  // Theirs to recover from; the model itself is served.
-  const channelDown = /get_channel_failed|pinned provider groups/i.test(body);
+  // UnoRouter: the channel this call named is down (get_channel_failed), or
+  // this key may not use it. A fact about the channel: the model is served
+  // and the key is valid, so neither is taken off.
+  const channelDown =
+    /get_channel_failed|pinned provider groups/i.test(body) ||
+    (status === 403 &&
+      !consentRequired &&
+      /(access|permission|allowed)[^\n]{0,40}\bgroups?\b|\bgroups?\b[^\n]{0,60}(access|permission|allowed|disabled)|分组/i.test(
+        body,
+      ));
   // A model the provider does not serve is a configuration fact about that
   // model.
   const unknownModel =

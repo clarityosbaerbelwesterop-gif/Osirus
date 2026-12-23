@@ -35,6 +35,13 @@ const round = (value: number) => Math.round(value * 1e6) / 1e6;
 const HEADER_SAFE = /^[\x21-\x7e](?:[\x20-\x7e]{0,198}[\x21-\x7e])?$/;
 
 /**
+ * UnoRouter's names for channels that change the answer: "-prefix" adds a
+ * hidden instruction to every request, "-nothink" leaves the reasoning out.
+ * Used only when no other channel of the same rating is there.
+ */
+const ALTERED = /-(prefix|nothink)\b/i;
+
+/**
  * A model's rating and the channels a prompt may take under it, cheapest
  * first: the clean ones, or for "own-purpose" those outside the unsafe
  * third countries. "consent" and "unknown" have none.
@@ -76,6 +83,7 @@ export function rateChannels(detail: unknown): {
     })
     .sort(
       (a, b) =>
+        Number(ALTERED.test(a.group)) - Number(ALTERED.test(b.group)) ||
         (a.input ?? Infinity) - (b.input ?? Infinity) ||
         a.group.localeCompare(b.group),
     );
