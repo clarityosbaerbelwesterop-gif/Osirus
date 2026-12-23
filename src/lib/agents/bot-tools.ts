@@ -32,7 +32,8 @@ import {
 //      data) goes to the next planning call, a few rounds at most.
 //   3. Anything that changes something or reaches other people is not run.
 //      The turn ends on one card with all of them; the person approves the
-//      ones they want, as shown or corrected, and each runs once.
+//      ones they want, as shown or corrected. For ten seconds they can take
+//      that back, then each runs once.
 //   4. The bot then answers with what was read and what ran.
 //
 // An older message may still carry a single request (toolRequest); it is

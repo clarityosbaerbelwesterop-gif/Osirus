@@ -25,7 +25,6 @@ import {
   Terminal,
   Volume2,
   VolumeX,
-  Wrench,
   X,
 } from "lucide-react";
 import type { Route } from "next";
