@@ -113,6 +113,20 @@ describe("the wake-ups of a routine", () => {
     expect(new Set(keys).size).toBe(keys.length / 2);
   });
 
+  it("are sent anew by a new version, because the old one's go with it", async () => {
+    vi.stubEnv("VERCEL_DEPLOYMENT_ID", "dpl_old");
+    await wakeRoutine(daily(today), { now });
+    const old = world.sent.map((entry) => entry.options.idempotencyKey);
+    world.sent = [];
+
+    vi.stubEnv("VERCEL_DEPLOYMENT_ID", "dpl_new");
+    await wakeRoutine(daily(today), { now });
+
+    expect(world.sent).toHaveLength(old.length);
+    for (const entry of world.sent)
+      expect(old).not.toContain(entry.options.idempotencyKey);
+  });
+
   it("start once and at once for times that have passed", async () => {
     await wakeRoutine(daily("2027-01-01T06:30:00.000Z"), { now });
 
