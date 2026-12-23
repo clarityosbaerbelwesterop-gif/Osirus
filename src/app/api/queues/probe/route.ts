@@ -1,4 +1,8 @@
-import { AHEAD_SCHEDULE, ROUTINE_TOPIC } from "@/lib/agents/routine-wake";
+import {
+  AHEAD_SCHEDULE,
+  ROUTINE_TOPIC,
+  routineQueue,
+} from "@/lib/agents/routine-wake";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +25,7 @@ export async function GET(request: Request) {
     return `${answer.status} ${(await answer.text()).slice(0, 500)}`;
   };
   const one = `${base}/${AHEAD_SCHEDULE}`;
+  console.info(`schedule.probe asked by=${process.env.VERCEL_DEPLOYMENT_ID}`);
   const end = new URL(request.url).searchParams.has("end");
   const steps = end
     ? [await call(one, "DELETE"), await call(base, "GET")]
@@ -31,6 +36,12 @@ export async function GET(request: Request) {
           expression: { type: "cron", cron: "0 * * * *" },
         }),
         await call(`${one}/invoke`, "POST"),
+        await routineQueue()
+          .send(ROUTINE_TOPIC, { name: AHEAD_SCHEDULE, source: "control" })
+          .then(
+            () => "control sent",
+            (error: Error) => `control failed ${error.message}`,
+          ),
       ];
   return Response.json({
     at: new Date().toISOString(),
