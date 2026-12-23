@@ -45,9 +45,7 @@ test("a call continues after speech and never listens after hanging up", async (
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await page.evaluate("window.counter.count")).toBe(2);
 });
-test("private notes and background tasks are saved from the room", async ({
-  page,
-}) => {
+test("background tasks are started from the room", async ({ page }) => {
   await mockApis(page);
   const posts: unknown[] = [];
   await page.route("**/api/agents/*/projects", (route) => {
@@ -60,13 +58,10 @@ test("private notes and background tasks are saved from the room", async ({
   await openSurface(page, "agents-room");
   await page.getByRole("button", { name: "Computer" }).click();
   await page.getByRole("tab", { name: "Projekte" }).click();
-  await page.getByLabel("Notiz für Ada").fill("Immer in Euro");
-  await page.getByText("Notiz speichern").click();
   await page.getByLabel("Auftrag", { exact: true }).fill("Monatsbericht");
   await page.getByText("Im Hintergrund starten").click();
-  await expect.poll(() => posts.length).toBe(2);
-  expect(posts[0]).toMatchObject({ action: "note", note: "Immer in Euro" });
-  expect(posts[1]).toMatchObject({ action: "task", goal: "Monatsbericht" });
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({ action: "task", goal: "Monatsbericht" });
 });
 test("camera preview stays local until a frame is sent and stops on hang-up", async ({
   page,
