@@ -17,6 +17,7 @@ import {
   readableDate,
 } from "@/lib/agents/action-fields";
 import { cx } from "../ui/cx";
+import type { ToolRequestView } from "./agents-chat";
 import type { ToolActionView, ToolBundleView, ToolStepView } from "./sse";
 
 // A bot's tool work in the chat: the reads it ran on its own (live while it
@@ -501,6 +502,65 @@ export function ToolBundleCard(props: {
           Die freigegebenen Aktionen laufen. Danach antwortet der Bot.
         </p>
       ) : null}
+    </section>
+  );
+}
+
+const REQUEST_STATUS: Record<ToolRequestView["status"], string> = {
+  pending: "Wartet auf deine Freigabe",
+  running: "Läuft …",
+  done: "Ausgeführt",
+  failed: "Fehlgeschlagen",
+  denied: "Abgelehnt",
+};
+
+/** The card for a single call, on messages from before the bundled card. */
+export function ToolRequestCard(props: {
+  request: ToolRequestView;
+  disabled: boolean;
+  onDecide: (approve: boolean) => void;
+}) {
+  const { request } = props;
+  const args = JSON.stringify(request.arguments, null, 2);
+  return (
+    <section className="ac-tool-request" aria-label="Werkzeug-Anfrage">
+      <p className="ac-tool-title">
+        <Wrench size={14} aria-hidden="true" /> {request.label}
+      </p>
+      {request.reason ? (
+        <p className="ac-tool-reason">{request.reason}</p>
+      ) : null}
+      {args !== "{}" ? <pre className="ac-tool-args">{args}</pre> : null}
+      {request.status === "pending" ? (
+        <div className="ac-tool-actions">
+          <button
+            type="button"
+            className="ac-tool-approve"
+            disabled={props.disabled}
+            onClick={() => props.onDecide(true)}
+          >
+            Freigeben
+          </button>
+          <button
+            type="button"
+            className="ac-tool-deny"
+            disabled={props.disabled}
+            onClick={() => props.onDecide(false)}
+          >
+            Ablehnen
+          </button>
+        </div>
+      ) : (
+        <p
+          className={cx("ac-tool-status", `ac-tool-${request.status}`)}
+          role="status"
+        >
+          {REQUEST_STATUS[request.status]}
+          {request.status === "failed" && request.error
+            ? `: ${request.error}`
+            : ""}
+        </p>
+      )}
     </section>
   );
 }

@@ -55,7 +55,6 @@ import { OsirusMark } from "../shell/osirus-mark";
 import { TopBar } from "../shell/top-bar";
 import { cx } from "../ui/cx";
 import type { Activity } from "./bot-computer-drawer";
-import { ShareDialog } from "./share-dialog";
 import {
   readChatStream,
   type ComputerStepView,
@@ -78,7 +77,9 @@ const RoutinesDrawer = dynamic(() =>
 const ComputerActivity = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.ComputerActivity),
 );
-// Loaded once a bot works with tools: most chats never show either.
+const ShareDialog = dynamic(() =>
+  import("./share-dialog").then((m) => m.ShareDialog),
+);
 const RoomTools = dynamic(() =>
   import("./room-tools").then((m) => m.RoomTools),
 );
@@ -88,7 +89,11 @@ const MemoryDrawer = dynamic(() =>
 const RememberedFacts = dynamic(() =>
   import("./remembered-facts").then((m) => m.RememberedFacts),
 );
+// Loaded once a bot works with tools: most chats never show these.
 const ToolSteps = dynamic(() => import("./tool-work").then((m) => m.ToolSteps));
+const ToolRequestCard = dynamic(() =>
+  import("./tool-work").then((m) => m.ToolRequestCard),
+);
 const ToolBundleCard = dynamic(() =>
   import("./tool-work").then((m) => m.ToolBundleCard),
 );
@@ -136,65 +141,6 @@ export type ToolRequestView = {
   status: "pending" | "running" | "done" | "failed" | "denied";
   error: string | null;
 };
-
-const TOOL_STATUS: Record<ToolRequestView["status"], string> = {
-  pending: "Wartet auf deine Freigabe",
-  running: "Läuft …",
-  done: "Ausgeführt",
-  failed: "Fehlgeschlagen",
-  denied: "Abgelehnt",
-};
-
-/** The card a bot shows instead of text when it wants to use a tool. */
-function ToolRequestCard(props: {
-  request: ToolRequestView;
-  disabled: boolean;
-  onDecide: (approve: boolean) => void;
-}) {
-  const { request } = props;
-  const args = JSON.stringify(request.arguments, null, 2);
-  return (
-    <section className="ac-tool-request" aria-label="Werkzeug-Anfrage">
-      <p className="ac-tool-title">
-        <Wrench size={14} aria-hidden="true" /> {request.label}
-      </p>
-      {request.reason ? (
-        <p className="ac-tool-reason">{request.reason}</p>
-      ) : null}
-      {args !== "{}" ? <pre className="ac-tool-args">{args}</pre> : null}
-      {request.status === "pending" ? (
-        <div className="ac-tool-actions">
-          <button
-            type="button"
-            className="ac-tool-approve"
-            disabled={props.disabled}
-            onClick={() => props.onDecide(true)}
-          >
-            Freigeben
-          </button>
-          <button
-            type="button"
-            className="ac-tool-deny"
-            disabled={props.disabled}
-            onClick={() => props.onDecide(false)}
-          >
-            Ablehnen
-          </button>
-        </div>
-      ) : (
-        <p
-          className={cx("ac-tool-status", `ac-tool-${request.status}`)}
-          role="status"
-        >
-          {TOOL_STATUS[request.status]}
-          {request.status === "failed" && request.error
-            ? `: ${request.error}`
-            : ""}
-        </p>
-      )}
-    </section>
-  );
-}
 
 /** A file picked for the next message: uploading, ready, or refused. */
 type PendingFile = {
