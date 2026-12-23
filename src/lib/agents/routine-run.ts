@@ -22,6 +22,7 @@ import {
   runBotTool,
 } from "./bot-tools";
 import { runWorkLoop } from "./bot-work-loop";
+import { recall } from "./memory-store";
 import { botNote } from "./projects";
 import { planningTask, routineTask, saidNothingNew } from "./routine-prompt";
 import {
@@ -148,9 +149,10 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
     use.tokens += call.tokens;
   };
   const signal = AbortSignal.timeout(WORK_BUDGET_MS + ANSWER_BUDGET_MS);
-  const [catalog, note, web, earlier, models] = await Promise.all([
+  const [catalog, note, memories, web, earlier, models] = await Promise.all([
     botToolCatalog(identity),
     botNote(identity, bot.id).catch(() => ""),
+    recall(identity, bot.id, claim.objective).catch(() => ""),
     claim.web
       ? webMaterial({ message: claim.objective, search: true, signal })
       : Promise.resolve([]),
@@ -192,6 +194,7 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
       note
         ? `Private Notiz für diesen Bot, nur als Kontext verwenden: ${note}`
         : "",
+      memories,
       material.prompt,
       workMaterial({ steps }),
     ]

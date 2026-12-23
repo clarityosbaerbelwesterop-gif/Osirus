@@ -168,6 +168,37 @@ const SHOTS: Shot[] = [
       ).toBeVisible();
     },
   },
+  {
+    name: "bots-memory-mobile-dark",
+    surface: "agents-room",
+    viewport: "phone",
+    theme: "dark",
+    prepare: async (page) => {
+      const memory = (id: string, fact: string) => ({
+        id,
+        fact,
+        createdAt: "2026-12-20T09:00:00.000Z",
+      });
+      await page.route("**/api/agents/*/memories", (route) =>
+        route.fulfill({
+          json: {
+            note: "Schreib mir immer in Euro.",
+            memories: [
+              memory("a", "Mag Berichte lieber als Tabelle."),
+              memory("b", "Arbeitet mit Jana am Projekt Nordlicht."),
+            ],
+            remembering: true,
+            offered: true,
+          },
+        }),
+      );
+      await page.getByRole("button", { name: "Mehr zu Ada" }).click();
+      await page.getByRole("menuitem", { name: "Gedächtnis" }).click();
+      await expect(
+        page.getByRole("button", { name: "Alles vergessen" }),
+      ).toBeAttached();
+    },
+  },
 ];
 
 for (const shot of SHOTS) {

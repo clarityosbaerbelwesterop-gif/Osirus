@@ -17,6 +17,9 @@
 .bot-room .room-action {
   border-radius: var(--radius-full);
 }
+.bot-room .room-more {
+  display: none;
+}
 .bot-room .room-history button,
 .bot-room .ac-chip,
 .group-room .group-member,
@@ -226,6 +229,16 @@ dialog.bc-drawer:not([open]) {
     background: transparent;
     border-color: transparent;
     box-shadow: none;
+  }
+  /* The bot's name needs the room: its tools move into one menu. */
+  .bot-room .room-tool {
+    display: none;
+  }
+  .bot-room .room-more {
+    display: inline-flex;
+  }
+  .room-menu .menu-item {
+    min-height: 44px;
   }
   .bot-room .room-action[aria-expanded="true"] {
     color: var(--color-accent-text);
@@ -511,4 +524,54 @@ dialog.bc-drawer:has(.desk-board) {
   display: grid;
   gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+/* What a bot remembers: the drawer, and the hint under an answer. */
+.mem-note,
+.mem-facts,
+.mem-edit {
+  display: grid;
+  gap: var(--space-2);
+}
+.mem-facts {
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+.mem-facts h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.mem-facts .switch {
+  min-height: 44px;
+}
+.mem-facts .rt-list,
+.mem-edit {
+  width: 100%;
+}
+.mem-facts .rt-delete {
+  min-height: 44px;
+}
+.mem-facts .rt-item > .rt-actions {
+  margin-inline-start: -9px;
+}
+.ac-remembered {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.ac-remembered li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+.ac-remembered .ac-action {
+  margin-inline-start: calc(-1 * var(--space-2));
 }

@@ -4,6 +4,8 @@ import { z } from "zod";
 import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
 import { botRecollectionTurns, getAgent } from "@/lib/agents/store";
 import { recollectionPrompt } from "@/lib/agents/recollection";
+import { MEMORY_LIMITS } from "@/lib/agents/memories";
+import { learnFrom, recall } from "@/lib/agents/memory-store";
 import {
   autoRuns,
   botToolCatalog,
@@ -425,7 +427,7 @@ async function answerChat({
           }))
           .catch(() => null)
       : Promise.resolve(null);
-  const [web, files, recalled, repositories] = await Promise.all([
+  const [web, files, recalled, memories, repositories] = await Promise.all([
     webPending,
     fileMaterial(identity, {
       sessionId,
@@ -436,13 +438,19 @@ async function answerChat({
     bot
       ? botRecollectionTurns(identity, bot.id, sessionId).catch(() => [])
       : Promise.resolve([]),
+    // And the facts it kept about them.
+    bot
+      ? recall(identity, bot.id, body.message).catch(() => "")
+      : Promise.resolve(""),
     // A repository the message names is read through the person's grant.
     repositoryMaterial(identity, body.message).catch(() => ""),
   ]);
   const material = materialPrompt({ web, passages: files.passages });
+  // Set when this request brought a new message, not when it asks again.
+  let questionId: string | null = null;
   if (!reuseTurn) {
     const sent = new Set(body.attachmentIds);
-    await saveChatMessage(identity, {
+    const question = await saveChatMessage(identity, {
       sessionId,
       role: "user",
       content: body.message,
@@ -454,6 +462,7 @@ async function answerChat({
         attachments: files.files.filter((file) => sent.has(file.id)),
       },
     });
+    questionId = question.id;
   }
 
   // Tools for bots: a decided card (or an older single request) feeds this
@@ -482,7 +491,9 @@ async function answerChat({
     chatSystemPrompt({
       botName: bot?.name ?? null,
       botPrompt: bot?.system_prompt ?? null,
-    }) + (bot ? (recollectionPrompt(bot.name, recalled) ?? "") : "");
+    }) +
+    (bot ? (recollectionPrompt(bot.name, recalled) ?? "") : "") +
+    (memories && `\n\n${memories}`);
   const preference = bot
     ? await (
         await import("@/lib/agents/projects")
@@ -725,7 +736,10 @@ async function answerChat({
             message: chatErrorMessage("internal"),
           });
         }
-        if (cardId) send({ type: "done", messageId: cardId, latencyMs: 0 });
+        if (cardId) {
+          send({ type: "done", messageId: cardId, latencyMs: 0 });
+          await remember();
+        }
         if (!closed) {
           closed = true;
           try {
@@ -1097,6 +1111,7 @@ async function answerChat({
           outputTokens: usage.outputTokens,
         },
       });
+      if (!hit && !fallback) await remember();
     }
     if (!closed) {
       closed = true;
@@ -1105,6 +1120,37 @@ async function answerChat({
       } catch {
         // client gone
       }
+    }
+
+    // After the answer, which is complete for the person by now: whether
+    // their message said something the bot should still know in weeks.
+    async function remember() {
+      const late =
+        Date.now() - requestStarted >
+        CHAT_LIMITS.answerEndsAfterMs - MEMORY_LIMITS.learnMs;
+      if (!bot || !questionId || late) return;
+      const cheap = candidatesFor(allowed, "fast", {
+        limit: 4,
+        perProvider: 1,
+        penalty: (ref) => modelPenalty(ref),
+        waiting: (ref) => coolingDown(ref),
+        lead: [...verifiedLead(allowed, "fast"), ...verifiedBackup(allowed)],
+      });
+      // The thread's model last: a free one allows few calls a minute, and
+      // the person's next message needs it.
+      const next = (model: GatewayModel) => model.ref === chosen.ref;
+      const facts = await learnFrom({
+        identity,
+        bot,
+        sessionId,
+        message: body.message,
+        messageId: questionId,
+        models: [
+          ...cheap.filter((model) => !next(model)),
+          ...cheap.filter(next),
+        ],
+      });
+      if (facts.length) send({ type: "memory", facts });
     }
   }
 

@@ -70,6 +70,30 @@ describe("data export against the real schema", () => {
         );
       });
 
+    // What a bot remembers: the person's own, not a colleague's.
+    for (const [who, fact] of [
+      [person, "Mag Tee."],
+      [other, "Mag Fremdes."],
+    ] as const) {
+      const [bot] = await db.raw<{ id: string }>(
+        `insert into osirus.agents
+           (organization_id, workspace_id, name, system_prompt, model_id, created_by)
+         values ($1, $2, 'Ada', 'Du hilfst.', 'auto', $3) returning id`,
+        [who.organizationId, who.workspaceId, who.userId],
+      );
+      const key = [who.workspaceId, who.userId, bot!.id];
+      await db.raw(
+        `insert into osirus.bot_memories (workspace_id, user_id, agent_id, fact)
+         values ($1, $2, $3, $4)`,
+        [...key, fact],
+      );
+      await db.raw(
+        `insert into osirus.bot_memory_off (workspace_id, user_id, agent_id)
+         values ($1, $2, $3)`,
+        key,
+      );
+    }
+
     const result = await exportAccountData(person as never);
     expect(result).not.toHaveProperty("notAvailable");
     const text = JSON.stringify(result.data);
@@ -78,6 +102,10 @@ describe("data export against the real schema", () => {
     expect(text).not.toContain("Intern");
     expect(text).not.toContain("Fremd");
     expect(text).not.toContain("sealed-secret");
+    expect(result.data.botMemories).toEqual([
+      expect.objectContaining({ fact: "Mag Tee." }),
+    ]);
+    expect(result.data.botMemoryOff).toHaveLength(1);
     expect(result.data.webhooks).toHaveLength(1);
     expect(result.data.workspaceMemberships).toHaveLength(1);
   });

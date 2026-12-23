@@ -66,6 +66,18 @@ const EXPORT_TABLES: Array<{
   { key: "bots", table: "agents", scope: "workspace", order: "created_at" },
   { key: "botNotes", table: "bot_notes", scope: "user" },
   {
+    key: "botMemories",
+    table: "bot_memories",
+    scope: "user",
+    order: "created_at",
+  },
+  {
+    key: "botMemoryOff",
+    table: "bot_memory_off",
+    scope: "user",
+    order: "created_at",
+  },
+  {
     key: "botDocuments",
     table: "bot_documents",
     scope: "user",

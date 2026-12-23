@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bot,
+  Brain,
   CalendarClock,
   Check,
   ChevronRight,
@@ -61,6 +62,7 @@ import {
   type ToolBundleView,
   type ToolStepView,
 } from "./sse";
+import type { RememberedFact } from "@/lib/agents/memories";
 import type { ToolDecisionInput } from "./tool-work";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
 
@@ -77,6 +79,15 @@ const ComputerActivity = dynamic(() =>
   import("./bot-computer-drawer").then((m) => m.ComputerActivity),
 );
 // Loaded once a bot works with tools: most chats never show either.
+const RoomTools = dynamic(() =>
+  import("./room-tools").then((m) => m.RoomTools),
+);
+const MemoryDrawer = dynamic(() =>
+  import("./memory-drawer").then((m) => m.MemoryDrawer),
+);
+const RememberedFacts = dynamic(() =>
+  import("./remembered-facts").then((m) => m.RememberedFacts),
+);
 const ToolSteps = dynamic(() => import("./tool-work").then((m) => m.ToolSteps));
 const ToolBundleCard = dynamic(() =>
   import("./tool-work").then((m) => m.ToolBundleCard),
@@ -106,6 +117,8 @@ export type AgentsChatMessage = {
   computer?: ComputerStepView[];
   /** Files the bot's computer produced, offered as downloadable artifacts. */
   computerFiles?: Array<{ path: string; size: number | null }>;
+  /** What the bot just kept from the person's message. */
+  remembered?: RememberedFact[];
   /**
    * Older clients kept the model name here. It is never rendered.
    * New payloads do not send it.
@@ -565,6 +578,9 @@ export const MessageView = memo(function MessageView(props: {
             </ol>
           </section>
         ) : null}
+        {message.remembered?.length && message.botId ? (
+          <RememberedFacts botId={message.botId} facts={message.remembered} />
+        ) : null}
         {message.notice ? (
           <p className="ac-notice" role="status">
             {message.notice}
@@ -668,6 +684,7 @@ export function AgentsChat(props: {
   const [internetFor, setInternetFor] = useState<string | null>(null);
   const [computerOpen, setComputerOpen] = useState(false);
   const [routinesOpen, setRoutinesOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [botId, setBotId] = useState<string | null>(
     room
@@ -1059,12 +1076,24 @@ export function AgentsChat(props: {
         setFiles([]);
       }
 
-      const patch = (update: (message: UiMessage) => UiMessage) =>
+      // The answer's row; once saved it goes by the id it was saved under.
+      let rowId = assistantId;
+      const patch = (update: (message: UiMessage) => UiMessage) => {
+        const id = rowId;
         setMessages((current) =>
           current.map((message) =>
-            message.id === assistantId ? update(message) : message,
+            message.id === id ? update(message) : message,
           ),
         );
+      };
+      // The person can write again.
+      const release = () => {
+        if (abortRef.current === controller) {
+          setBusy(false);
+          abortRef.current = null;
+        }
+        notifyUsage();
+      };
 
       let answer = "";
       let spokenUntil = 0;
@@ -1293,11 +1322,18 @@ export function AgentsChat(props: {
                 thinkingMs ??
                 (thinkingStartedAt ? doneAt - thinkingStartedAt : null),
             }));
+            rowId = event.messageId ?? rowId;
+            // The stream may stay open a little: the bot reads the message
+            // for something to remember.
+            release();
             if (
               (options.spoken ? callOpen.current : readAloudRef.current) &&
               answer
             )
               speak(answer.slice(spokenUntil), spokenUntil ? "end" : "all");
+          } else if (event.type === "memory") {
+            const remembered = event.facts;
+            patch((message) => ({ ...message, remembered }));
           }
         }
         if (!settled && !controller.signal.aborted) {
@@ -1315,6 +1351,8 @@ export function AgentsChat(props: {
         }
       } catch {
         if (frame) window.cancelAnimationFrame(frame);
+        // The answer is there; only what came after it was cut off.
+        if (settled) return;
         flush();
         if (!controller.signal.aborted && turnSession)
           void recover(turnSession);
@@ -1331,11 +1369,7 @@ export function AgentsChat(props: {
         patch((message) =>
           message.streaming ? { ...message, streaming: false } : message,
         );
-        if (abortRef.current === controller) {
-          setBusy(false);
-          abortRef.current = null;
-        }
-        notifyUsage();
+        release();
       }
     },
     [
@@ -1815,26 +1849,27 @@ export function AgentsChat(props: {
                   <Phone size={16} aria-hidden="true" />
                   <span>Anrufen</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm room-action"
-                  aria-label="Computer"
-                  aria-expanded={computerOpen}
-                  onClick={() => setComputerOpen((open) => !open)}
-                >
-                  <Terminal size={16} aria-hidden="true" />
-                  <span>Computer</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm room-action"
-                  aria-label="Routinen"
-                  aria-haspopup="dialog"
-                  onClick={() => setRoutinesOpen(true)}
-                >
-                  <CalendarClock size={16} aria-hidden="true" />
-                  <span>Routinen</span>
-                </button>
+                <RoomTools
+                  name={displayBotName(room.bot.name)}
+                  tools={[
+                    {
+                      label: "Computer",
+                      icon: Terminal,
+                      expanded: computerOpen,
+                      open: () => setComputerOpen((open) => !open),
+                    },
+                    {
+                      label: "Routinen",
+                      icon: CalendarClock,
+                      open: () => setRoutinesOpen(true),
+                    },
+                    {
+                      label: "Gedächtnis",
+                      icon: Brain,
+                      open: () => setMemoryOpen(true),
+                    },
+                  ]}
+                />
               </>
             ) : null}
             {sessionId && !busy && messages.length ? (
@@ -1874,6 +1909,13 @@ export function AgentsChat(props: {
           botId={room.bot.id}
           botName={displayBotName(room.bot.name)}
           onClose={() => setRoutinesOpen(false)}
+        />
+      ) : null}
+      {room && memoryOpen ? (
+        <MemoryDrawer
+          botId={room.bot.id}
+          botName={displayBotName(room.bot.name)}
+          onClose={() => setMemoryOpen(false)}
         />
       ) : null}
       {room && computerOpen ? (

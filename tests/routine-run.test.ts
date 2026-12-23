@@ -266,6 +266,14 @@ describe("the bot speaks first", () => {
       { label: "Mail: lesen", status: "done" },
     ]);
   });
+
+  it("writes with what it remembers about the person", async () => {
+    const { keepFacts } = await import("../src/lib/agents/memory-store");
+    await keepFacts(me, bot, ["Mag Tabellen lieber als Text."], null);
+    const id = await dueRoutine();
+    await workRoutine(id);
+    expect(world.asked[0]).toContain("- Mag Tabellen lieber als Text.");
+  });
 });
 
 describe("nothing goes out on its own", () => {
