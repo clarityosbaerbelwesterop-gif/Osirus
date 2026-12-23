@@ -138,6 +138,90 @@ test("a bot's card runs only the picked action with the corrected text, then the
   await expect(card.getByRole("button")).toHaveCount(0);
 });
 
+const waitingCard = {
+  id: BUNDLE,
+  status: "pending",
+  steps: [],
+  actions: [
+    {
+      id: SEND,
+      label: "mail: Antwort senden",
+      arguments: { to: "anna@example.com", text: "Dienstag passt." },
+      reason: "Anna zusagen, dass Dienstag passt.",
+      status: "pending",
+      error: null,
+    },
+  ],
+};
+
+test("an approval can be taken back before anything runs, and the chat is free again", async ({
+  page,
+}) => {
+  // Arrange: the server holds the approval until the test ends.
+  await mockApis(page);
+  const streams = await streamWith(page, [answer("Alles klar.")]);
+  const undone: unknown[] = [];
+  let release = () => {};
+  const holding = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/chat/tool", async (route: Route) => {
+    const body = route.request().postDataJSON() as { undo?: true };
+    if (body.undo) undone.push(body);
+    else await holding;
+    return route.fulfill({ status: 200, json: { bundle: waitingCard } });
+  });
+  await openSurface(page, "agents-tool-card");
+  const card = page.getByRole("region", { name: "Freigabe" });
+
+  // Act
+  await card.getByRole("button", { name: "2 von 2 ausführen" }).click();
+  await expect(card).toContainText("Geht gleich raus");
+  await expect(card).toContainText(/Noch (10|9|8) s/);
+  await card.getByRole("button", { name: "Rückgängig" }).click();
+
+  // Assert
+  await expect(card).toContainText("Eine Aktion wartet auf deine Freigabe");
+  await expect(card.getByRole("button", { name: "Ausführen" })).toBeEnabled();
+  expect(undone).toEqual([
+    {
+      sessionId: SESSION,
+      messageId: CARD_MESSAGE,
+      bundleId: BUNDLE,
+      undo: true,
+    },
+  ]);
+  expect(streams).toHaveLength(0);
+
+  // The late answer of the request that held it changes nothing.
+  const message = page.getByRole("textbox", { name: "Nachricht" });
+  await message.fill("Warte noch damit.");
+  await message.press("Enter");
+  await expect(page.getByText("Alles klar.")).toBeVisible();
+  release();
+  await expect(card.getByRole("button", { name: "Ausführen" })).toBeEnabled();
+  expect(streams).toHaveLength(1);
+  expect(streams[0]).toMatchObject({ message: "Warte noch damit." });
+});
+
+test("after ten seconds an approval runs and cannot be taken back", async ({
+  page,
+}) => {
+  // Arrange
+  await page.clock.install();
+  await mockApis(page);
+  await page.route("**/api/chat/tool", () => new Promise(() => {}));
+  await openSurface(page, "agents-tool-card");
+  const card = page.getByRole("region", { name: "Freigabe" });
+  await card.getByRole("button", { name: "2 von 2 ausführen" }).click();
+  await expect(card.getByRole("button", { name: "Rückgängig" })).toBeVisible();
+
+  // Act
+  await page.clock.runFor(10_500);
+
+  // Assert
+  await expect(card).toContainText("Wird ausgeführt …");
+  await expect(card.getByRole("button")).toHaveCount(0);
+});
+
 test("discarding a card approves nothing and the bot answers without it", async ({
   page,
 }) => {
