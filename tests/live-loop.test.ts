@@ -91,6 +91,12 @@ function answer({ path, method }: Visit): Answer {
         "Frage",
         `<button type="button" onclick="document.title=confirm('Alles leeren?')?'geleert':'behalten'">Korb leeren</button>`,
       );
+    case "/schalter":
+      return html(
+        "Schalter",
+        `<style>button{position:absolute;left:0;top:0;width:200px;height:60px;outline:0}</style>
+         <button type="button" onclick="this.textContent=this.textContent==='An'?'Aus':'An'">Aus</button>`,
+      );
     case "/wechselt":
       return html(
         "Kontakt",
@@ -528,6 +534,47 @@ describe.skipIf(!BROWSER)(
       expect(asked).toBe(2);
       expect(read[2].page?.title).toBe("Blaue Tassen");
       expect(read[2].notes.at(-1)?.note).toMatch(/used the controls/);
+    });
+
+    it("says which picture stands, also when it is an earlier one again", async () => {
+      const id = await begin();
+      const { decide } = playing([
+        open("/schalter"),
+        () => ({ action: "ask", question: "Und jetzt?" }),
+      ]);
+      const screen = watch(id, decide, {
+        pace: { view: 1500, idleView: 1500 },
+      });
+      await screen.state("waiting");
+      const taken = (await takeControl(person, id))!;
+      await screen.state("person");
+      const machine = await findMachine(
+        machines,
+        machineName(person.userId, id),
+      );
+      const click = () =>
+        order(machine, {
+          do: "click",
+          x: 100,
+          y: 30,
+          by: "person",
+          word: taken.revision,
+        });
+      await click();
+      const off = await click();
+      const on = await click();
+      await wait(1600);
+
+      // Between two looks of the stream it was switched there and back again.
+      const seen = screen.frames().length;
+      await click();
+      await click();
+      await screen.until("another word", () => screen.frames().length > seen);
+
+      const last = screen.frames().at(-1)!;
+      expect(on.hash).not.toBe(off.hash);
+      expect(last).toMatchObject({ image: null, hash: on.hash });
+      expect(last.shot).toBeGreaterThan(on.shot);
     });
 
     it("carries out nothing that was planned before the person took over", async () => {

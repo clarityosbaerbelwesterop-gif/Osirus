@@ -650,7 +650,10 @@ const acts={
     const at=await aim(input);
     if(!at)return "moved";
     turn.watch=!input.field;
-    await page.mouse.click(at.x,at.y,{clickCount:input.count||1});
+    // The second of a double click is one more click, not two.
+    const press={clickCount:input.count||1};
+    await page.mouse.down(press);
+    await page.mouse.up(press);
     await settle(1600);
   },
   async type(input){

@@ -77,7 +77,10 @@ export type LiveView = {
 };
 
 export type Frame = {
-  /** Null: the picture is the same as before. */
+  /**
+   * Null: the last picture this stream has sent, or the one the request
+   * said it knows. Other pictures may have been shown in between.
+   */
   image: string | null;
   hash: string;
   /** Counted by the computer: a later picture never gives way to an earlier. */

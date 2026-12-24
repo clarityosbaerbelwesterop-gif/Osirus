@@ -637,8 +637,9 @@ class Run {
     if (reply.image) this.image = reply.image;
     // The empty page before the first address is no picture to show.
     if (!onSite(reply.url) && !this.shown) return;
+    // Said even when nothing is new here: the person's own clicks may have
+    // shown other pictures since, and this one stands now.
     const fresh = reply.hash !== this.shown;
-    if (!fresh && after === undefined) return;
     this.shown = reply.hash;
     this.deps.emit({
       type: "frame",

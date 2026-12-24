@@ -394,7 +394,7 @@ export const personSays = (
         set revision = revision + 1, control = 'osirus', pending = null,
             approved = null, result = null, result_url = null, ${logged("$3")}
       where ${MINE} returning ${COLUMNS}`,
-    [id, entries({ by: "person", text, note: text })],
+    [id, entries({ by: "person", text: `Du: „${text}“`, note: text })],
   );
 
 /** The person's yes or no to exactly the action that was shown. */

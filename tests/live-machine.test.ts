@@ -50,6 +50,16 @@ const CONTACT = html(
      <button>Absenden</button>
    </form>`,
 );
+const TWICE = html(
+  "Zähler",
+  `<button type="button" style="width:200px;height:60px">Zählen</button>
+   <script>
+     let einzeln = 0, doppelt = 0;
+     const zeig = () => { document.title = einzeln + " einzeln, " + doppelt + " doppelt"; };
+     document.querySelector("button").addEventListener("click", () => { einzeln++; zeig(); });
+     document.querySelector("button").addEventListener("dblclick", () => { doppelt++; zeig(); });
+   </script>`,
+);
 const LOGIN = html(
   "Anmelden",
   `<form action="/anmelden" method="post">
@@ -126,6 +136,8 @@ function answer({ host, path, method }: Visit): Answer {
       return html("Danke", "<h1>Danke</h1>");
     case "/anmelden":
       return LOGIN;
+    case "/zweimal":
+      return TWICE;
     case "/chat":
       return CHAT;
     case "/bewegt":
@@ -451,6 +463,16 @@ describe.skipIf(!BROWSER)("a live session in a real browser", () => {
     const before = visitsTo("/anmelden", "POST").length;
     await does({ by: "person", do: "key", key: "Enter" });
     expect(visitsTo("/anmelden", "POST")).toHaveLength(before + 1);
+  });
+
+  it("makes one double click of the person's two clicks", async () => {
+    word += 1;
+    const seen = await open("https://laden.example/zweimal");
+    const { x, y } = element(seen, "Zählen");
+    await does({ by: "person", do: "click", x, y });
+    // The browser of the person tells the second click as "the second".
+    const after = await does({ by: "person", do: "click", x, y, count: 2 });
+    expect(after.title).toBe("2 einzeln, 1 doppelt");
   });
 
   it("carries out nothing that was planned before the person's last word", async () => {
