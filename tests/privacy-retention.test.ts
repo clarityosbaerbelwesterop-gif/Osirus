@@ -87,6 +87,7 @@ describe("retention", () => {
       answerCache: 1,
       botComputerFiles: 1,
       teamInvitations: 0,
+      teamAbsences: 0,
       cancellations: 1,
     });
     const answers = await db.raw<{ answer: string }>(
@@ -119,6 +120,7 @@ describe("retention", () => {
       answerCache: 0,
       botComputerFiles: 0,
       teamInvitations: 0,
+      teamAbsences: 0,
       cancellations: 0,
     });
     // Another person's workspace never sees the folder.

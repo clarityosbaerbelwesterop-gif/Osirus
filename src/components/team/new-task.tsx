@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   TASK_LIMITS,
   type AbsenceView,
@@ -13,6 +13,7 @@ import { Field } from "../ui/field";
 import { teamRequest } from "./request";
 import { useTaskNote } from "./task-notes";
 import { AssigneeSelect, PrioritySelect } from "./task-selects";
+import { useOpener } from "./use-opener";
 import { useRefresh } from "./use-refresh";
 
 type Props = {
@@ -25,14 +26,8 @@ type Props = {
 
 /** Put a task into the team, for oneself, a colleague or nobody yet. */
 export function NewTask(props: Props) {
-  const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const wasOpen = useRef(false);
-  // The form is gone once it is closed: the focus returns to its button.
-  useEffect(() => {
-    if (!open && wasOpen.current) opener.current?.focus();
-    wasOpen.current = open;
-  }, [open]);
+  const opener = useOpener(open);
   if (open) return <TaskForm {...props} onDone={() => setOpen(false)} />;
   return (
     <div>

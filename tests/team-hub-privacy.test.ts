@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDatabase, type TestDatabase } from "./helpers/pglite";
-import { addMember, invite, seedPerson, startTeam } from "./helpers/team-hub";
+import {
+  addMember,
+  fullTeam,
+  invite,
+  seedPerson,
+  startTeam,
+} from "./helpers/team-hub";
 
 // What the team hub means for a person's data: the copy they can download,
 // deleting an account that leads a team, and how long invitations are kept.
@@ -20,6 +26,9 @@ vi.mock("../src/lib/db/client", () => ({
 const { deleteAccount, exportAccountData } =
   await import("../src/lib/privacy/account");
 const { applyRetention } = await import("../src/lib/privacy/retention");
+const { goAway } = await import("../src/lib/teams/absence");
+const { commentTask, createTask } = await import("../src/lib/teams/tasks");
+const { dayAfter, today } = await import("../src/lib/teams/words");
 
 let db: TestDatabase;
 beforeAll(async () => {
@@ -59,6 +68,48 @@ describe("the copy of a person's data", () => {
     );
     // The fingerprint opens nothing, but it is no one's data either.
     expect(JSON.stringify(ofLead.data)).not.toContain(codeHash);
+  });
+});
+
+describe("the tasks in the copy of a person's data", () => {
+  it("are their own, with what they wrote and when they were away", async () => {
+    const { lead, member, teamId } = await fullTeam(db, "Tasks");
+    const task = async (title: string, by: string, assigneeId: string) => {
+      const created = await createTask(by, teamId, {
+        title,
+        detail: "",
+        priority: "normal",
+        dueOn: null,
+        assigneeId,
+      });
+      if ("refused" in created) throw new Error(created.refused);
+      return created.id;
+    };
+    const given = await task("Angebot", lead.userId, member.userId);
+    await task("Geheime Liste der Leitung", lead.userId, lead.userId);
+    await commentTask(member.userId, teamId, given, "Mache ich morgen.");
+    await commentTask(lead.userId, teamId, given, "Nur von der Leitung.");
+    await goAway(member.userId, {
+      until: dayAfter(today(), 3),
+      cover: "none",
+      colleagueId: null,
+    });
+
+    const { data } = await exportAccountData(member as never);
+
+    expect(data.teamTasksCreated).toEqual([]);
+    expect(data.teamTasksAssigned).toEqual([
+      expect.objectContaining({ id: given, title: "Angebot" }),
+    ]);
+    expect(data.teamTaskEntries).toEqual([
+      expect.objectContaining({ kind: "comment", body: "Mache ich morgen." }),
+    ]);
+    expect(data.teamAbsences).toEqual([
+      expect.objectContaining({ user_id: member.userId, cover: "none" }),
+    ]);
+    expect(JSON.stringify(data)).not.toMatch(
+      /Geheime Liste|Nur von der Leitung/,
+    );
   });
 });
 
@@ -136,5 +187,36 @@ describe("invitations", () => {
     expect(kept.map((row) => row.id).sort()).toEqual(
       [made.open.id, made.justExpired.id].sort(),
     );
+  });
+});
+
+describe("absences", () => {
+  it("are forgotten three months after they are over, the tasks stay", async () => {
+    const { member, teamId } = await fullTeam(db, "Forget");
+    const days = (n: number) => dayAfter(today(), -n);
+    const absence = (until: string, ended: string | null) =>
+      db.raw(
+        `insert into osirus.team_absences
+           (team_id, user_id, until, cover, started_at, ended_at)
+         values ($1, $2, $3::date, 'none', now() - interval '200 days',
+                 $4::timestamptz)`,
+        [teamId, member.userId, until, ended],
+      );
+    // Long over, by its last day; and back early, also long ago.
+    await absence(days(95), days(94));
+    await absence(days(60), days(120));
+    // Over for some weeks; and one that ran out without coming back.
+    await absence(days(80), days(80));
+    await absence(days(40), null);
+
+    const result = await applyRetention();
+
+    expect(result.teamAbsences).toBe(2);
+    const kept = await db.raw<{ until: string }>(
+      `select until::text as until from osirus.team_absences
+        where user_id = $1 order by until`,
+      [member.userId],
+    );
+    expect(kept.map((row) => row.until)).toEqual([days(80), days(40)]);
   });
 });

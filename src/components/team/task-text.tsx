@@ -5,6 +5,7 @@ import { TASK_LIMITS, type TaskDetail } from "@/lib/teams/task-types";
 import { Button } from "../ui/button";
 import { Field } from "../ui/field";
 import { teamRequest } from "./request";
+import { useOpener } from "./use-opener";
 import { useRefresh } from "./use-refresh";
 
 type Text = Pick<TaskDetail, "id" | "title" | "detail" | "dueOn">;
@@ -12,6 +13,7 @@ type Text = Pick<TaskDetail, "id" | "title" | "detail" | "dueOn">;
 /** What a task is about, and changing it. */
 export function TaskText({ task, mayWork }: { task: Text; mayWork: boolean }) {
   const [editing, setEditing] = useState(false);
+  const opener = useOpener(editing);
   if (editing) return <EditText task={task} onDone={() => setEditing(false)} />;
   return (
     <>
@@ -20,7 +22,12 @@ export function TaskText({ task, mayWork }: { task: Text; mayWork: boolean }) {
           {task.title}
         </h2>
         {mayWork ? (
-          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+          <Button
+            ref={opener}
+            size="sm"
+            variant="ghost"
+            onClick={() => setEditing(true)}
+          >
             Bearbeiten
           </Button>
         ) : null}

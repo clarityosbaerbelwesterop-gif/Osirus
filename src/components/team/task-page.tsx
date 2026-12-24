@@ -54,7 +54,7 @@ export function TaskPage({
         <section className="card settings-group" aria-labelledby="task-heading">
           <TaskText task={task} mayWork={mayWork} />
         </section>
-        <aside
+        <section
           className="card settings-group team-task-side"
           aria-label="Stand der Aufgabe"
         >
@@ -84,7 +84,7 @@ export function TaskPage({
           {canManage(team.me.role) || task.createdBy === me ? (
             <DeleteTask id={task.id} title={task.title} />
           ) : null}
-        </aside>
+        </section>
         <section
           className="card settings-group"
           aria-labelledby="history-heading"

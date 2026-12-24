@@ -21,6 +21,7 @@ import { Field } from "../ui/field";
 import { AwayForm } from "./away-form";
 import { ComeBack } from "./come-back";
 import { teamRequest } from "./request";
+import { useOpener } from "./use-opener";
 
 type Team = Pick<TeamView, "name" | "me" | "state">;
 
@@ -68,6 +69,8 @@ function MemberRow({
   const absence = absences.find((one) => one.userId === member.userId);
   const [open, setOpen] = useState<"details" | "away" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const detailsOpener = useOpener(open === "details");
+  const awayOpener = useOpener(open === "away");
   const show = (form: "details" | "away") => {
     setNote(null);
     setOpen(form);
@@ -98,12 +101,27 @@ function MemberRow({
           </p>
         ) : null}
         {me && absence && open !== "away" ? (
-          <p>
-            {coverText(
-              absence.cover,
-              members.find((one) => one.userId === absence.coverId)?.name,
-            )}
-          </p>
+          <>
+            <p>
+              {coverText(
+                absence.cover,
+                members.find((one) => one.userId === absence.coverId)?.name,
+              )}
+            </p>
+            <div className="row row-wrap">
+              <ComeBack />
+              {canWork(team) ? (
+                <Button
+                  ref={awayOpener}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => show("away")}
+                >
+                  Abwesenheit ändern
+                </Button>
+              ) : null}
+            </div>
+          </>
         ) : null}
         {open === "away" ? (
           <AwayForm
@@ -147,13 +165,18 @@ function MemberRow({
       </div>
       {(me || admin) && !open ? (
         <div className="item-side">
-          {me && absence ? <ComeBack /> : null}
-          {me && canWork(team) ? (
-            <Button size="sm" variant="ghost" onClick={() => show("away")}>
-              {absence ? "Abwesenheit ändern" : "Abwesend melden"}
+          {me && !absence && canWork(team) ? (
+            <Button
+              ref={awayOpener}
+              size="sm"
+              variant="ghost"
+              onClick={() => show("away")}
+            >
+              Abwesend melden
             </Button>
           ) : null}
           <Button
+            ref={detailsOpener}
             size="sm"
             variant="ghost"
             aria-label={

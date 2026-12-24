@@ -212,6 +212,34 @@ const EXPORT_TABLES: Array<{
     column: "invited_by",
     order: "created_at",
   },
+  {
+    key: "teamTasksCreated",
+    table: "team_tasks",
+    scope: "user",
+    column: "created_by",
+    order: "created_at",
+  },
+  {
+    key: "teamTasksAssigned",
+    table: "team_tasks",
+    scope: "user",
+    column: "assignee_id",
+    order: "created_at",
+  },
+  // Their comments and changes, and what the AI wrote standing in for them.
+  {
+    key: "teamTaskEntries",
+    table: "team_task_events",
+    scope: "user",
+    column: "actor_id",
+    order: "position",
+  },
+  {
+    key: "teamAbsences",
+    table: "team_absences",
+    scope: "user",
+    order: "started_at",
+  },
 ];
 
 /** Columns that hold sealed secrets or vectors, never part of the copy. */

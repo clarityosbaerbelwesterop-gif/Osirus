@@ -287,7 +287,7 @@ function NothingHere({
             ? "Im Team gibt es noch welche."
             : mayWork
               ? "Leg eine an: was zu tun ist, wer sich kümmert und bis wann."
-              : "Sobald das Team wieder arbeitet, stehen sie hier."}
+              : "Anlegen kannst du welche, sobald das Team aktiv ist."}
       </EmptyState>
     </div>
   );
