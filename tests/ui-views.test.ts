@@ -79,6 +79,14 @@ describe("labels", () => {
     );
   });
 
+  it("says one day as one day, and an older date the German way", () => {
+    const day = 24 * 60;
+    expect(relativeTime(at(day), NOW)).toBe("vor 1 Tag");
+    expect(relativeTime(at(2 * day), NOW)).toBe("vor 2 Tagen");
+    expect(relativeTime(at(-day), NOW)).toBe("in 1 Tag");
+    expect(relativeTime(at(8 * day), NOW)).toBe("15.09.2026");
+  });
+
   it("names tools in plain language, including MCP tools", () => {
     expect(toolLabel("git.deliver")).toBe("Branch zu GitHub pushen");
     expect(toolLabel("mcp:docs-1a2b3c/search_pages")).toContain("MCP");
