@@ -976,10 +976,12 @@ button.run-result:hover {
   color: var(--color-success);
 }
 
+/* The mark and the greeting sit together in the middle: the rows are packed,
+   not stretched over the height, and each is centred on the column. */
 .home-calm {
   min-height: 46vh;
-  align-items: center;
-  justify-content: center;
+  align-content: center;
+  justify-items: center;
   text-align: center;
   gap: var(--space-4);
 }

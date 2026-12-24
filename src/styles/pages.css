@@ -443,6 +443,13 @@
   font-weight: var(--weight-medium);
 }
 
+/* A consent line is one sentence with a link in it, not a field label: its
+   parts flow as text instead of stacking. */
+.auth-card .auth-check label {
+  display: block;
+  font-weight: var(--weight-regular);
+}
+
 .auth-card input {
   width: 100%;
   min-height: var(--control-h-lg);

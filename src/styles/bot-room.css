@@ -290,7 +290,7 @@ dialog.bc-drawer:not([open]) {
 .voice-options input {
   width: 18px;
   height: 18px;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-accent);
 }
 .voice-options select,
 .voice-media input {

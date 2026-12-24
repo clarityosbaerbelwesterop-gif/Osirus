@@ -4,6 +4,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { completeTour } from "@/app/app/actions";
+import { firstName } from "@/lib/ui/names";
 import { SidebarContent, Sidebar } from "../sidebar/sidebar";
 import { Sheet } from "../ui/sheet";
 import { ShellProvider, useShell, type ShellData } from "./shell-context";
@@ -60,7 +61,7 @@ export function AppShell({
         {data.tour ? (
           <OnboardingTour
             initialOpen={data.tour.open}
-            name={data.user.name?.trim().split(/\s+/)[0] || null}
+            name={firstName(data.user.name) || null}
             onDone={completeTour}
           />
         ) : null}
