@@ -1,3 +1,4 @@
+import { onOwnKey, ownKeyErrorMessage } from "../byok/messages";
 import { redact } from "../security/redact";
 
 type CodedError = Error & { code?: unknown };
@@ -5,6 +6,18 @@ type CodedError = Error & { code?: unknown };
 export function runtimeErrorCode(error: unknown) {
   const code = (error as CodedError | undefined)?.code;
   return typeof code === "string" ? code : "runtime_error";
+}
+
+/**
+ * A run's failure in the person's words. On a model the person runs on their
+ * own key, a refusal by their provider is theirs to fix and says how.
+ */
+export function runFailureMessage(error: unknown, pinnedModel?: string | null) {
+  return (
+    (onOwnKey(pinnedModel)
+      ? ownKeyErrorMessage(runtimeErrorCode(error))
+      : null) ?? publicRuntimeErrorMessage(error)
+  );
 }
 
 export function publicRuntimeErrorMessage(error: unknown) {

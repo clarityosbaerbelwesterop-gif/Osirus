@@ -63,6 +63,8 @@ const { resetOwnKeyModelCache, ownProviderSpecs } =
 const { GET: codeModels } = await import("../src/app/api/models/code/route");
 const { GET: agentModels } = await import("../src/app/api/models/route");
 const { POST: startRun } = await import("../src/app/api/runtime/route");
+const { RuntimeRepository } = await import("../src/lib/runtime/repository");
+const { deriveRunView } = await import("../src/lib/ui/run-view");
 
 const OWN_KEY = "sk-own-test-key-1234567890ABCD";
 
@@ -70,6 +72,8 @@ let db: TestDatabase;
 let tenant: TestIdentity;
 let calls: Array<{ url: string; auth: string | null; model: string | null }>;
 let ownKeyAccepted: boolean;
+/** The provider's answer to a call on the person's key, when it refuses. */
+let ownCallRefusal: number | null;
 
 /** A streamed answer; `cost` is what the provider reports it billed. */
 function sse(text: string, cost?: number) {
@@ -103,6 +107,7 @@ beforeEach(async () => {
   resetOwnKeyModelCache();
   calls = [];
   ownKeyAccepted = true;
+  ownCallRefusal = null;
   vi.stubGlobal(
     "fetch",
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -136,8 +141,12 @@ beforeEach(async () => {
           ],
         });
       if (url === "https://api.openai.com/v1/chat/completions")
-        // The person's provider bills them (and says so, as OpenRouter does).
-        return sse("Antwort über deinen eigenen Schlüssel.", 0.02);
+        return ownCallRefusal
+          ? new Response('{"error":{"message":"refused"}}', {
+              status: ownCallRefusal,
+            })
+          : // The person's provider bills them (and says so, as OpenRouter does).
+            sse("Antwort über deinen eigenen Schlüssel.", 0.02);
       return sse("Antwort über Osirus.");
     },
   );
@@ -414,4 +423,48 @@ describe("own keys in Code and Agents runs", () => {
     expect(Number(spent?.calls)).toBeGreaterThan(0);
     expect(Number(spent?.cost ?? 0)).toBe(0);
   });
+
+  it.each([
+    [
+      401,
+      "Dein eigener Schlüssel wurde vom Anbieter abgelehnt. Prüfe ihn unter Einstellungen → Eigene Schlüssel oder wähle ein anderes Modell.",
+    ],
+    [
+      402,
+      "Bei deinem Anbieter ist für deinen eigenen Schlüssel kein Guthaben mehr vorhanden. Lade dort auf oder wähle ein anderes Modell.",
+    ],
+  ])(
+    "tell the person in words they can act on when their provider answers %i",
+    async (refusal, message) => {
+      // Arrange
+      await paidPlan();
+      await save("own-openai", OWN_KEY);
+      const pick = (await listedCodeModels()).find(
+        (model) => model.own && /^gpt[- ]?6$/i.test(model.name.trim()),
+      );
+      ownCallRefusal = refusal;
+
+      // Act
+      const response = await startRun(
+        browser("/api/runtime", {
+          method: "POST",
+          body: JSON.stringify({
+            objective: "Antworte nur mit dem Wort OK.",
+            requestId: crypto.randomUUID(),
+            surface: "ai",
+            modelId: pick!.id,
+          }),
+        }),
+      );
+      const runId = response.headers.get("X-Osirus-Run-Id");
+      await response.text();
+
+      // Assert: the run failed, and its screen says what the person can do
+      const snapshot = await new RuntimeRepository(tenant.userId).getSnapshot(
+        runId!,
+      );
+      expect(snapshot.run.status).toBe("failed");
+      expect(deriveRunView(snapshot).failure?.message).toBe(message);
+    },
+  );
 });

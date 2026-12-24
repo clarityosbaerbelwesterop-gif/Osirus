@@ -1,5 +1,6 @@
 import { EconomicsPanel } from "@/components/settings/economics-panel";
 import { ModelKeys } from "@/components/settings/model-keys";
+import { OwnKeys } from "@/components/settings/own-keys";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AgentsChat } from "@/components/agents-chat/agents-chat";
@@ -642,6 +643,40 @@ export default async function FixturePage({
                         fromEnvironment: false,
                         ok: false,
                         models: null,
+                      },
+                    ]}
+                  />
+                </section>
+              </div>
+            </div>
+          </PageFrame>
+        </AppShell>
+      );
+    case "own-keys":
+      return (
+        <AppShell data={shell}>
+          <PageFrame title="Einstellungen">
+            <div className="settings">
+              <SettingsNav />
+              <div className="settings-body">
+                <section className="card settings-group">
+                  <div>
+                    <h2>Eigene Schlüssel</h2>
+                    <p className="section-lede">
+                      Hinterlege deinen eigenen API-Schlüssel, und Osirus
+                      antwortet zuerst über ihn.
+                    </p>
+                  </div>
+                  <OwnKeys
+                    allowed
+                    keys={[
+                      {
+                        provider: "own-openai",
+                        label: "OpenAI",
+                        last4: "A1b2",
+                        createdAt: "2026-01-01T08:00:00.000Z",
+                        verifiedAt: "2026-01-01T08:00:00.000Z",
+                        lastUsedAt: null,
                       },
                     ]}
                   />

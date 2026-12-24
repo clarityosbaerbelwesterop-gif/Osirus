@@ -172,6 +172,17 @@ export function ModelKeys(props: { rows: ModelKeyRow[] }) {
           <div>
             <strong>{row.label}</strong>
             {about ? <span className="own-key-hint">{about.hint}</span> : null}
+            {about?.console ? (
+              <a
+                className="own-key-link"
+                href={about.console}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Schlüssel holen
+                <ExternalLink size={12} aria-hidden="true" />
+              </a>
+            ) : null}
           </div>
           <span className="model-key-state">
             {!inUse ? (
@@ -244,17 +255,6 @@ export function ModelKeys(props: { rows: ModelKeyRow[] }) {
               <Trash2 size={14} aria-hidden="true" />
               Entfernen
             </button>
-          ) : null}
-          {about?.console ? (
-            <a
-              className="btn btn-ghost btn-sm"
-              href={about.console}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <ExternalLink size={14} aria-hidden="true" />
-              Schlüssel holen
-            </a>
           ) : null}
         </form>
         {message ? (
