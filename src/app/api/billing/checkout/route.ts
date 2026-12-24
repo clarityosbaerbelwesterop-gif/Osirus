@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { BILLING_CONFIG, PAID_PLANS } from "@/lib/billing/config";
+import { BILLING_CONFIG, isTeamPlan, PAID_PLANS } from "@/lib/billing/config";
 import { customerIdFor, saveCustomer } from "@/lib/billing/store";
 import {
   billingConfigured,
@@ -14,7 +14,11 @@ import { loadProductSession } from "@/lib/product/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const schema = z.object({ plan: z.enum(PAID_PLANS) });
+const schema = z.object({
+  plan: z.enum(PAID_PLANS),
+  /** Team plans only: how many seats. */
+  seats: z.number().int().optional(),
+});
 
 /** Subscription states that still bill or can bill again. */
 const LIVE_STATUSES = new Set([
@@ -32,7 +36,10 @@ function origin(request: Request) {
 
 /**
  * Starts a Stripe Checkout Session (subscription mode, EUR) for one of the
- * four plans and returns its URL. Stripe Tax stays off unless
+ * plans and returns its URL. A team plan is booked by whoever leads a team,
+ * the subscription's quantity is the number of seats, and seats of a running
+ * subscription are changed in the customer portal instead (billing/seats.ts).
+ * Stripe Tax stays off unless
  * BILLING_CONFIG.stripeAutomaticTax is on (§ 19 UStG: no VAT charged); the
  * § 19 note goes on the Checkout page and the customer's invoice footer. The plan is applied only by the
  * webhook once Stripe confirms the subscription.
@@ -47,10 +54,21 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
   if (!billingConfigured())
     return json({ error: "billing_not_configured" }, 503);
-  const price = await resolvePriceId(guard.body.plan);
+  const { plan } = guard.body;
+  const userId = guard.identity.userId;
+  const seats = isTeamPlan(plan) ? (guard.body.seats ?? 0) : 1;
+  if (isTeamPlan(plan)) {
+    const { seatOrderRefusal } = await import("@/lib/teams/order");
+    const refusal = await seatOrderRefusal(userId, seats);
+    if (refusal)
+      return json(
+        { error: refusal.error, message: refusal.message },
+        refusal.status,
+      );
+  }
+  const price = await resolvePriceId(plan);
   if (!price) return json({ error: "plan_not_configured" }, 503);
 
-  const userId = guard.identity.userId;
   const session = await loadProductSession();
   const existingCustomer = await customerIdFor(userId);
   const client = stripe();
@@ -90,10 +108,29 @@ export async function POST(request: Request) {
         })
       ).data
     : [];
+  const base = origin(request);
+  const running = earlier.filter((subscription) =>
+    LIVE_STATUSES.has(subscription.status),
+  );
+  if (isTeamPlan(plan) && running.length) {
+    const { seatChange } = await import("@/lib/billing/seats");
+    const change = await seatChange({
+      client,
+      customer,
+      running,
+      plan,
+      seats,
+      price,
+      returnUrl: `${base}/app/team/plan`,
+    });
+    return "url" in change
+      ? json({ url: change.url, trialDays: 0 })
+      : json({ error: change.error, message: change.message }, change.status);
+  }
   // A second checkout next to a running subscription starts a second
   // subscription, and both bill. Upgrades and downgrades go through the
   // portal, which changes the one subscription.
-  if (earlier.some((subscription) => LIVE_STATUSES.has(subscription.status)))
+  if (running.length)
     return json(
       {
         error: "subscription_exists",
@@ -106,16 +143,14 @@ export async function POST(request: Request) {
   // any earlier subscription (in any state) gets it.
   const firstSubscription = earlier.length === 0;
   const trialDays =
-    guard.body.plan === "pro" && firstSubscription
-      ? BILLING_CONFIG.proTrialDays
-      : 0;
+    plan === "pro" && firstSubscription ? BILLING_CONFIG.proTrialDays : 0;
 
-  const base = origin(request);
+  const landing = isTeamPlan(plan) ? "/app/team/plan" : "/app";
   const checkout = await client.checkout.sessions.create({
     mode: "subscription",
     customer,
     client_reference_id: userId,
-    line_items: [{ price, quantity: 1 }],
+    line_items: [{ price, quantity: seats }],
     currency: "eur",
     automatic_tax: { enabled: BILLING_CONFIG.stripeAutomaticTax },
     ...(taxNote ? { custom_text: { submit: { message: taxNote } } } : {}),
@@ -123,12 +158,12 @@ export async function POST(request: Request) {
     customer_update: { address: "auto", name: "auto" },
     tax_id_collection: { enabled: true },
     subscription_data: {
-      metadata: { userId, plan: guard.body.plan },
+      metadata: { userId, plan },
       ...(trialDays ? { trial_period_days: trialDays } : {}),
     },
-    metadata: { userId, plan: guard.body.plan },
-    success_url: `${base}/app?billing=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/app?billing=cancelled`,
+    metadata: { userId, plan },
+    success_url: `${base}${landing}?billing=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${base}${landing}?billing=cancelled`,
     integration_identifier: integrationIdentifier(),
   });
   if (!checkout.url) return json({ error: "checkout_unavailable" }, 502);

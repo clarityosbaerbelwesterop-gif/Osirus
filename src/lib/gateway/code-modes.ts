@@ -1,4 +1,4 @@
-import type { BillingPlan } from "@/lib/billing/config";
+import { PAID_PLANS, type BillingPlan } from "@/lib/billing/config";
 import type { ModelRole } from "@/lib/models/provider";
 import { unoRouterOnly } from "@/lib/env";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
@@ -97,7 +97,7 @@ export const CODE_MODES = {
   hybrid: {
     name: "Hybrid · Astra + Sol",
     description: "GPT-6 Astra plant und prüft, GPT-6.1 Sol führt aus",
-    plans: ["pro", "developer", "ultra_100", "ultra_200"],
+    plans: PAID_PLANS,
     listed: false,
     roles: {
       THINKING: [ASTRA_6],

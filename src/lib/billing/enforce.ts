@@ -9,10 +9,11 @@ import {
   type BillingPlan,
   type FreePlanLimits,
 } from "./config";
-import { effectivePlan, quotaStatus, type QuotaStatus } from "./quota";
+import { entitledPlan, quotaStatus, type QuotaStatus } from "./quota";
 import { currentSubscription, usageSince } from "./store";
 import { isOwnerUser } from "../gateway/owners";
 import { isGatewayRef } from "../gateway/providers";
+import { teamSeatOf } from "../teams/seat";
 
 // Server-side quota enforcement. Every model call made for a user goes
 // through quotaGuardedProvider, which checks the user's 5-hour and weekly
@@ -46,8 +47,13 @@ export async function quotaStatusFor(
   userId: string,
   now = new Date(),
 ): Promise<QuotaStatus> {
-  const subscription = await currentSubscription(userId);
-  const plan = effectivePlan(subscription);
+  // Everything that depends on a person's plan asks here: their own
+  // subscription, or the seat they have in a team that is paid for.
+  const [subscription, seat] = await Promise.all([
+    currentSubscription(userId),
+    teamSeatOf(userId),
+  ]);
+  const plan = entitledPlan(subscription, seat);
   const upgradable = upgradesAvailable();
   if (!plan) return quotaStatus({ plan: null, calls: [], now, upgradable });
   const since = new Date(now.getTime() - BILLING_CONFIG.windows.weeklyMs);

@@ -1,6 +1,6 @@
 import "server-only";
 import { querySystem } from "../db/client";
-import { BILLING_CONFIG, type PaidPlan } from "./config";
+import { BILLING_CONFIG, paidPlansByPrice, type PaidPlan } from "./config";
 import type { UsageCall } from "./quota";
 
 // Database access for billing. Subscription and customer rows are written
@@ -40,11 +40,10 @@ export async function currentSubscription(
          from osirus.billing_subscriptions
         where user_id = $1
         order by (status = any($2::text[])) desc,
-                 case plan when 'ultra_200' then 4 when 'ultra_100' then 3
-                           when 'developer' then 2 when 'pro' then 1 else 0 end desc,
+                 coalesce(array_position($3::text[], plan), 0) desc,
                  updated_at desc
         limit 1`,
-      [userId, [...BILLING_CONFIG.entitledStatuses]],
+      [userId, [...BILLING_CONFIG.entitledStatuses], paidPlansByPrice()],
     );
     return rows[0] ?? null;
   } catch (error) {
@@ -138,16 +137,23 @@ export type SubscriptionUpsert = {
   status: string;
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
+  /** Seats of a team plan; 1 for a plan of one person. */
+  quantity?: number;
   eventCreated: Date;
 };
 
-/** Upsert, skipping a write from an event older than the stored state. */
+/**
+ * Upsert, skipping a write from an event older than the stored state. A
+ * trigger on the table (migration 050) carries plan, seats and state on to
+ * the person's team in the same transaction.
+ */
 export async function upsertSubscription(row: SubscriptionUpsert) {
   await querySystem(
     `insert into osirus.billing_subscriptions
        (stripe_subscription_id, user_id, stripe_customer_id, plan, price_id,
-        status, current_period_end, cancel_at_period_end, stripe_event_created)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        status, current_period_end, cancel_at_period_end, stripe_event_created,
+        quantity)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      on conflict (stripe_subscription_id) do update
        set user_id = excluded.user_id,
            stripe_customer_id = excluded.stripe_customer_id,
@@ -157,6 +163,7 @@ export async function upsertSubscription(row: SubscriptionUpsert) {
            current_period_end = excluded.current_period_end,
            cancel_at_period_end = excluded.cancel_at_period_end,
            stripe_event_created = excluded.stripe_event_created,
+           quantity = excluded.quantity,
            updated_at = now()
      where osirus.billing_subscriptions.stripe_event_created is null
         or osirus.billing_subscriptions.stripe_event_created <= excluded.stripe_event_created`,
@@ -170,6 +177,7 @@ export async function upsertSubscription(row: SubscriptionUpsert) {
       row.currentPeriodEnd?.toISOString() ?? null,
       row.cancelAtPeriodEnd,
       row.eventCreated.toISOString(),
+      row.quantity ?? 1,
     ],
   );
 }
