@@ -3,6 +3,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { unoRouterOnly } from "@/lib/env";
 import { OPERATOR } from "../legal/operator";
+import { postsNewestFirst } from "./blog/posts";
+import { PostList } from "./blog/render";
 
 export const metadata: Metadata = {
   title: "Hilfe",
@@ -277,6 +279,17 @@ export default function HelpPage() {
         der Regel innerhalb von zwei Werktagen. Den Betriebszustand zeigt die{" "}
         <Link href={"/status" as Route}>Statusseite</Link>.
       </p>
+      <section aria-label="Blog" className="help-blog">
+        <h2>Blog</h2>
+        <p>
+          Was Osirus kann und wie es funktioniert, Funktion für Funktion
+          erklärt.
+        </p>
+        <PostList posts={postsNewestFirst().slice(0, 3)} headingLevel={3} />
+        <p>
+          <Link href={"/hilfe/blog" as Route}>Alle Beiträge im Blog</Link>
+        </p>
+      </section>
       {SECTIONS.map((section) => (
         <section key={section.title} aria-label={section.title}>
           <h2>{section.title}</h2>

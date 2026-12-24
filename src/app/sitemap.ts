@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { POSTS } from "./hilfe/blog/posts";
 import { absoluteUrl } from "./site-url";
 
 const PATHS = [
@@ -20,7 +21,24 @@ const PATHS = [
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date("2026-11-30");
-  return PATHS.map((path) => ({
+  const newestPost = POSTS.map((post) => post.date)
+    .sort()
+    .at(-1);
+  const blog: MetadataRoute.Sitemap = [
+    {
+      url: absoluteUrl("/hilfe/blog"),
+      lastModified: new Date(newestPost ?? "2026-12-24"),
+      changeFrequency: "weekly",
+      priority: 0.6,
+    },
+    ...POSTS.map((post) => ({
+      url: absoluteUrl(`/hilfe/blog/${post.slug}`),
+      lastModified: new Date(post.date),
+      changeFrequency: "monthly" as const,
+      priority: 0.5,
+    })),
+  ];
+  const pages: MetadataRoute.Sitemap = PATHS.map((path) => ({
     url: absoluteUrl(path),
     lastModified,
     changeFrequency:
@@ -38,4 +56,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
             ? 0.6
             : 0.2,
   }));
+  return [...pages, ...blog];
 }
