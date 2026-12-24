@@ -119,10 +119,11 @@ describe("the pool's keys in memory", () => {
     }, 1_000);
     expect(poolKey("groq")).toBe("gsk-first");
 
-    await poolReady(async () => {
+    const later = poolReady(async () => {
       reads += 1;
       return new Map();
     }, 30_000);
+    expect(later).toBeUndefined();
     expect(reads).toBe(1);
 
     let finish!: (keys: Map<string, string>) => void;

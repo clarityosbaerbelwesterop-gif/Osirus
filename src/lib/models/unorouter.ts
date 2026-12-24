@@ -753,7 +753,10 @@ export class UnoRouterProvider implements ModelProvider {
    * - 5xx / 408 / network: the next key is tried (provider-side failure).
    */
   private async requestOnce(input: RequestInput & { model: string }) {
-    await keysReady();
+    // Only an instance's first call waits here: a cancellation must find
+    // the request registered, so no tick is spent once the keys are read.
+    const pool = keysReady();
+    if (pool) await pool;
     // The gateway's rule (models/catalog.ts) on this older path too: a
     // UnoRouter model whose every channel needs a transfer consent is not
     // asked with a customer's prompt.

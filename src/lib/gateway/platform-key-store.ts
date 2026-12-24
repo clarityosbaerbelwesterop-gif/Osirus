@@ -35,8 +35,14 @@ export async function loadPoolKeys(): Promise<Map<string, string> | null> {
   return keys;
 }
 
-/** Makes the pool current before a model service is chosen. */
-export const keysReady = () => poolReady(loadPoolKeys);
+/**
+ * Makes the pool current before a model service is chosen. Nothing to await
+ * where there is no database, and nothing once the keys are read.
+ */
+export function keysReady(): Promise<void> | undefined {
+  if (!env.DATABASE_URL) return undefined;
+  return poolReady(loadPoolKeys);
+}
 
 /** UnoRouter's keys as they are now, the owner's pool included. */
 export async function currentServerKeys() {

@@ -69,24 +69,28 @@ async function refresh(load: PoolLoader, now: number) {
 }
 
 /**
- * Makes the pool current before a model service is chosen. The first call
- * on an instance waits for the reading (briefly); later ones refresh it in
- * the background once a minute and never wait.
+ * Makes the pool current before a model service is chosen. Only the first
+ * call on an instance has something to wait for (briefly); after that the
+ * keys are refreshed in the background once a minute and a caller gets
+ * nothing to await, so a request is not delayed by a single tick.
  */
-export async function poolReady(load: PoolLoader, now = Date.now()) {
-  if (now < nextReadAt) return;
+export function poolReady(
+  load: PoolLoader,
+  now = Date.now(),
+): Promise<void> | undefined {
+  if (now < nextReadAt) return undefined;
   reading ??= refresh(load, now).finally(() => {
     reading = null;
   });
-  if (read) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    reading,
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, FIRST_READ_MS);
-    }),
-  ]);
-  clearTimeout(timer);
+  if (read) return undefined;
+  const first = reading;
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, FIRST_READ_MS);
+    void first.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 /** Test hook. */
