@@ -39,6 +39,7 @@ import {
   shellFixture,
   liveRunFixture,
 } from "../fixtures";
+import { LiveFixture } from "../live";
 import { LiveRunsFixture } from "../live-runs";
 
 export const dynamic = "force-dynamic";
@@ -537,6 +538,17 @@ export default async function FixturePage({
           <LiveRunsFixture
             snapshots={[liveRunFixture("agent"), liveRunFixture("coding")]}
           />
+        </AppShell>
+      );
+    case "live-start":
+    case "live-demo":
+    case "live-acting":
+    case "live-approval":
+    case "live-control":
+    case "live-done":
+      return (
+        <AppShell data={shell}>
+          <LiveFixture surface={surface} />
         </AppShell>
       );
     case "chat-research":

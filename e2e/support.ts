@@ -38,6 +38,12 @@ export const SURFACES = [
   "agent-archive",
   "tour",
   "coding-returned",
+  "live-start",
+  "live-demo",
+  "live-acting",
+  "live-approval",
+  "live-control",
+  "live-done",
 ] as const;
 export type Surface = (typeof SURFACES)[number];
 
