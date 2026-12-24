@@ -29,6 +29,9 @@ export const TASK_LIMITS = {
   report: 20_000,
 } as const;
 
+/** The most tasks one list shows. */
+export const LISTED_TASKS = 200;
+
 export type TaskView = {
   id: string;
   title: string;
@@ -153,6 +156,15 @@ export type AbsenceView = {
   /** Who takes the tasks over (handover). */
   coverId: string | null;
 };
+
+/** What happens to one's own tasks while one is away. */
+export function coverText(cover: Cover, colleague?: string) {
+  if (cover === "none") return "Deine Aufgaben warten so lange.";
+  // A colleague who left the team takes nothing over: the report stays.
+  return cover === "handover" && colleague
+    ? `Die KI bereitet deine offenen Aufgaben vor, ${colleague} übernimmt sie.`
+    : "Die KI arbeitet an deinen offenen Aufgaben und hinterlässt auf jeder einen Bericht.";
+}
 
 /** What became of a task while its member was away. */
 export type CoveredTask = {

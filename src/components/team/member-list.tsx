@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { coverText, type AbsenceView } from "@/lib/teams/task-types";
 import {
   canManage,
+  canWork,
   GIVEN_ROLES,
   ROLE_HINT,
   ROLE_LABEL,
@@ -11,25 +13,38 @@ import {
   type MemberView,
   type TeamView,
 } from "@/lib/teams/types";
-import { initials } from "@/lib/teams/words";
+import { dayLabel, initials } from "@/lib/teams/words";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { Field } from "../ui/field";
+import { AwayForm } from "./away-form";
+import { ComeBack } from "./come-back";
 import { teamRequest } from "./request";
+
+type Team = Pick<TeamView, "name" | "me" | "state">;
 
 /** Everyone in the team, with what the person looking at it may change. */
 export function MemberList({
   team,
   members,
+  absences,
 }: {
-  team: Pick<TeamView, "name" | "me">;
+  team: Team;
   members: MemberView[];
+  /** Who is away right now. */
+  absences: AbsenceView[];
 }) {
   return (
     <ul className="item-list" aria-label="Mitglieder">
       {members.map((member) => (
-        <MemberRow key={member.userId} team={team} member={member} />
+        <MemberRow
+          key={member.userId}
+          team={team}
+          member={member}
+          members={members}
+          absences={absences}
+        />
       ))}
     </ul>
   );
@@ -38,16 +53,25 @@ export function MemberList({
 function MemberRow({
   team,
   member,
+  members,
+  absences,
 }: {
-  team: Pick<TeamView, "name" | "me">;
+  team: Team;
   member: MemberView;
+  members: MemberView[];
+  absences: AbsenceView[];
 }) {
   const router = useRouter();
   const me = member.userId === team.me.userId;
   const admin = canManage(team.me.role);
   const lead = member.role === "owner";
-  const [editing, setEditing] = useState(false);
+  const absence = absences.find((one) => one.userId === member.userId);
+  const [open, setOpen] = useState<"details" | "away" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const show = (form: "details" | "away") => {
+    setNote(null);
+    setOpen(form);
+  };
 
   return (
     <li className="item team-member">
@@ -64,18 +88,37 @@ function MemberRow({
             {ROLE_LABEL[member.role]}
           </Badge>
           {member.seated ? null : <Badge tone="warning">Ohne Platz</Badge>}
+          {absence ? (
+            <Badge tone="warning">Abwesend bis {dayLabel(absence.until)}</Badge>
+          ) : null}
         </p>
         {member.jobTitle || member.email ? (
           <p className="item-meta wrap-anywhere">
             {[member.jobTitle, member.email].filter(Boolean).join(" · ")}
           </p>
         ) : null}
-        {editing ? (
+        {me && absence && open !== "away" ? (
+          <p>
+            {coverText(
+              absence.cover,
+              members.find((one) => one.userId === absence.coverId)?.name,
+            )}
+          </p>
+        ) : null}
+        {open === "away" ? (
+          <AwayForm
+            me={member.userId}
+            members={members}
+            absences={absences}
+            onDone={() => setOpen(null)}
+          />
+        ) : null}
+        {open === "details" ? (
           <MemberForm
             member={member}
             mayGiveRole={admin && !lead}
             onDone={(message) => {
-              setEditing(false);
+              setOpen(null);
               setNote(message);
               if (message) router.refresh();
             }}
@@ -86,13 +129,13 @@ function MemberRow({
                   ? {
                       label: "Team verlassen",
                       title: `„${team.name}“ verlassen?`,
-                      text: "Du verlierst den Zugang zum Team und den Plan, den dein Platz mitbringt. Deine eigenen Chats, Bots und Projekte bleiben.",
+                      text: "Du verlierst den Zugang zum Team und den Plan, den dein Platz mitbringt. Deine Aufgaben bleiben im Team und haben dann keine zuständige Person mehr. Deine eigenen Chats, Bots und Projekte behältst du.",
                     }
                   : admin
                     ? {
                         label: "Aus dem Team entfernen",
                         title: `${member.name} entfernen?`,
-                        text: "Der Platz wird frei. Die Person verliert den Zugang zum Team und den Plan, den der Platz mitbringt; ihre eigenen Chats, Bots und Projekte behält sie.",
+                        text: "Der Platz wird frei. Die Person verliert den Zugang zum Team und den Plan, den der Platz mitbringt; ihre eigenen Chats, Bots und Projekte behält sie. Ihre Aufgaben bleiben im Team und haben dann keine zuständige Person mehr.",
                       }
                     : null
             }
@@ -102,18 +145,21 @@ function MemberRow({
           {note}
         </p>
       </div>
-      {(me || admin) && !editing ? (
+      {(me || admin) && !open ? (
         <div className="item-side">
+          {me && absence ? <ComeBack /> : null}
+          {me && canWork(team) ? (
+            <Button size="sm" variant="ghost" onClick={() => show("away")}>
+              {absence ? "Abwesenheit ändern" : "Abwesend melden"}
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="ghost"
             aria-label={
               me ? "Deine Angaben bearbeiten" : `${member.name} bearbeiten`
             }
-            onClick={() => {
-              setNote(null);
-              setEditing(true);
-            }}
+            onClick={() => show("details")}
           >
             Bearbeiten
           </Button>

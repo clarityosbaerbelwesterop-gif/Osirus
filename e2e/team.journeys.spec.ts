@@ -6,9 +6,9 @@ import {
   openSurface,
 } from "./support";
 
-// The team hub in the browser: starting and joining a team, its members,
-// and booking seats. The routes are answered here; what they do is covered
-// by tests/team-hub-*.test.ts against a real database.
+// The team hub in the browser: starting and joining a team, its tasks, its
+// members and who is away, and booking seats. The routes are answered here;
+// what they do is covered by tests/team-hub-*.test.ts against a real database.
 
 type Asked = { method: string; path: string; body: unknown };
 
@@ -32,7 +32,10 @@ async function serveTeam(
   return asked;
 }
 
-const MIA = "00000000-0000-4000-8000-000000000003";
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const ADAM = id(2);
+const MIA = id(3);
 
 test.describe("the team hub", () => {
   test.use({ timezoneId: "Europe/Berlin", locale: "de-DE" });
@@ -257,6 +260,271 @@ test.describe("the team hub", () => {
 
     await expect(page).toHaveURL(/\/auth\/sign-up/);
     expect(await kept()).toBe("7K2M-9QXR-4TDB-HV3N");
+  });
+
+  test("a task is created for a colleague, and the page says who is away", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      "POST /api/teams/tasks": { status: 201, json: { task: { id: id(299) } } },
+    });
+    await openSurface(page, "team-tasks");
+    const opener = page.getByRole("button", { name: "Neue Aufgabe" });
+
+    await opener.click();
+    const form = page.getByRole("form", { name: "Neue Aufgabe" });
+    const title = form.getByLabel("Titel");
+    await expect(title).toBeFocused();
+    await form.getByRole("button", { name: "Aufgabe anlegen" }).click();
+    await expect(
+      form.getByText("Die Aufgabe braucht einen Titel."),
+    ).toBeVisible();
+    expect(asked).toEqual([]);
+
+    await title.fill("Holz bestellen");
+    await form
+      .getByLabel("Zuständig")
+      .selectOption({ label: "Mia Sommerfeld-Hagenbuch" });
+    await expect(
+      form.getByText(
+        "Abwesend bis 6. Januar 2099. Die KI bereitet sie vor, dann übernimmt Lea Nordmann.",
+      ),
+    ).toBeVisible();
+    await form.getByLabel("Priorität").selectOption({ label: "Hoch" });
+    await form.getByLabel("Fällig am (freiwillig)").fill("2027-01-20");
+    await form.getByRole("button", { name: "Aufgabe anlegen" }).click();
+
+    await expect(
+      page.getByText("„Holz bestellen“ ist angelegt."),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Öffnen" })).toHaveAttribute(
+      "href",
+      `/app/team/tasks/${id(299)}`,
+    );
+    await expect(opener).toBeFocused();
+    expect(asked).toEqual([
+      {
+        method: "POST",
+        path: "/api/teams/tasks",
+        body: {
+          title: "Holz bestellen",
+          detail: "",
+          priority: "high",
+          dueOn: "2027-01-20",
+          assigneeId: MIA,
+        },
+      },
+    ]);
+  });
+
+  test("a task ticked off by mistake comes back with one press", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "team-tasks");
+
+    await page
+      .getByRole("button", {
+        name: "„Liefertermine für die Eichenplatten klären“ als erledigt markieren",
+      })
+      .click();
+    await expect(
+      page.getByText(
+        "„Liefertermine für die Eichenplatten klären“ ist erledigt.",
+      ),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Rückgängig" }).click();
+    await expect(page.getByText("Rückgängig gemacht.")).toBeVisible();
+
+    const path = `/api/teams/tasks/${id(202)}`;
+    expect(asked).toEqual([
+      { method: "PATCH", path, body: { state: "done" } },
+      { method: "PATCH", path, body: { state: "in_progress" } },
+    ]);
+  });
+
+  test("a choice on a task is stored at once, and a refusal takes it back", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const path = `/api/teams/tasks/${id(201)}`;
+    const asked = await serveTeam(page);
+    await openSurface(page, "team-task");
+    const state = page.getByRole("combobox", { name: "Status" });
+    const assignee = page.getByRole("combobox", { name: "Zuständig" });
+
+    await assignee.selectOption({ label: "Adam Wegener" });
+    await expect(page.getByText("Gespeichert.")).toBeVisible();
+    expect(asked).toEqual([
+      { method: "PATCH", path, body: { assigneeId: ADAM } },
+    ]);
+
+    await page.route(`**${path}`, (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: "team_idle", message: "Das Team ruht gerade." },
+      }),
+    );
+    await state.selectOption({ label: "Erledigt" });
+    await expect(page.getByText("Das Team ruht gerade.")).toBeVisible();
+    await expect(state).toHaveValue("in_progress");
+  });
+
+  test("a task's history marks what the AI wrote, and takes a comment", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      [`POST /api/teams/tasks/${id(201)}/comments`]: {
+        status: 201,
+        json: { comment: { id: id(399) } },
+      },
+    });
+    await openSurface(page, "team-task");
+
+    const report = page.getByRole("article", { name: "Bericht der KI" });
+    await expect(report.getByText("KI-Bericht")).toBeVisible();
+    await expect(report).toContainText(
+      "Von der KI geschrieben, in Vertretung für Mia Sommerfeld-Hagenbuch.",
+    );
+    await expect(
+      report.getByRole("heading", { name: "Nächster Schritt" }),
+    ).toBeVisible();
+
+    const comment = page.getByRole("textbox", { name: "Kommentar" });
+    const send = page.getByRole("button", { name: "Kommentieren" });
+    await expect(send).toBeDisabled();
+    await comment.fill("Der Preis der Stühle ist da.");
+    await send.click();
+    await expect(
+      page.getByText("Dein Kommentar steht im Verlauf."),
+    ).toBeVisible();
+    await expect(comment).toHaveValue("");
+    expect(asked).toEqual([
+      {
+        method: "POST",
+        path: `/api/teams/tasks/${id(201)}/comments`,
+        body: { body: "Der Preis der Stühle ist da." },
+      },
+    ]);
+  });
+
+  test("editing sends only what changed, and deleting asks first", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const path = `/api/teams/tasks/${id(201)}`;
+    const asked = await serveTeam(page, {
+      [`DELETE ${path}`]: {
+        status: 403,
+        json: { error: "not_yours", message: "Das darfst du nicht löschen." },
+      },
+    });
+    await openSurface(page, "team-task");
+
+    await page
+      .getByRole("region", { name: "Angebot für Familie Petersen vorbereiten" })
+      .getByRole("button", { name: "Bearbeiten" })
+      .click();
+    const title = page.getByRole("textbox", { name: "Titel", exact: true });
+    await title.fill("Angebot für Familie Petersen");
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await expect(title).toHaveCount(0);
+    expect(asked).toEqual([
+      {
+        method: "PATCH",
+        path,
+        body: { title: "Angebot für Familie Petersen" },
+      },
+    ]);
+
+    await page.getByRole("button", { name: "Aufgabe löschen" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    expect(asked).toHaveLength(1);
+    await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(page.getByText("Das darfst du nicht löschen.")).toBeVisible();
+    expect(asked).toHaveLength(2);
+  });
+
+  test("going away names the day and who takes over, never someone away", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "team-members");
+    const until = new Date(Date.now() + 10 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
+    await page.getByRole("button", { name: "Abwesend melden" }).click();
+    const form = page.getByRole("form", { name: "Abwesenheit" });
+    const submit = form.getByRole("button", { name: "Abwesend melden" });
+    await submit.click();
+    await expect(form.getByText("Wähle, bis wann du weg bist.")).toBeVisible();
+
+    await form.getByLabel("Abwesend bis einschließlich").fill(until);
+    await form
+      .getByRole("radio", { name: /^Die KI bereitet vor, jemand übernimmt/ })
+      .check();
+    const colleague = form.getByLabel("Wer übernimmt?");
+    await expect(colleague.getByRole("option")).toHaveText([
+      "Bitte wählen",
+      "Adam Wegener",
+      "Tarik Aydin",
+    ]);
+    await submit.click();
+    await expect(
+      form.getByText("Wähle, wer deine Aufgaben übernimmt."),
+    ).toBeVisible();
+    expect(asked).toEqual([]);
+
+    await colleague.selectOption({ label: "Adam Wegener" });
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    expect(asked).toEqual([
+      {
+        method: "POST",
+        path: "/api/teams/absence",
+        body: { until, cover: "handover", colleagueId: ADAM },
+      },
+    ]);
+  });
+
+  test("back again, the page tells what became of the tasks until it is read", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "team-tasks");
+    const status = page.getByRole("region", { name: "Während du weg warst" });
+
+    await expect(status).toContainText("Bericht der KI liegt bereit");
+    await expect(status).toContainText("ging an Adam Wegener");
+    await status.getByRole("button", { name: "Gelesen" }).click();
+
+    await expect
+      .poll(() => asked)
+      .toEqual([
+        { method: "PATCH", path: "/api/teams/absence", body: { seen: true } },
+      ]);
+  });
+
+  test("tasks fit a phone, also with the form for a new one open", async ({
+    page,
+  }) => {
+    await page.setViewportSize(VIEWPORTS.phone);
+    await mockApis(page);
+
+    await openSurface(page, "team-tasks");
+    await page.getByRole("button", { name: "Neue Aufgabe" }).click();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+    await openSurface(page, "team-task");
+    await expect(page.getByRole("article")).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 
   test("the team's pages fit a phone, with a form open", async ({ page }) => {

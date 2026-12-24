@@ -1,4 +1,10 @@
-import { KeyRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import {
+  ListChecks,
+  Sparkles,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import {
   MIN_TEAM_SEATS,
@@ -16,14 +22,19 @@ const POINTS: { icon: LucideIcon; title: string; text: string }[] = [
     text: "Wer bei euch arbeitet, ist Mitglied: mit Rolle und Funktion, eingeladen über einen Link.",
   },
   {
+    icon: ListChecks,
+    title: "Aufgaben, die alle sehen",
+    text: "Wer macht was, bis wann und wie steht es? Der Verlauf hält fest, wer was getan hat.",
+  },
+  {
+    icon: Sparkles,
+    title: "Vertretung durch die KI",
+    text: "Ist jemand weg, arbeitet die KI an den offenen Aufgaben: Sie hinterlässt Berichte oder gibt sie vorbereitet an jemanden aus dem Team.",
+  },
+  {
     icon: Wallet,
     title: "Ein Abo für alle",
     text: "Bezahlt wird je Platz und Monat. Jeder Platz bringt den vollen Plan mit, in Agents, Bots und Code.",
-  },
-  {
-    icon: KeyRound,
-    title: "Privates bleibt privat",
-    text: "Eigene Chats, Bots, Projekte und API-Schlüssel sieht niemand aus dem Team.",
   },
 ];
 
@@ -39,7 +50,7 @@ export function TeamStart({
   return (
     <PageFrame
       title="Team"
-      lede="Der gemeinsame Arbeitsplatz für deine Firma. Jede Person behält ihren eigenen, privaten Bereich und ist zusätzlich Mitglied im Team."
+      lede="Der gemeinsame Arbeitsplatz für deine Firma. Privates bleibt privat: Eigene Chats, Bots, Projekte und API-Schlüssel sieht niemand aus dem Team."
     >
       <div className="team-page">
         {invitation}

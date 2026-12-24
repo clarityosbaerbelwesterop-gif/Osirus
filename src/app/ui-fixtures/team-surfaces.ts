@@ -2,6 +2,8 @@
 export const TEAM_SURFACES = [
   "team-start",
   "team-invitation",
+  "team-tasks",
+  "team-task",
   "team-members",
   "team-plan",
 ] as const;

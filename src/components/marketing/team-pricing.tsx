@@ -21,8 +21,9 @@ export function TeamPricing({ unreleased = false }: { unreleased?: boolean }) {
         </p>
       ) : null}
       <p>
-        Ein Abo für alle, die bei euch arbeiten. Jede Person hat ihren eigenen,
-        privaten Bereich in Osirus und ist zusätzlich Mitglied im Team.
+        Ein Abo für alle, die bei euch arbeiten, mit gemeinsamen Aufgaben: Ist
+        jemand weg, arbeitet die KI daran weiter und hinterlässt Berichte. Jede
+        Person hat außerdem ihren eigenen, privaten Bereich in Osirus.
       </p>
       <ul className="price-grid pricing-grid" aria-label="Pläne für Firmen">
         {TEAM_PLANS.map((plan) => (

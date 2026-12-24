@@ -40,6 +40,8 @@ export const SURFACES = [
   "coding-returned",
   "team-start",
   "team-invitation",
+  "team-tasks",
+  "team-task",
   "team-members",
   "team-plan",
 ] as const;

@@ -90,7 +90,7 @@ export function DissolveTeam({ name }: { name: string }) {
             </button>
           }
           title={`„${name}“ auflösen?`}
-          description="Alles, was im Team liegt, wird gelöscht: Mitgliedschaften, Einladungen und gemeinsame Inhalte. Das lässt sich nicht rückgängig machen. Die eigenen Chats, Bots und Projekte aller Mitglieder bleiben."
+          description="Alles, was im Team liegt, wird gelöscht: Mitgliedschaften, Einladungen und die Aufgaben mit ihrem Verlauf und allen Berichten. Das lässt sich nicht rückgängig machen. Die eigenen Chats, Bots und Projekte aller Mitglieder bleiben."
           confirmLabel="Endgültig auflösen"
           onConfirm={() => void dissolve()}
         />

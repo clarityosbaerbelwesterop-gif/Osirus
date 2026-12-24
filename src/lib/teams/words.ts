@@ -65,3 +65,35 @@ export const momentLabel = (iso: string) =>
     minute: "2-digit",
     timeZone: BERLIN,
   });
+
+/** heute, 14:05 · gestern, 09:12 · 24. Dezember, 14:05 */
+export function whenLabel(iso: string, now = new Date()) {
+  const day = today(new Date(iso));
+  const time = new Date(iso).toLocaleTimeString("de-DE", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: BERLIN,
+  });
+  const name =
+    day === today(now)
+      ? "heute"
+      : day === dayAfter(today(now), -1)
+        ? "gestern"
+        : dayLabel(day, now);
+  return `${name}, ${time}`;
+}
+
+/** The day so many days after (or before) this one. */
+export const dayAfter = (day: string, days: number) =>
+  today(new Date(noon(day).getTime() + days * 86_400_000));
+
+/** When a task is due, seen from today. */
+export function dueLabel(dueOn: string, now = new Date()) {
+  const day = today(now);
+  if (dueOn < day)
+    return { text: `Überfällig seit ${dayLabel(dueOn, now)}`, overdue: true };
+  if (dueOn === day) return { text: "Heute fällig", overdue: false };
+  if (dueOn === dayAfter(day, 1))
+    return { text: "Morgen fällig", overdue: false };
+  return { text: `Fällig am ${dayLabel(dueOn, now)}`, overdue: false };
+}

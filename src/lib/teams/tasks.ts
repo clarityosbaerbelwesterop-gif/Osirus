@@ -1,13 +1,14 @@
 import "server-only";
 import { queryAs } from "../db/client";
-import type {
-  EditedField,
-  TaskDetail,
-  TaskEvent,
-  TaskEventKind,
-  TaskPriority,
-  TaskState,
-  TaskView,
+import {
+  LISTED_TASKS,
+  type EditedField,
+  type TaskDetail,
+  type TaskEvent,
+  type TaskEventKind,
+  type TaskPriority,
+  type TaskState,
+  type TaskView,
 } from "./task-types";
 
 // A team's tasks. Every statement runs as the person who asks: the policies
@@ -16,7 +17,6 @@ import type {
 
 const iso = (value: string | Date) => new Date(value).toISOString();
 
-const LIST_LIMIT = 200;
 const HISTORY_LIMIT = 300;
 
 /** Refused by the database: no seat, or nobody of this team. */
@@ -62,7 +62,7 @@ export async function listTasks(
                array_position(array['urgent', 'high', 'normal', 'low'],
                               t.priority),
                t.due_on nulls last, t.created_at, t.id
-      limit ${LIST_LIMIT}`,
+      limit ${LISTED_TASKS}`,
     [teamId, filter.assigneeId ?? null, filter.done],
   );
   return rows.map((row) => ({

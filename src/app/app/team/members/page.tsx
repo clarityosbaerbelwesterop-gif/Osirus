@@ -5,6 +5,7 @@ import { MemberList } from "@/components/team/member-list";
 import { TeamFrame } from "@/components/team/team-frame";
 import { mailConfigured } from "@/lib/mail/send";
 import { requireProductSession } from "@/lib/product/session";
+import { listAbsences } from "@/lib/teams/absence";
 import { listInvitations, listMembers, teamOf } from "@/lib/teams/store";
 import { canManage } from "@/lib/teams/types";
 import { seatUse } from "@/lib/teams/words";
@@ -17,8 +18,9 @@ export default async function TeamMembersPage() {
   const team = await teamOf(identity.userId);
   if (!team) redirect("/app/team" as Route);
   const admin = canManage(team.me.role);
-  const [members, invitations] = await Promise.all([
+  const [members, absences, invitations] = await Promise.all([
     listMembers(identity.userId, team.id),
+    listAbsences(identity.userId, team.id),
     admin ? listInvitations(identity.userId, team.id) : [],
   ]);
   const active = team.state === "active";
@@ -51,7 +53,7 @@ export default async function TeamMembersPage() {
             mailAvailable={mailConfigured()}
           />
         ) : null}
-        <MemberList team={team} members={members} />
+        <MemberList team={team} members={members} absences={absences} />
       </section>
     </TeamFrame>
   );

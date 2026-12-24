@@ -8,6 +8,7 @@ import { seatUse } from "@/lib/teams/words";
 import { PageFrame } from "../shell/page-frame";
 
 const PAGES = [
+  { id: "tasks", href: "/app/team", label: "Aufgaben" },
   { id: "members", href: "/app/team/members", label: "Mitglieder" },
   { id: "plan", href: "/app/team/plan", label: "Plan" },
 ] as const;

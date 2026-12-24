@@ -63,9 +63,10 @@ export function AcceptInvitation({
               : ""}
           </p>
           <p className="subtle">
-            Dein Team sieht deinen Namen und deine Funktion, Leitung und
-            Verwaltung auch deine E-Mail-Adresse. Deine Chats, Bots, Projekte
-            und Verbindungen sieht niemand; sie bleiben, wie sie sind.
+            Dein Team sieht deinen Namen, deine Funktion, was du an Aufgaben
+            einträgst und ob du abwesend bist, Leitung und Verwaltung auch deine
+            E-Mail-Adresse. Deine Chats, Bots, Projekte und Verbindungen sieht
+            niemand; sie bleiben, wie sie sind.
           </p>
         </>
       ) : (
