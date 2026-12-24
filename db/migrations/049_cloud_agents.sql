@@ -97,8 +97,8 @@ CREATE TABLE IF NOT EXISTS osirus.cloud_agent_files (
   path text NOT NULL,
   media_type text NOT NULL,
   bytes integer NOT NULL,
-  -- Base64: the content travels as text over the database's HTTP driver.
-  data text NOT NULL,
+  -- As text: it travels over the database's HTTP driver, which has no binary.
+  content_base64 text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT cloud_agent_files_role_check CHECK (role IN ('file', 'changes')),
   CONSTRAINT cloud_agent_files_path_check

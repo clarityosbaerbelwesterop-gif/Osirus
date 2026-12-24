@@ -90,6 +90,12 @@ vi.mock("@/lib/runtime/recovery", () => ({
   },
   settleStaleCancellations: async () => [],
 }));
+vi.mock("@/lib/cloud-agents/settle", () => ({
+  settleEndedCloudAgents: async () => {
+    seen.steps.push("tell the ends of cloud agents");
+    return 0;
+  },
+}));
 vi.mock("@/lib/privacy/retention", () => ({
   applyRetention: async () => ({}),
 }));
@@ -211,8 +217,13 @@ describe("a chained scheduler tick", () => {
     // Act
     const response = await POST(chainedTick(5));
 
-    // Assert: after the claims, or the run would wait for the next tick.
-    expect(seen.steps).toEqual(["claim", "close failed runs"]);
+    // Assert: after the claims, or the run would wait for the next tick. And
+    // a cloud agent's person hears of a run closed here in the same tick.
+    expect(seen.steps).toEqual([
+      "claim",
+      "close failed runs",
+      "tell the ends of cloud agents",
+    ]);
     expect(await response.json()).toMatchObject({ failedClosed: 1 });
   });
 });

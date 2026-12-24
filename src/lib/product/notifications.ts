@@ -25,6 +25,8 @@ export type NotificationView = {
   sessionSurface: string | null;
   /** The bot whose routine this is about. */
   botId: string | null;
+  /** The cloud agent whose run this is about. */
+  cloudAgentId: string | null;
   read: boolean;
   createdAt: string;
 };
@@ -88,18 +90,21 @@ export async function listNotifications(
     session_id: string | null;
     session_surface: string | null;
     bot_id: string | null;
+    cloud_agent_id: string | null;
     read_at: Date | string | null;
     created_at: Date | string;
   }>(
     recipient.userId,
     `select n.id, n.kind, n.title, n.body, n.run_id, n.automation_id,
             n.approval_id, s.id as session_id, s.surface as session_surface,
-            a.agent_id as bot_id, n.read_at, n.created_at
+            a.agent_id as bot_id, c.id as cloud_agent_id, n.read_at,
+            n.created_at
        from osirus.notifications n
        left join osirus.runs r on r.id = n.run_id
        left join osirus.automations a
               on a.id = n.automation_id and a.agent_id is not null
        left join osirus.sessions s on s.id = coalesce(r.session_id, a.session_id)
+       left join osirus.cloud_agents c on c.session_id = r.session_id
       where n.user_id = $1::uuid and n.workspace_id = $2::uuid
         and n.kind <> all($4::text[])
       order by n.created_at desc
@@ -122,6 +127,7 @@ export async function listNotifications(
     sessionId: row.session_id,
     sessionSurface: row.session_surface ?? null,
     botId: row.bot_id ?? null,
+    cloudAgentId: row.cloud_agent_id ?? null,
     read: Boolean(row.read_at),
     createdAt: new Date(row.created_at).toISOString(),
   }));

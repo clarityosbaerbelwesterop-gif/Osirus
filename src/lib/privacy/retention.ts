@@ -22,6 +22,8 @@ export const CANCELLATION_KEEP_YEARS = 3;
 
 const BATCH = 5_000;
 
+/** The files a cloud agent left behind; its page says until when. */
+export const CLOUD_AGENT_FILES_KEEP_DAYS = 30;
 /** A bot computer's saved working folder, after its last use. */
 export const BOT_COMPUTER_FILES_KEEP_DAYS = 7;
 
@@ -57,6 +59,14 @@ export const RETENTION_RULES: Array<{ name: string; sql: string }> = [
     name: "botComputerFiles",
     sql: `delete from osirus.bot_computer_files
            where updated_at < now() - make_interval(days => ${BOT_COMPUTER_FILES_KEEP_DAYS})`,
+  },
+  {
+    name: "cloudAgentFiles",
+    sql: `delete from osirus.cloud_agent_files
+           where ctid in (
+             select ctid from osirus.cloud_agent_files
+              where created_at < now() - make_interval(days => ${CLOUD_AGENT_FILES_KEEP_DAYS})
+              limit ${BATCH})`,
   },
   {
     name: "cancellations",

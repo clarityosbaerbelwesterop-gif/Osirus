@@ -309,6 +309,10 @@ async function tick(request: Request) {
   // A claim that ended a stage at its limit handed out nothing of that run,
   // so the loop above never touched it. Nobody else would close it today.
   const closedFailed = await closeFailedRuns(10).catch(() => [] as string[]);
+  // Cloud agents whose end nobody was told of: closed by this tick, or by a
+  // function that was gone before it could.
+  const { settleEndedCloudAgents } = await import("@/lib/cloud-agents/settle");
+  await settleEndedCloudAgents(10).catch(() => 0);
 
   // Keep going while there is Foundry work that moved in this tick: another
   // tick is requested from the server, after this response, within the

@@ -76,16 +76,16 @@ export async function saveWork(
       userId,
       `insert into osirus.cloud_agent_files
          (organization_id, workspace_id, user_id, cloud_agent_id, run_id,
-          role, path, media_type, bytes, data)
+          role, path, media_type, bytes, content_base64)
        select c.organization_id, c.workspace_id, c.user_id, c.id, $2::uuid,
-              f.role, f.path, f.media_type, f.bytes, f.data
+              f.role, f.path, f.media_type, f.bytes, f.content
          from osirus.cloud_agents c,
               unnest($4::text[], $5::text[], $6::text[], $7::int[], $8::text[])
-                as f(role, path, media_type, bytes, data)
+                as f(role, path, media_type, bytes, content)
         where c.id = $1::uuid and c.user_id = $3::uuid
        on conflict (run_id, role, path) do update
          set media_type = excluded.media_type, bytes = excluded.bytes,
-             data = excluded.data, created_at = now()`,
+             content_base64 = excluded.content_base64, created_at = now()`,
       [
         input.cloudAgentId,
         input.runId,
@@ -151,15 +151,18 @@ export async function loadKeptFiles(
   );
   const files: SandboxFile[] = [];
   for (const batch of batches(listed, (file) => file.bytes)) {
-    const rows = await queryAs<{ path: string; data: string }>(
+    const rows = await queryAs<{ path: string; content_base64: string }>(
       userId,
-      `select path, data from osirus.cloud_agent_files
+      `select path, content_base64 from osirus.cloud_agent_files
         where id = any($1::uuid[]) and user_id = $2::uuid
         order by path`,
       [batch.map((file) => file.id), userId],
     );
     for (const row of rows)
-      files.push({ path: row.path, content: Buffer.from(row.data, "base64") });
+      files.push({
+        path: row.path,
+        content: Buffer.from(row.content_base64, "base64"),
+      });
   }
   return files;
 }
@@ -169,14 +172,14 @@ export async function loadKeptChanges(
   userId: string,
   cloudAgentId: string,
 ): Promise<Buffer | null> {
-  const [row] = await queryAs<{ data: string }>(
+  const [row] = await queryAs<{ content_base64: string }>(
     userId,
-    `select data from osirus.cloud_agent_files
+    `select content_base64 from osirus.cloud_agent_files
       where cloud_agent_id = $1::uuid and user_id = $2::uuid
         and role = 'changes'
       order by created_at desc
       limit 1`,
     [cloudAgentId, userId],
   );
-  return row ? Buffer.from(row.data, "base64") : null;
+  return row ? Buffer.from(row.content_base64, "base64") : null;
 }

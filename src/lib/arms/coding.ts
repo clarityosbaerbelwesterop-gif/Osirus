@@ -731,7 +731,9 @@ export class CodingArm extends BaseArm {
     await context.runtime.activity(
       firstFailure ? "workspace.checks_failed" : "workspace.checks_passed",
       runs.length === 0
-        ? "Das Repository hat keine Prüfungen hinterlegt"
+        ? session.record.repository
+          ? "Das Repository hat keine Prüfungen hinterlegt"
+          : "Keine Prüfungen hinterlegt"
         : firstFailure
           ? `${checkPhaseLabel(firstFailure.phase)} fehlgeschlagen`
           : `${runs.map((run) => checkPhaseLabel(run.phase)).join(", ")} bestanden`,

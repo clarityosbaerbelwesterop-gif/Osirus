@@ -176,7 +176,7 @@ async function seedFile(
   const [row] = await db.raw<{ id: string }>(
     `insert into osirus.cloud_agent_files
        (organization_id, workspace_id, user_id, cloud_agent_id, run_id, role,
-        path, media_type, bytes, data)
+        path, media_type, bytes, content_base64)
      values ($1, $2, $3, $4, $5, 'file', $6, $7, $8, $9)
      returning id`,
     [

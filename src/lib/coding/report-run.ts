@@ -3,6 +3,7 @@ import { codingGrantFromRunInput } from "../product/coding-grant";
 import type { RuntimeRepository } from "../runtime/repository";
 import { failureMessage } from "../ui/labels";
 import { failureCause } from "../ui/run-view";
+import { isComputerRun } from "./computer-project";
 import { DbWorkspaceStore } from "./db-store";
 import { changedFiles, readDelivery } from "./deliver-run";
 import { codingPermissionFromInput } from "./intent";
@@ -30,6 +31,9 @@ export async function reportRun(
   try {
     const input = await repository.getRunInput(runId);
     if (codingPermissionFromInput(input) !== "autonomous") return;
+    // A general task ends with the agent's own report. What a repository's
+    // checks said is nothing to its reader; why it did not end is.
+    if (ending.outcome === "completed" && isComputerRun(input)) return;
     const run = await repository.getRun(runId);
     if (!run || (await repository.hasRunReport(runId))) return;
     const [checkpoint, workspace] = await Promise.all([

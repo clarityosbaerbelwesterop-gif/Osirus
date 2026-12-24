@@ -162,6 +162,8 @@ export class RuntimeRepository {
       this.actorId,
       `select id, surface from osirus.sessions
         where workspace_id = $1::uuid and archived_at is null
+          -- A cloud agent has its own page (migration 049).
+          and not cloud_agent
           and ($2::text is null or surface = $2 or ($2 = 'ai' and surface is null))
         order by updated_at desc
         limit 1`,
@@ -268,6 +270,7 @@ export class RuntimeRepository {
               ) end as bot_id
          from osirus.sessions s
         where s.workspace_id = $1::uuid and s.archived_at is null
+          and not s.cloud_agent
           and ($2::text is null or s.surface = $2)
         order by s.pinned_at desc nulls last, s.updated_at desc
         limit $3`,

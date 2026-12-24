@@ -824,7 +824,7 @@ export default async function FixturePage({
               items={approvalsFixture().map((item) => ({
                 view: approvalView(item.row),
                 runId: item.row.run_id,
-                sessionId: item.sessionId,
+                href: `/app/coding?session=${item.sessionId}`,
                 objective: item.objective,
               }))}
             />

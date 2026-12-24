@@ -5,6 +5,7 @@ import {
   type CodingPermission,
 } from "@/lib/coding/intent";
 import { queryAs } from "@/lib/db/client";
+import { CLOUD_AGENT_FILES_KEEP_DAYS } from "@/lib/privacy/retention";
 import { parseEffort, type EffortId } from "@/lib/product/surfaces";
 import { activityLabel, toolLabel } from "@/lib/ui/labels";
 import { PERSON_EVENTS, PERSON_PREFIXES } from "@/lib/ui/run-view";
@@ -22,8 +23,6 @@ import {
 // The rows of cloud agents (migration 049). Everything here runs as the
 // person: another person's agent is not refused, it is not there.
 
-/** How long an agent's files are kept (lib/privacy/retention.ts). */
-export const FILES_KEPT_DAYS = 30;
 const PAGE = 50;
 
 const iso = (value: string | Date) => new Date(value).toISOString();
@@ -532,7 +531,9 @@ export async function listCloudAgentFiles(
       changes: row.role === "changes",
     })),
     until: rows.length
-      ? new Date(oldest + FILES_KEPT_DAYS * 86_400_000).toISOString()
+      ? new Date(
+          oldest + CLOUD_AGENT_FILES_KEEP_DAYS * 86_400_000,
+        ).toISOString()
       : null,
   };
 }
@@ -546,10 +547,10 @@ export async function loadCloudAgentFile(
   const [row] = await queryAs<{
     path: string;
     media_type: string;
-    data: string;
+    content_base64: string;
   }>(
     identity.userId,
-    `select path, media_type, data
+    `select path, media_type, content_base64
        from osirus.cloud_agent_files
       where id = $1::uuid and cloud_agent_id = $2::uuid and user_id = $3::uuid`,
     [fileId, cloudAgentId, identity.userId],
@@ -558,7 +559,7 @@ export async function loadCloudAgentFile(
     ? {
         path: row.path,
         mediaType: row.media_type,
-        content: Buffer.from(row.data, "base64"),
+        content: Buffer.from(row.content_base64, "base64"),
       }
     : null;
 }
