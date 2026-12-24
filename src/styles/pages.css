@@ -943,6 +943,85 @@
   padding: 0 var(--space-4) var(--space-4);
 }
 
+/* Blog (/hilfe/blog): a list of articles, and the article itself. */
+.legal-body .blog-crumb {
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--text-sm);
+}
+
+.legal-body .blog-crumb a {
+  color: inherit;
+}
+
+.legal-body .blog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--color-text-subtle);
+  font-size: var(--text-sm);
+}
+
+.legal-body .blog-meta > :not(:last-child)::after {
+  margin-left: var(--space-2);
+  content: "·";
+}
+
+.legal-body .blog-list {
+  margin-top: var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.legal-body .blog-list li {
+  margin: 0;
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.legal-body .blog-list h2,
+.legal-body .blog-list h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.legal-body .blog-list h2 a,
+.legal-body .blog-list h3 a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.legal-body .blog-list h2 a:hover,
+.legal-body .blog-list h3 a:hover {
+  text-decoration: underline;
+}
+
+.legal-body .blog-list p:not(.blog-meta) {
+  margin-top: var(--space-2);
+}
+
+.legal-body .blog-note {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--color-border-strong);
+}
+
+.legal-body .blog-related {
+  margin-top: var(--space-10);
+}
+
+.legal-body .blog-related .blog-list {
+  margin-top: var(--space-3);
+}
+
+.legal-body .help-blog .blog-list {
+  margin-top: var(--space-3);
+}
+
+.legal-body .help-blog .blog-list li {
+  padding: var(--space-4) 0;
+}
+
 /* Status page (/status). */
 .legal-body .status-summary {
   margin-top: var(--space-4);
