@@ -20,6 +20,9 @@ export const CANCELLATION_HASH_KEEP_DAYS = 30;
  */
 export const CANCELLATION_KEEP_YEARS = 3;
 
+/** An invitation to a team, once it was accepted or ran out. */
+export const TEAM_INVITATION_KEEP_DAYS = 30;
+
 const BATCH = 5_000;
 
 /** A bot computer's saved working folder, after its last use. */
@@ -57,6 +60,12 @@ export const RETENTION_RULES: Array<{ name: string; sql: string }> = [
     name: "botComputerFiles",
     sql: `delete from osirus.bot_computer_files
            where updated_at < now() - make_interval(days => ${BOT_COMPUTER_FILES_KEEP_DAYS})`,
+  },
+  {
+    name: "teamInvitations",
+    sql: `delete from osirus.team_invitations
+           where coalesce(accepted_at, expires_at)
+                 < now() - make_interval(days => ${TEAM_INVITATION_KEEP_DAYS})`,
   },
   {
     name: "cancellations",

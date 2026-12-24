@@ -1,4 +1,4 @@
-import { MIN_TEAM_SEATS, type TeamPlan } from "../billing/config";
+import { MIN_TEAM_SEATS, type TeamPlan } from "../billing/team-plans";
 
 // What the team hub shows, for the server and the browser. No server imports.
 

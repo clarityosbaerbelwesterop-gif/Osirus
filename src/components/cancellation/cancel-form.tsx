@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { SOLD_PLANS } from "@/lib/billing/team-plans";
 
 // The cancellation page's form (§ 312k BGB): the declaration in one step,
 // sent with "Jetzt kündigen", and the receipt the person can save or print.
@@ -207,7 +208,7 @@ export function CancelForm({
         <span className="field-label">Welcher Vertrag?</span>
         <select className="select" name="contract" defaultValue="subscription">
           <option value="subscription">
-            Osirus-Abonnement (Pro, Developer oder Ultra)
+            {`Osirus-Abonnement (${SOLD_PLANS})`}
           </option>
           <option value="free">Kostenloses Osirus-Konto</option>
         </select>

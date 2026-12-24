@@ -28,6 +28,16 @@
 // To change a budget, redo this derivation and update the table and the
 // numbers below together.
 
+import {
+  SEAT_PRICE_EUR,
+  TEAM_PLAN_LABEL,
+  TEAM_PLANS,
+  type TeamPlan,
+} from "./team-plans";
+
+// The plans of a company, sold per seat: prices, seat counts, the switch.
+export * from "./team-plans";
+
 /** Plans of one person. */
 export const PERSONAL_PLANS = [
   "pro",
@@ -36,46 +46,9 @@ export const PERSONAL_PLANS = [
   "ultra_200",
 ] as const;
 
-/**
- * Plans of a company, priced per seat and month: the subscription's quantity
- * is the number of seats, and every member on a seat has the budgets that
- * follow from the price of one seat (planBudgets, the same formula).
- */
-export const TEAM_PLANS = ["team", "business"] as const;
-export type TeamPlan = (typeof TEAM_PLANS)[number];
-
 export const PAID_PLANS = [...PERSONAL_PLANS, ...TEAM_PLANS] as const;
 export type PaidPlan = (typeof PAID_PLANS)[number];
 export type BillingPlan = PaidPlan | "free";
-
-/** EUR per seat and month (owner's decision 2026-12-24). */
-export const SEAT_PRICE_EUR: Record<TeamPlan, number> = {
-  team: 30,
-  business: 60,
-};
-
-/**
- * Both plans start at two seats (owner's decision 2026-12-24). The database
- * holds the same number (osirus.refresh_team_plan, migration 050): a
- * subscription with fewer seats opens no team.
- */
-export const MIN_TEAM_SEATS = 2;
-/** The most seats one team can book by itself. */
-export const MAX_TEAM_SEATS = 200;
-
-/**
- * Whether everyone is offered the team plans: on the pricing page, in the
- * app's plan screen, when starting a team and at checkout. Off until the hub
- * is released; owner accounts are always offered them. Members of a team are
- * entitled either way.
- */
-export const TEAM_PLANS_PUBLIC: boolean = false;
-
-/** What a person reads who asks for a number of seats that is not sold. */
-export const SEAT_COUNT_MESSAGE = {
-  too_few: `Team und Business gibt es ab ${MIN_TEAM_SEATS} Plätzen.`,
-  too_many: `Mehr als ${MAX_TEAM_SEATS} Plätze buchen wir gern mit dir zusammen. Schreib uns kurz.`,
-} as const;
 
 /**
  * Free-plan model lock, enforced server-side in billing/enforce.ts.
@@ -223,13 +196,13 @@ export const BILLING_CONFIG = {
     // Per seat. No price in the environment: the price is found at Stripe by
     // its lookup key (stripe.ts resolvePriceId).
     team: {
-      label: "Team",
+      label: TEAM_PLAN_LABEL.team,
       monthlyPriceEur: SEAT_PRICE_EUR.team,
       ...planBudgets(SEAT_PRICE_EUR.team),
       priceEnv: null,
     },
     business: {
-      label: "Business",
+      label: TEAM_PLAN_LABEL.business,
       monthlyPriceEur: SEAT_PRICE_EUR.business,
       ...planBudgets(SEAT_PRICE_EUR.business),
       priceEnv: null,
@@ -284,6 +257,15 @@ export function paidPlansByPrice(): PaidPlan[] {
   );
 }
 
+/** A plan's usage measured against Pro, rounded to halves (2.5). */
+export function usageComparedToPro(plan: PaidPlan) {
+  const { plans } = BILLING_CONFIG;
+  return (
+    Math.round((plans[plan].weeklyBudgetUsd / plans.pro.weeklyBudgetUsd) * 2) /
+    2
+  );
+}
+
 /** Of two plans the one that gives more; a plan always beats none. */
 export function largerPlan(
   a: BillingPlan | null,
@@ -294,17 +276,6 @@ export function largerPlan(
     BILLING_CONFIG.plans[a].monthlyPriceEur
     ? b
     : a;
-}
-
-/**
- * Whether a number of seats can be booked: whole, and between the smallest
- * and the largest number the plans are sold with.
- */
-export function seatCountProblem(
-  seats: number,
-): keyof typeof SEAT_COUNT_MESSAGE | null {
-  if (!Number.isInteger(seats) || seats < MIN_TEAM_SEATS) return "too_few";
-  return seats > MAX_TEAM_SEATS ? "too_many" : null;
 }
 
 /**

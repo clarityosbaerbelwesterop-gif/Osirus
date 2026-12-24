@@ -1,13 +1,28 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { PLANS, PRICE_TAX_NOTE } from "@/components/marketing/plans";
-import { BILLING_CONFIG, type PaidPlan } from "@/lib/billing/config";
+import {
+  TeamPricing,
+  TeamPricingForOwners,
+} from "@/components/marketing/team-pricing";
+import {
+  BILLING_CONFIG,
+  MIN_TEAM_SEATS,
+  SEAT_PRICE_EUR,
+  TEAM_PLAN_LABEL,
+  TEAM_PLANS,
+  TEAM_PLANS_PUBLIC,
+  usageComparedToPro,
+  type PaidPlan,
+} from "@/lib/billing/config";
 import { absoluteUrl } from "../site-url";
 
 export const metadata: Metadata = {
   title: "Preise",
-  description:
-    "Osirus kostenlos nutzen oder monatlich kündbar upgraden: Pro 20 €, Developer 50 €, Ultra 100 € und Ultra 200 € im Monat. Zahlung über Stripe, keine automatischen Zusatzkosten.",
+  description: `Osirus kostenlos nutzen oder monatlich kündbar upgraden: Pro 20 €, Developer 50 €, Ultra 100 € und Ultra 200 € im Monat.${
+    TEAM_PLANS_PUBLIC ? ` Für Firmen ab ${SEAT_PRICE_EUR.team} € je Platz.` : ""
+  } Zahlung über Stripe, keine automatischen Zusatzkosten.`,
   alternates: { canonical: "/preise" },
 };
 
@@ -20,11 +35,7 @@ const PLAN_KEY: Record<(typeof PLANS)[number]["id"], PaidPlan> = {
 
 /** The plan's usage relative to Pro, rounded to halves ("2,5×"). */
 function multipleOfPro(plan: PaidPlan) {
-  const ratio =
-    BILLING_CONFIG.plans[plan].weeklyBudgetUsd /
-    BILLING_CONFIG.plans.pro.weeklyBudgetUsd;
-  const rounded = Math.round(ratio * 2) / 2;
-  return `${rounded.toLocaleString("de-DE")}×`;
+  return `${usageComparedToPro(plan).toLocaleString("de-DE")}×`;
 }
 
 const FEATURES = [
@@ -42,10 +53,23 @@ export default function PricingPage() {
     description:
       "KI-Team für Chat, Bots und Code, mit Freigabe vor jeder Aktion nach außen.",
     brand: { "@type": "Organization", name: "ClarityCompassAI" },
-    offers: PLANS.map((plan) => ({
+    offers: [
+      ...PLANS.map((plan) => ({
+        name: plan.name,
+        price: BILLING_CONFIG.plans[PLAN_KEY[plan.id]].monthlyPriceEur,
+      })),
+      // Per seat, and only from the smallest number of seats that is sold.
+      ...(TEAM_PLANS_PUBLIC ? TEAM_PLANS : []).map((plan) => ({
+        name: `${TEAM_PLAN_LABEL[plan]} (je Platz)`,
+        price: SEAT_PRICE_EUR[plan],
+        eligibleQuantity: {
+          "@type": "QuantitativeValue",
+          minValue: MIN_TEAM_SEATS,
+        },
+      })),
+    ].map((offer) => ({
       "@type": "Offer",
-      name: plan.name,
-      price: BILLING_CONFIG.plans[PLAN_KEY[plan.id]].monthlyPriceEur,
+      ...offer,
       priceCurrency: "EUR",
       url: absoluteUrl("/preise"),
       availability: "https://schema.org/InStock",
@@ -111,6 +135,14 @@ export default function PricingPage() {
         Preise sind Endpreise. {PRICE_TAX_NOTE} Die Testphase gibt es einmal je
         Person; endet sie ohne Kündigung, beginnt das Pro-Abo.
       </p>
+
+      {TEAM_PLANS_PUBLIC ? (
+        <TeamPricing />
+      ) : (
+        <Suspense fallback={null}>
+          <TeamPricingForOwners />
+        </Suspense>
+      )}
 
       <h2>In jedem Plan</h2>
       <ul>

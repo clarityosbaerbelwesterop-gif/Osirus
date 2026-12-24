@@ -1,0 +1,217 @@
+/*
+ * Team hub: the people of one company, their seats and their work. Lists,
+ * cards, fields and notices come from product.css and ui.css; here is only
+ * what the hub has of its own.
+ */
+
+.team-page {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.team-page .settings-group h2 {
+  margin: 0;
+}
+
+.team-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.team-subheading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* Before a person is in a team */
+
+.team-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-points li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.team-points svg {
+  margin-bottom: var(--space-1);
+  color: var(--color-accent-text);
+}
+
+.team-point-title {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.team-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.team-invitation {
+  border-color: var(--color-accent-border);
+}
+
+/* Members */
+
+.team-member {
+  align-items: start;
+}
+
+.team-member-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* An empty status line takes no room until it says something. */
+.team-note:empty {
+  display: none;
+}
+
+.team-note {
+  color: var(--color-success);
+  font-size: var(--text-xs);
+}
+
+.team-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 34rem;
+  padding-top: var(--space-2);
+}
+
+.team-form-boxed {
+  max-width: none;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+}
+
+.team-form-boxed > .field {
+  max-width: 34rem;
+}
+
+/* Seats and plan */
+
+.team-booking {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.team-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+
+.team-plan-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.team-plan-option:hover {
+  background: var(--color-surface-hover);
+}
+
+.team-plan-option:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.team-plan-option:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+.team-plan-option input {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.team-plan-option input:focus-visible {
+  outline: none;
+}
+
+.team-plan-name {
+  padding-right: var(--space-8);
+  font-weight: var(--weight-semibold);
+}
+
+.team-plan-price {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.team-plan-price strong {
+  color: var(--color-text);
+  font-size: var(--text-lg);
+}
+
+.team-plan-points {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.team-seats-input {
+  width: 5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-total {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-total strong {
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+/* A plan of one's own next to the seat (settings) */
+
+.plan-extra summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.plan-extra .plan-offer {
+  margin-top: var(--space-3);
+}

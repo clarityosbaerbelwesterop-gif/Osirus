@@ -589,7 +589,12 @@ CREATE POLICY team_invitations_insert ON osirus.team_invitations
 DROP POLICY IF EXISTS team_invitations_delete ON osirus.team_invitations;
 CREATE POLICY team_invitations_delete ON osirus.team_invitations
   AS PERMISSIVE FOR DELETE TO public
-  USING (osirus.is_team_admin(team_id) AND accepted_at IS NULL);
+  -- A used invitation is kept as it is; the scheduler clears it away later
+  -- (lib/privacy/retention.ts).
+  USING (
+    osirus.is_system()
+    OR (osirus.is_team_admin(team_id) AND accepted_at IS NULL)
+  );
 
 -- 007 grants every verb on a new table. Taken back here, down to single
 -- columns: plan, seats and state are written by the functions above only,

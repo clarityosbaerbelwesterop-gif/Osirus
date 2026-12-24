@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldCheck,
   Timer,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -55,6 +56,7 @@ const SURFACES: NavItem[] = [
   { href: "/app" as Route, label: "Agents", icon: MessageSquare },
   { href: "/app/coding" as Route, label: "Code", icon: Code2 },
   { href: "/app/agents" as Route, label: "Bots", icon: Bot },
+  { href: "/app/team" as Route, label: "Team", icon: Users },
 ];
 
 // The workspace tools sit below the history, compact, so the conversations

@@ -75,7 +75,7 @@ export async function seatPortalConfiguration(
       features: {
         customer_update: {
           enabled: true,
-          allowed_updates: ["email", "address", "name"],
+          allowed_updates: ["email", "name", "address", "tax_id"],
         },
         invoice_history: { enabled: true },
         payment_method_update: { enabled: true },

@@ -6,9 +6,11 @@ import {
   FileX,
   Hourglass,
   Inbox,
+  ListChecks,
   MessageCircle,
   PlugZap,
   ShieldAlert,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -40,6 +42,8 @@ const ICON: Record<InboxItem["kind"], { icon: LucideIcon; tone: string }> = {
   cancellation_received: { icon: FileX, tone: "tone-warning" },
   bot_message: { icon: MessageCircle, tone: "tone-accent" },
   routine_skipped: { icon: Hourglass, tone: "tone-warning" },
+  team_member: { icon: Users, tone: "tone-accent" },
+  team_task: { icon: ListChecks, tone: "tone-accent" },
 };
 
 export function InboxView({

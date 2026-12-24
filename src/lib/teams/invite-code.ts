@@ -17,12 +17,14 @@ export function newInvitationCode() {
 }
 
 /**
- * The code as it was made, from what a person typed or pasted: any case,
- * with or without the dashes, and with the letters that look like digits.
- * Null when it cannot be one.
+ * The code as it was made, from what a person typed or pasted: the whole
+ * link or only its code, any case, with or without the dashes, and with the
+ * letters that look like digits. Null when it cannot be one.
  */
 export function readInvitationCode(value: string | null | undefined) {
   const letters = (value ?? "")
+    .trim()
+    .replace(/^.*\/einladung\//i, "")
     .toUpperCase()
     .replace(/[\s-]+/g, "")
     .replace(/O/g, "0")

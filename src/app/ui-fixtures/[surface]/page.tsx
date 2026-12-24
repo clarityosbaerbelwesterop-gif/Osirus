@@ -40,6 +40,8 @@ import {
   liveRunFixture,
 } from "../fixtures";
 import { LiveRunsFixture } from "../live-runs";
+import { TeamFixture } from "../team-surface";
+import { isTeamSurface } from "../team-surfaces";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -869,6 +871,12 @@ export default async function FixturePage({
         </AppShell>
       );
     default:
+      if (isTeamSurface(surface))
+        return (
+          <AppShell data={shell}>
+            <TeamFixture surface={surface} />
+          </AppShell>
+        );
       notFound();
   }
 }
