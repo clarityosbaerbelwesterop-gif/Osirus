@@ -201,7 +201,7 @@ afterEach(async () => {
   await db.raw("update osirus.coding_workspaces set status = 'destroyed'");
 });
 
-const use = (
+const tool = (
   toolId: string,
   toolInput: Record<string, unknown>,
 ): AgentDecision => ({
@@ -211,9 +211,9 @@ const use = (
   toolInput,
 });
 const write = (path: string, content: string) =>
-  use("workspace.write", { path, content });
+  tool("workspace.write", { path, content });
 const replace = (search: string, replacement: string) =>
-  use("workspace.replace", { path: "src/add.js", search, replacement });
+  tool("workspace.replace", { path: "src/add.js", search, replacement });
 const say = (answer: string): AgentDecision => ({
   action: "RESPOND",
   summary: "Fertig",
@@ -403,9 +403,9 @@ describe("a cloud agent on a computer of its own", () => {
     const next = await atWork(
       await goOn(first.cloudAgentId, "Ergänze das Fazit."),
       [
-        use("workspace.read", { path: "bericht.md" }),
+        tool("workspace.read", { path: "bericht.md" }),
         write("bericht.md", "# Miete\n\nFazit: teuer.\n"),
-        use("workspace.delete", { path: "daten/preise.csv" }),
+        tool("workspace.delete", { path: "daten/preise.csv" }),
         say("Das Fazit steht."),
       ],
     );

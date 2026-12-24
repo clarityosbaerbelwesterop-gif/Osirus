@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   afterAll,
   afterEach,
@@ -141,6 +143,21 @@ const agents = () =>
     "select id from osirus.cloud_agents where user_id = $1::uuid",
     [tenant.userId],
   );
+
+it("keeps every agent when its migration runs a second time", async () => {
+  await plan("pro");
+  const { cloudAgentId } = await started(await start());
+
+  await db.pg.exec(
+    readFileSync(
+      join(process.cwd(), "db/migrations/049_cloud_agents.sql"),
+      "utf8",
+    ),
+  );
+
+  expect(await agents()).toEqual([{ id: cloudAgentId }]);
+  expect((await start("Noch ein Auftrag.")).ok).toBe(true);
+});
 
 describe("starting a cloud agent", () => {
   it("creates a run on a computer of its own for a goal without a repository", async () => {
