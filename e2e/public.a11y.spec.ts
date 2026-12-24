@@ -15,6 +15,8 @@ const PAGES = [
   ["/hilfe", "Hilfe"],
   ["/status", "Status"],
   ["/docs/mcp", "MCP-Server verbinden"],
+  ["/hilfe/blog", "Was Osirus kann und wie es funktioniert"],
+  ["/hilfe/blog/freigaben", "Freigaben: nichts geht ohne dich nach außen"],
   ["/sicherheit", "Sicherheit und Datenschutz"],
   [
     "/legal/unterauftragsverarbeiter",

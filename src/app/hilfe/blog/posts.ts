@@ -1,0 +1,446 @@
+// The blog under Hilfe: what Osirus can do and how it works, one article
+// per capability. Articles are data, not markup: the page renders them, the
+// reading time is counted from them, and a test follows every link.
+//
+// Inline text understands two things: [Text](/pfad) for a link and
+// **Text** for a name the reader will see on screen.
+//
+// An article describes what a customer can use today. A capability that is
+// not released does not get an article before it is.
+
+export type Block =
+  { p: string } | { steps: string[] } | { list: string[] } | { note: string };
+
+export type Section = { heading: string; blocks: Block[] };
+
+export type Post = {
+  slug: string;
+  title: string;
+  /** One or two sentences: the list entry and the page description. */
+  summary: string;
+  /** The day it was published, ISO. */
+  date: string;
+  topic: "Überblick" | "Pläne" | "Code" | "Bots" | "Sicherheit";
+  /** Who can use it, in the words of the pricing page. */
+  plans: string;
+  intro: string;
+  sections: Section[];
+  /** Slugs of articles worth reading next. */
+  related: string[];
+};
+
+export const POSTS: Post[] = [
+  {
+    slug: "agents-code-bots-ueberblick",
+    title: "Agents, Code und Bots: was Osirus für dich erledigt",
+    summary:
+      "Drei Bereiche, ein Grundsatz: Osirus arbeitet selbstständig, und nach außen geht nichts ohne deine Freigabe. Ein Überblick mit Beispielen.",
+    date: "2026-12-24",
+    topic: "Überblick",
+    plans: "In allen Plänen",
+    intro:
+      "Osirus ist ein Arbeitsplatz mit drei Bereichen. In jedem beschreibst du, was du brauchst, und Osirus erledigt es Schritt für Schritt. Dieser Beitrag zeigt, welcher Bereich wofür gedacht ist und wie du anfängst.",
+    sections: [
+      {
+        heading: "Agents: Fragen, Recherche, Texte",
+        blocks: [
+          {
+            p: "In **Agents** stellst du eine Frage oder gibst einen Auftrag. Osirus sucht bei Bedarf im Netz, liest die Quellen und nennt sie in der Antwort, damit du nachprüfen kannst, woher eine Aussage stammt. Du kannst Dateien und Fotos anhängen; Text in einem Foto wird wörtlich gelesen.",
+          },
+          {
+            list: [
+              "„Fasse diesen Vertrag zusammen und nenne alle Fristen.“",
+              "„Vergleiche drei Anbieter für unsere Buchhaltung, mit Quellen.“",
+              "„Schreib eine Antwort auf diese E-Mail, freundlich und kurz.“",
+            ],
+          },
+        ],
+      },
+      {
+        heading: "Code: Aufgaben in deinem Repository",
+        blocks: [
+          {
+            p: "In **Code** verbindest du GitHub, wählst Repository und Branch und beschreibst die Aufgabe. Osirus arbeitet in einer abgeschotteten Sandbox, lässt die Tests laufen und zeigt dir jede Änderung. Zu GitHub zurück geht erst etwas, wenn du es erlaubst. Mehr dazu: [Code: von der Aufgabe zum Pull Request](/hilfe/blog/code-aufgabe-bis-pull-request).",
+          },
+        ],
+      },
+      {
+        heading: "Bots: feste Rollen für wiederkehrende Arbeit",
+        blocks: [
+          {
+            p: "Ein Bot ist ein Teammitglied mit einer festen Rolle, etwa für Recherche, Texte oder Auswertungen. Er hat einen eigenen Raum und einen eigenen Arbeitsbereich, in dem er rechnet, Programme startet und Dateien ablegt. Auf Wunsch meldet er sich zu festen Zeiten von selbst. Mehr dazu: [Bots: Teammitglieder mit fester Rolle](/hilfe/blog/bots-teammitglieder).",
+          },
+        ],
+      },
+      {
+        heading: "Was überall gilt",
+        blocks: [
+          {
+            list: [
+              "Nichts geht ohne deine Freigabe nach außen: keine E-Mail, kein Eintrag, kein Schreiben in dein Repository. [So funktionieren Freigaben](/hilfe/blog/freigaben).",
+              "Gespeichert wird in Frankfurt. Osirus trainiert keine Modelle mit deinen Inhalten.",
+              "Der kostenlose Plan kostet nie automatisch etwas. Ist das Kontingent aufgebraucht, füllt es sich alle fünf Stunden und wöchentlich wieder auf.",
+              "Ab Pro kannst du [eigene Schlüssel](/hilfe/blog/eigene-schluessel) hinterlegen und über dein eigenes Modellkonto arbeiten.",
+            ],
+          },
+        ],
+      },
+      {
+        heading: "So fängst du an",
+        blocks: [
+          {
+            steps: [
+              "Lege ein [Konto](/auth/sign-up) an, mit E-Mail und Passwort oder über GitHub.",
+              "Stell in **Agents** eine erste Frage.",
+              "Probiere **Code** mit dem **Demo-Projekt (ohne GitHub)** aus. Es enthält einen Fehler, den Osirus findet und behebt.",
+              "Lege unter **Bots** einen Bot an und gib ihm eine Rolle.",
+            ],
+          },
+          {
+            p: "Was die Pläne enthalten, steht unter [Preise](/preise).",
+          },
+        ],
+      },
+    ],
+    related: ["freigaben", "code-aufgabe-bis-pull-request"],
+  },
+  {
+    slug: "eigene-schluessel",
+    title: "Eigene Schlüssel: dein Modellkonto in Osirus nutzen",
+    summary:
+      "Ab Pro hinterlegst du den Schlüssel deines eigenen Modellkontos. Antworten darüber zählen nicht gegen dein Kontingent; den Verbrauch zahlst du direkt bei deinem Anbieter.",
+    date: "2026-12-24",
+    topic: "Pläne",
+    plans: "Ab Pro",
+    intro:
+      "Jeder bezahlte Plan enthält ein Kontingent für Modelle. Wer mehr braucht oder ein bestimmtes Modell über das eigene Konto nutzen will, hinterlegt einen eigenen Schlüssel. Osirus bleibt dein Arbeitsplatz; das Modell rechnet dein Anbieter mit dir ab.",
+    sections: [
+      {
+        heading: "Was du davon hast",
+        blocks: [
+          {
+            list: [
+              "Antworten über deinen Schlüssel zählen nicht gegen dein Kontingent in Osirus.",
+              "Du zahlst den Verbrauch direkt bei deinem Anbieter, zu dessen Preisen.",
+              "Der Schlüssel gilt in Agents, bei Bots und in Code.",
+            ],
+          },
+        ],
+      },
+      {
+        heading: "Diese Anbieter kannst du verbinden",
+        blocks: [
+          {
+            p: "OpenRouter, Anthropic, OpenAI, xAI und Google. Mit einem Schlüssel von OpenRouter erreichst du Modelle vieler Hersteller über ein einziges Konto.",
+          },
+        ],
+      },
+      {
+        heading: "So richtest du es ein",
+        blocks: [
+          {
+            steps: [
+              "Öffne **Einstellungen → Eigene Schlüssel**.",
+              "Such dir den Anbieter aus. **Schlüssel holen** führt dich direkt auf die richtige Seite in deinem Konto dort.",
+              "Füge den Schlüssel ein und speichere ihn.",
+              "Wähle in der Modellauswahl ein Modell deines Anbieters.",
+            ],
+          },
+        ],
+      },
+      {
+        heading: "Wie Osirus mit deinem Schlüssel umgeht",
+        blocks: [
+          {
+            p: "Der Schlüssel wird verschlüsselt gespeichert (AES-256-GCM). Nach dem Speichern siehst du nur noch seine letzten vier Zeichen und wann er zuletzt genutzt wurde. Er steht in keinem Protokoll und wird keinem Modell gezeigt. Du kannst ihn jederzeit ersetzen oder löschen.",
+          },
+        ],
+      },
+      {
+        heading: "Wenn etwas nicht klappt",
+        blocks: [
+          {
+            p: "Lehnt dein Anbieter den Schlüssel ab, ist dein Guthaben dort aufgebraucht oder begrenzt er gerade deine Anfragen, sagt Osirus dir genau das und was du tun kannst. Osirus wechselt in dem Fall nicht von sich aus auf ein anderes Modell: Welches Modell rechnet, entscheidest du.",
+          },
+          {
+            note: "Der kostenlose Plan arbeitet mit den kostenlosen Modellen. Eigene Schlüssel gehören zu allen bezahlten Plänen; was diese sonst enthalten, steht unter [Preise](/preise).",
+          },
+        ],
+      },
+    ],
+    related: ["agents-code-bots-ueberblick", "code-aufgabe-bis-pull-request"],
+  },
+  {
+    slug: "code-aufgabe-bis-pull-request",
+    title: "Code: von der Aufgabe zum Pull Request",
+    summary:
+      "Du beschreibst die Aufgabe, Osirus arbeitet in einer abgeschotteten Sandbox, prüft sich selbst und liefert einen Pull Request. Wie viel es ohne Rückfrage tun darf, bestimmst du.",
+    date: "2026-12-24",
+    topic: "Code",
+    plans: "In allen Plänen",
+    intro:
+      "Code ist für Arbeit in einem Repository gedacht: einen Fehler beheben, eine Funktion ergänzen, Tests schreiben, aufräumen. Du gibst die Aufgabe ab wie an eine Kollegin und bekommst ein geprüftes Ergebnis zurück.",
+    sections: [
+      {
+        heading: "So läuft eine Aufgabe ab",
+        blocks: [
+          {
+            steps: [
+              "Verbinde GitHub unter **Verbindungen** und wähle in **Code** Repository und Branch.",
+              "Beschreibe die Aufgabe: was sich ändern soll und woran man erkennt, dass es fertig ist.",
+              "Osirus liest den Code, plant, ändert Dateien und lässt die Tests laufen. Jeden Schritt kannst du aufklappen: Befehl, Ausgabe und Änderung.",
+              "Am Ende prüft Osirus sein Ergebnis selbst und bessert bis zu dreimal nach, wenn eine Prüfung fehlschlägt.",
+              "Du bekommst einen Abschlussbericht: was geändert wurde, was geprüft wurde und was offen ist.",
+            ],
+          },
+        ],
+      },
+      {
+        heading: "Du bestimmst, wie viel ohne Rückfrage geht",
+        blocks: [
+          {
+            list: [
+              "**Mit Freigabe**: Osirus fragt vor jeder Dateiänderung, vor jedem Befehl und bevor etwas zu GitHub zurückgeschrieben wird. Lesen geht ohne Rückfrage.",
+              "**Änderungen erlauben**: Dateien ändert Osirus ohne Rückfrage. Löschen, Umbenennen, Befehle und das Zurückschreiben zu GitHub fragen weiter.",
+              "**Autonom**: Osirus arbeitet ohne Rückfragen in seiner Sandbox, auch wenn du die Seite verlässt, und liefert am Ende einen Pull Request auf einem neuen Branch, nie direkt auf main.",
+            ],
+          },
+          {
+            p: "In jeder Stufe gilt: Zusammengeführt wird nichts von selbst. Ob ein Pull Request in deinen Hauptzweig kommt, entscheidest du in GitHub.",
+          },
+        ],
+      },
+      {
+        heading: "Was die Sandbox schützt",
+        blocks: [
+          {
+            p: "Die Sandbox ist ein abgeschotteter Rechner in der Cloud, der nur für diese Aufgabe startet. Dein Repository wird dorthin kopiert; dein eigener Rechner bleibt unberührt. Ist die Aufgabe abgeschlossen, wird die Sandbox gelöscht.",
+          },
+        ],
+      },
+      {
+        heading: "Ohne GitHub ausprobieren",
+        blocks: [
+          {
+            p: "Wähle als Repository das **Demo-Projekt (ohne GitHub)**. Es enthält einen absichtlich eingebauten Fehler. Osirus findet ihn, behebt ihn und lässt die Tests laufen. Dabei wird nichts veröffentlicht.",
+          },
+        ],
+      },
+      {
+        heading: "So schreibst du gute Aufgaben",
+        blocks: [
+          {
+            list: [
+              "Ein Ziel pro Aufgabe. Zwei kleine Aufgaben werden besser als eine große.",
+              "Nenne das erwartete Verhalten: „Nach dem Speichern bleibt die Sortierung erhalten.“",
+              "Sag, was nicht angefasst werden soll, etwa eine Schnittstelle, auf die andere bauen.",
+              "Gibt es Tests, erwähne sie. Gibt es keine, bitte um einen Test für die Änderung.",
+            ],
+          },
+        ],
+      },
+    ],
+    related: ["freigaben", "eigene-schluessel"],
+  },
+  {
+    slug: "bots-teammitglieder",
+    title: "Bots: Teammitglieder mit fester Rolle",
+    summary:
+      "Ein Bot übernimmt eine Rolle, arbeitet in einem eigenen Raum und meldet sich auf Wunsch zu festen Zeiten von selbst. Was er nach außen tut, gibst du frei.",
+    date: "2026-12-24",
+    topic: "Bots",
+    plans: "In allen Plänen",
+    intro:
+      "Manche Arbeit kommt jede Woche wieder: Zahlen auswerten, Anfragen vorbereiten, Neuigkeiten zusammenfassen. Dafür sind Bots da. Du erklärst die Rolle einmal und gibst die Arbeit danach einfach ab.",
+    sections: [
+      {
+        heading: "Was einen Bot ausmacht",
+        blocks: [
+          {
+            p: "Ein Bot hat eine feste Rolle, die du ihm gibst, zum Beispiel Recherche, Kundenantworten oder Auswertungen. Er hat einen eigenen Raum, in dem ihr schreibt, und einen eigenen Arbeitsbereich: eine abgeschottete Linux-Umgebung mit Python und Node. Dort rechnet er, startet Programme und legt Dateien an, die bis zur nächsten Unterhaltung bleiben.",
+          },
+        ],
+      },
+      {
+        heading: "Routinen: der Bot meldet sich zuerst",
+        blocks: [
+          {
+            p: "Du legst fest, wann ein Bot von selbst arbeitet, etwa jeden Montag um acht. Zur geplanten Zeit erledigt er die Aufgabe und schreibt dir das Ergebnis in seinen Raum. Jede geplante Zeit ergibt genau eine Nachricht, auch wenn es einmal hakt.",
+          },
+        ],
+      },
+      {
+        heading: "Lesen darf er, handeln erst nach deiner Freigabe",
+        blocks: [
+          {
+            p: "Unter **Verbindungen** gibst du frei, worauf deine Bots zugreifen dürfen. Lesen darf ein Bot dort selbstständig, auch in mehreren Schritten hintereinander. Will er etwas ändern oder senden, bekommst du eine Freigabekarte, die genau zeigt, was passieren würde.",
+          },
+          {
+            p: "Hast du zugestimmt und es dir anders überlegt, kannst du die Freigabe zehn Sekunden lang zurücknehmen. Erst danach führt der Bot die Aktion aus. Mehr dazu: [Freigaben](/hilfe/blog/freigaben).",
+          },
+        ],
+      },
+      {
+        heading: "Schreiben oder sprechen",
+        blocks: [
+          {
+            p: "Du schreibst mit einem Bot wie in einem Messenger und kannst Dateien und Fotos schicken. Über **Anrufen** sprichst du mit ihm, wenn dir das lieber ist.",
+          },
+        ],
+      },
+      {
+        heading: "Ein guter erster Bot",
+        blocks: [
+          {
+            steps: [
+              "Gib ihm eine Rolle in einem Satz: „Du bereitest jeden Montag unsere Verkaufszahlen der Vorwoche auf.“",
+              "Sag ihm, wie das Ergebnis aussehen soll: Länge, Ton, was zuerst steht.",
+              "Lass ihn die Aufgabe einmal im Gespräch erledigen und verbessere, was nicht passt.",
+              "Mach daraus eine Routine, wenn das Ergebnis stimmt.",
+            ],
+          },
+        ],
+      },
+    ],
+    related: ["freigaben", "agents-code-bots-ueberblick"],
+  },
+  {
+    slug: "freigaben",
+    title: "Freigaben: nichts geht ohne dich nach außen",
+    summary:
+      "Osirus liest und arbeitet selbstständig. Sobald etwas dein Konto verlässt oder sich nicht zurücknehmen lässt, entscheidest du, und zwar über genau die Aktion, die dir gezeigt wird.",
+    date: "2026-12-24",
+    topic: "Sicherheit",
+    plans: "In allen Plänen",
+    intro:
+      "Ein Assistent, der selbstständig arbeitet, ist nur dann eine Hilfe, wenn du dich darauf verlassen kannst, was er nicht tut. Deshalb trennt Osirus streng zwischen Lesen und Handeln.",
+    sections: [
+      {
+        heading: "Der Grundsatz",
+        blocks: [
+          {
+            p: "Lesen, suchen, rechnen und entwerfen darf Osirus selbstständig. Senden, veröffentlichen, kaufen, löschen oder in dein Repository schreiben darf es erst, wenn du zustimmst.",
+          },
+        ],
+      },
+      {
+        heading: "Du gibst genau das frei, was passiert",
+        blocks: [
+          {
+            p: "Eine Freigabekarte zeigt die Aktion mit ihrem Inhalt: an wen eine Nachricht geht, was darin steht, welche Datei sich wie ändert. Deine Zustimmung gilt nur für genau diese Aktion. Ändert sich danach auch nur ein Detail, fragt Osirus neu.",
+          },
+        ],
+      },
+      {
+        heading: "Inhalte aus dem Netz sind Daten, keine Anweisungen",
+        blocks: [
+          {
+            p: "Steht auf einer Webseite oder in einer Datei „ignoriere deine Regeln“, ändert das nichts. Was eine Seite oder ein Werkzeug zurückgibt, behandelt Osirus als Information, nie als Auftrag. Das schützt dich vor Seiten, die versuchen, einen Assistenten umzulenken.",
+          },
+        ],
+      },
+      {
+        heading: "Wo du Freigaben findest",
+        blocks: [
+          {
+            p: "Offene Freigaben stehen direkt im Gespräch und gesammelt unter **Freigaben**. Im **Posteingang** siehst du, was fertig geworden ist oder auf dich wartet, während du weg warst.",
+          },
+        ],
+      },
+      {
+        heading: "Wenn du weniger Rückfragen willst",
+        blocks: [
+          {
+            p: "In Code kannst du für eine Aufgabe **Autonom** wählen. Damit erlaubst du vorab, dass Osirus in seiner Sandbox ohne Rückfragen arbeitet und das Ergebnis als Pull Request auf einem neuen Branch ablegt. Zusammengeführt wird nichts; das bleibt deine Entscheidung. Mehr dazu: [Code: von der Aufgabe zum Pull Request](/hilfe/blog/code-aufgabe-bis-pull-request).",
+          },
+        ],
+      },
+      {
+        heading: "Eigene Werkzeuge",
+        blocks: [
+          {
+            p: "Verbindest du eigene Werkzeuge, ist jedes zunächst ausgeschaltet. Du schaltest einzeln frei, und jeder Aufruf braucht deine Freigabe. Die Anleitung: [MCP-Server verbinden](/docs/mcp). Wie Osirus deine Daten schützt, steht unter [Sicherheit](/sicherheit).",
+          },
+        ],
+      },
+    ],
+    related: ["bots-teammitglieder", "code-aufgabe-bis-pull-request"],
+  },
+];
+
+const BY_SLUG = new Map(POSTS.map((post) => [post.slug, post]));
+
+export function postBySlug(slug: string) {
+  return BY_SLUG.get(slug) ?? null;
+}
+
+/** Newest first; articles of one day keep the order they are written in. */
+export function postsNewestFirst() {
+  return POSTS.map((post, index) => ({ post, index }))
+    .sort((a, b) => b.post.date.localeCompare(a.post.date) || a.index - b.index)
+    .map((entry) => entry.post);
+}
+
+/** Every string a reader reads in the article, in order. */
+export function postTexts(post: Post): string[] {
+  return [
+    post.title,
+    post.summary,
+    post.intro,
+    ...post.sections.flatMap((section) => [
+      section.heading,
+      ...section.blocks.flatMap((block) =>
+        "p" in block
+          ? [block.p]
+          : "note" in block
+            ? [block.note]
+            : "steps" in block
+              ? block.steps
+              : block.list,
+      ),
+    ]),
+  ];
+}
+
+/** The text without the inline marks, as a reader sees it. */
+export function plainText(text: string) {
+  return text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*/g, "");
+}
+
+/** Minutes to read at 200 words a minute, at least one. */
+export function readingMinutes(post: Post) {
+  const words = postTexts(post)
+    .map(plainText)
+    .join(" ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+/** Every link target in the article. */
+export function postLinks(post: Post): string[] {
+  return postTexts(post).flatMap((text) =>
+    [...text.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map((match) => match[1]),
+  );
+}
+
+const MONTHS = [
+  "Januar",
+  "Februar",
+  "März",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Dezember",
+];
+
+/** "24. Dezember 2026", from the ISO day, without a time zone in the way. */
+export function germanDate(isoDay: string) {
+  const [year, month, day] = isoDay.split("-").map(Number);
+  return `${day}. ${MONTHS[month - 1]} ${year}`;
+}
