@@ -189,21 +189,17 @@ export function ModelKeys(props: { rows: ModelKeyRow[] }) {
             )}
           </span>
         </div>
-        <p className="own-key-saved">
-          {row.saved ? (
-            <>
-              <Check size={14} aria-hidden="true" />
-              Hier gespeichert · …{row.saved.last4} ·{" "}
-              <RelativeTime value={row.saved.savedAt} />
-            </>
-          ) : row.fromEnvironment && row.envVar ? (
-            <>
-              Aus der Umgebung · <code>{row.envVar}</code>
-            </>
-          ) : (
-            "Noch kein Schlüssel hinterlegt."
-          )}
-        </p>
+        {row.saved ? (
+          <p className="own-key-saved">
+            <Check size={14} aria-hidden="true" />
+            Hier gespeichert · …{row.saved.last4} ·{" "}
+            <RelativeTime value={row.saved.savedAt} />
+          </p>
+        ) : row.fromEnvironment && row.envVar ? (
+          <p className="own-key-saved">
+            Aus der Umgebung · <code>{row.envVar}</code>
+          </p>
+        ) : null}
         <form
           className="own-key-form"
           onSubmit={(event) => {
