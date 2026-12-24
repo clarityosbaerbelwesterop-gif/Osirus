@@ -307,6 +307,18 @@ describe("the models a run's grant names", () => {
     ]);
   });
 
+  it("keep a model on the person's own key where the run has that key at hand", async () => {
+    // The module as the engine sees it now (an earlier test reset modules).
+    const { ownProviderSpec, withOwnProviders } =
+      await import("@/lib/gateway/providers");
+    const chain = await withOwnProviders(
+      [ownProviderSpec("own-openai", "sk-own-person-key")],
+      () => relayChain(provider(["own-openai:gpt-6"]), "CODING"),
+    );
+
+    expect(chain).toEqual(["own-openai:gpt-6"]);
+  });
+
   it("are the role's model when the provider lists no chain", async () => {
     expect(await relayChain(provider(null), "CODING")).toEqual([
       "openrouter:acme/solo",

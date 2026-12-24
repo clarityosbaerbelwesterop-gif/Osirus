@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coolingDown, resetGatewayModelCache } from "@/lib/gateway/models";
-import { providerById } from "@/lib/gateway/providers";
+import {
+  ownProviderSpec,
+  providerById,
+  withOwnProviders,
+} from "@/lib/gateway/providers";
 import { ENGINE_UPSTREAM as U } from "@/lib/engine/brand";
 import {
   openUpstream,
@@ -379,9 +383,57 @@ describe("an engine call", () => {
     expect(tried).toEqual(["Bearer key-1", "Bearer key-2"]);
   });
 
-  it("does not ask a model on the person's own key", () => {
+  it("does not ask a model on the person's own key where that key is not at hand", () => {
     expect(relayCandidates(grant(["own-openai:gpt-6", PRIMARY]), true)).toEqual(
       [PRIMARY],
     );
+  });
+
+  it("answers a run pinned to the person's own key on that key and charges nothing", async () => {
+    const urls: string[] = [];
+    const keys: string[] = [];
+    const records: RelayCallRecord[] = [];
+    const impl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      // The shared model lists are read on the way; only the call counts.
+      if (!String(url).endsWith("/chat/completions"))
+        return Response.json({ data: [] });
+      urls.push(String(url));
+      keys.push(
+        String((init?.headers as Record<string, string>).Authorization),
+      );
+      return new Response(
+        sse([
+          { choices: [{ delta: { content: "Erledigt." } }] },
+          { choices: [], usage: { prompt_tokens: 900, completion_tokens: 40 } },
+        ]),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    }) as typeof fetch;
+
+    const response = await withOwnProviders(
+      [ownProviderSpec("own-openai", "sk-own-person-key")],
+      () =>
+        relayChat(
+          grant(["own-openai:gpt-6"]),
+          ENGINE_BODY,
+          new AbortController().signal,
+          {
+            fetchImpl: impl,
+            record: async (call) => {
+              records.push(call);
+            },
+          },
+        ),
+    );
+    const text = await response.text();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(response.status).toBe(200);
+    expect(text).toContain("Erledigt.");
+    expect(urls).toEqual(["https://api.openai.com/v1/chat/completions"]);
+    expect(keys).toEqual(["Bearer sk-own-person-key"]);
+    expect(records).toMatchObject([
+      { ref: "own-openai:gpt-6", status: "completed", costUsd: 0 },
+    ]);
   });
 });

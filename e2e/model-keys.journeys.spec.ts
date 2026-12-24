@@ -27,7 +27,9 @@ test("an owner saves a model-service key on a phone and sees it checked", async 
   const groq = page.locator(".own-key", { hasText: "Groq" });
   await expect(groq.getByText("Kein Schlüssel")).toBeVisible();
 
-  await groq.getByLabel("Schlüssel für Groq").fill("gsk_test_key_0000WXYZ");
+  await groq
+    .getByLabel("Schlüssel für Groq", { exact: true })
+    .fill("gsk_test_key_0000WXYZ");
   await groq.getByRole("button", { name: "Prüfen und speichern" }).click();
 
   await expect(
@@ -35,7 +37,9 @@ test("an owner saves a model-service key on a phone and sees it checked", async 
   ).toBeVisible();
   await expect(groq.getByText("Verbunden · 12 Modelle")).toBeVisible();
   await expect(groq.getByText("…WXYZ")).toBeVisible();
-  await expect(groq.getByLabel("Schlüssel für Groq")).toHaveValue("");
+  await expect(
+    groq.getByLabel("Schlüssel für Groq", { exact: true }),
+  ).toHaveValue("");
   expect(sent).toEqual([{ service: "groq", key: "gsk_test_key_0000WXYZ" }]);
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
@@ -56,7 +60,9 @@ test("a refused key shows the service's answer and keeps nothing", async ({
   await page.goto("/ui-fixtures/model-keys");
   const groq = page.locator(".own-key", { hasText: "Groq" });
 
-  await groq.getByLabel("Schlüssel für Groq").fill("gsk_wrong_key_00000000");
+  await groq
+    .getByLabel("Schlüssel für Groq", { exact: true })
+    .fill("gsk_wrong_key_00000000");
   await groq.getByRole("button", { name: "Prüfen und speichern" }).click();
 
   await expect(groq.getByRole("alert")).toHaveText(

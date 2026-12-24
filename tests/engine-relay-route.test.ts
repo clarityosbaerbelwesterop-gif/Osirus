@@ -13,6 +13,10 @@ const state = vi.hoisted(() => ({
     reason: string;
   } | null,
   relayed: 0,
+  chain: ["openrouter:acme/coder-70b"],
+  keysLoaded: 0,
+  keysAtHand: [] as string[],
+  touched: [] as string[],
 }));
 
 vi.mock("@/lib/engine/relay-token", () => ({
@@ -25,7 +29,7 @@ vi.mock("@/lib/engine/relay-token", () => ({
           userId: "user-1",
           organizationId: "22222222-2222-4222-8222-222222222222",
           workspaceId: "33333333-3333-4333-8333-333333333333",
-          chain: ["openrouter:acme/coder-70b"],
+          chain: state.chain,
           exp: 9_999_999_999,
         }
       : null,
@@ -39,6 +43,28 @@ vi.mock("@/lib/runtime/repository", () => ({
         cancel_requested: false,
       };
     }
+    async createModelCall() {
+      return "call-1";
+    }
+    async finishModelCall() {
+      return undefined;
+    }
+  },
+}));
+vi.mock("@/lib/byok/store", () => ({
+  ownProviderSpecs: async () => {
+    state.keysLoaded += 1;
+    return [
+      {
+        id: "own-openai",
+        label: "OpenAI",
+        chatUrl: "https://api.openai.com/v1/chat/completions",
+        keys: ["sk-own-person-key"],
+      },
+    ];
+  },
+  touchOwnKey: async (_identity: unknown, provider: string) => {
+    state.touched.push(provider);
   },
 }));
 vi.mock("@/lib/billing/enforce", () => ({
@@ -52,8 +78,24 @@ vi.mock("@/lib/gateway/owners", () => ({
   isOwnerUser: async () => state.owner,
 }));
 vi.mock("@/lib/engine/relay", () => ({
-  relayChat: async () => {
+  relayChat: async (
+    grant: { chain: string[] },
+    _body: unknown,
+    _signal: unknown,
+    deps: { record: (call: Record<string, unknown>) => Promise<void> },
+  ) => {
     state.relayed += 1;
+    const { currentOwnProviders } = await import("@/lib/gateway/providers");
+    state.keysAtHand = currentOwnProviders().map((provider) => provider.id);
+    await deps.record({
+      ref: grant.chain[0],
+      model: null,
+      status: "completed",
+      usage: {},
+      costUsd: 0,
+      latencyMs: 1,
+      errorCode: null,
+    });
     return new Response("relayed");
   },
 }));
@@ -83,6 +125,10 @@ beforeEach(() => {
   state.owner = false;
   state.quota = { allowed: true, reason: "ok" };
   state.relayed = 0;
+  state.chain = ["openrouter:acme/coder-70b"];
+  state.keysLoaded = 0;
+  state.keysAtHand = [];
+  state.touched = [];
 });
 
 describe("the relay's budget gate", () => {
@@ -145,5 +191,44 @@ describe("the relay's budget gate", () => {
 
     expect(response.status).toBe(401);
     expect(state.relayed).toBe(0);
+  });
+
+  it("hands a run pinned to the person's own key that key, and notes its use", async () => {
+    state.chain = ["own-openai:gpt-6"];
+
+    const response = await call();
+
+    expect(response.status).toBe(200);
+    expect(state.keysAtHand).toEqual(["own-openai"]);
+    expect(state.touched).toEqual(["own-openai"]);
+  });
+
+  it("answers on the person's own key although their budget is spent", async () => {
+    state.chain = ["own-openai:gpt-6"];
+    state.quota = { allowed: false, reason: "quota_exhausted" };
+
+    const response = await call();
+
+    expect(response.status).toBe(200);
+    expect(state.relayed).toBe(1);
+  });
+
+  it("still meters a run that can fall back from the person's key to Osirus's models", async () => {
+    state.chain = ["own-openai:gpt-6", "openrouter:acme/coder-70b"];
+    state.quota = { allowed: false, reason: "quota_exhausted" };
+
+    const response = await call();
+
+    expect(response.status).toBe(429);
+    expect(state.relayed).toBe(0);
+  });
+
+  it("opens no key of the person's for a run on Osirus's models", async () => {
+    const response = await call();
+
+    expect(response.status).toBe(200);
+    expect(state.keysLoaded).toBe(0);
+    expect(state.keysAtHand).toEqual([]);
+    expect(state.touched).toEqual([]);
   });
 });
