@@ -4,6 +4,8 @@
 // classes). People should not have to. Everything the interface shows about a
 // run goes through here, so the words stay consistent from screen to screen.
 
+import { ownKeyErrorMessage } from "../byok/messages";
+
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 const ARM_LABEL: Record<string, string> = {
@@ -342,6 +344,11 @@ export function failureMessage(
   // free fallback was rate limited), and that must not win (M49 section 9).
   // Provider categories outrank generic step outcomes: a loop that ran out
   // because every call was rate limited was stopped by the rate limit.
+  // The person's own key was refused by their provider (runtime/worker.ts):
+  // theirs to fix, whatever else the error text mentions.
+  const ownKey = /^own_key_(.+)$/.exec(failureClass ?? "");
+  const theirs = ownKey ? ownKeyErrorMessage(ownKey[1]) : null;
+  if (theirs) return theirs;
   const byClass = classifyFailureText(failureClass ?? "");
   if (byClass?.provider) return byClass.message;
   const byError = classifyFailureText(lastError ?? "");

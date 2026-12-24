@@ -1,5 +1,6 @@
+import { currentServerKeys } from "@/lib/gateway/platform-key-store";
 import { z } from "zod";
-import { env, serverKeys } from "@/lib/env";
+import { env } from "@/lib/env";
 import { apiIdentity, guardWrite, json } from "@/lib/product/api";
 import { acceptBotName } from "@/lib/agents/bot-name";
 import { BotNameTakenError, createAgent, listAgents } from "@/lib/agents/store";
@@ -26,7 +27,7 @@ async function allowedModelIds() {
     listNvidiaTopModels(),
     listKeyModels({
       baseUrl: env.UNOROUTER_BASE_URL,
-      keys: serverKeys(),
+      keys: await currentServerKeys(),
     }),
   ]);
   const merged = [

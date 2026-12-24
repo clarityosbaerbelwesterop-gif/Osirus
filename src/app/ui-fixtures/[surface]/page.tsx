@@ -1,4 +1,6 @@
 import { EconomicsPanel } from "@/components/settings/economics-panel";
+import { ModelKeys } from "@/components/settings/model-keys";
+import { OwnKeys } from "@/components/settings/own-keys";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AgentsChat } from "@/components/agents-chat/agents-chat";
@@ -563,6 +565,124 @@ export default async function FixturePage({
         <AppShell data={{ ...shell, tour: { open: true } }}>
           <PageFrame title="Agents">
             <p>Willkommen.</p>
+          </PageFrame>
+        </AppShell>
+      );
+    case "model-keys":
+      return (
+        <AppShell data={shell}>
+          <PageFrame title="Einstellungen">
+            <div className="settings">
+              <SettingsNav />
+              <div className="settings-body">
+                <section className="card settings-group">
+                  <div>
+                    <h2>Modelldienste und Schlüssel</h2>
+                    <p className="section-lede">
+                      Ein hier gespeicherter Schlüssel wird beim Dienst geprüft,
+                      versiegelt abgelegt und ist nach spätestens einer Minute
+                      überall aktiv.
+                    </p>
+                  </div>
+                  <ModelKeys
+                    rows={[
+                      {
+                        id: "unorouter",
+                        label: "UnoRouter",
+                        envVar: "UNOROUTER_API_KEY_1",
+                        saved: {
+                          last4: "9f2c",
+                          savedAt: "2026-01-01T08:00:00.000Z",
+                          verified: true,
+                        },
+                        fromEnvironment: false,
+                        ok: true,
+                        models: 218,
+                      },
+                      {
+                        id: "unorouter-access",
+                        label: "UnoRouter-Kontozugang",
+                        envVar: "UNOROUTER_ACCESS_TOKEN",
+                        saved: null,
+                        fromEnvironment: false,
+                        ok: false,
+                        models: null,
+                      },
+                      {
+                        id: "openrouter",
+                        label: "OpenRouter",
+                        envVar: "OPENROUTER_API_KEY",
+                        saved: null,
+                        fromEnvironment: true,
+                        ok: true,
+                        models: 341,
+                      },
+                      {
+                        id: "groq",
+                        label: "Groq",
+                        envVar: "GROQ_API_KEY",
+                        saved: null,
+                        fromEnvironment: false,
+                        ok: false,
+                        models: null,
+                      },
+                      {
+                        id: "nvidia",
+                        label: "NVIDIA",
+                        envVar: "NVIDIA_API_KEY",
+                        saved: null,
+                        fromEnvironment: true,
+                        ok: false,
+                        models: 0,
+                      },
+                      {
+                        id: "bytez",
+                        label: "Bytez",
+                        envVar: "BYTEZ_API_KEY",
+                        saved: null,
+                        fromEnvironment: false,
+                        ok: false,
+                        models: null,
+                      },
+                    ]}
+                  />
+                </section>
+              </div>
+            </div>
+          </PageFrame>
+        </AppShell>
+      );
+    case "own-keys":
+      return (
+        <AppShell data={shell}>
+          <PageFrame title="Einstellungen">
+            <div className="settings">
+              <SettingsNav />
+              <div className="settings-body">
+                <section className="card settings-group">
+                  <div>
+                    <h2>Eigene Schlüssel</h2>
+                    <p className="section-lede">
+                      Hinterlege deinen eigenen API-Schlüssel, und Osirus
+                      antwortet zuerst über ihn.
+                    </p>
+                  </div>
+                  <OwnKeys
+                    allowed
+                    keys={[
+                      {
+                        provider: "own-openai",
+                        label: "OpenAI",
+                        last4: "A1b2",
+                        createdAt: "2026-01-01T08:00:00.000Z",
+                        verifiedAt: "2026-01-01T08:00:00.000Z",
+                        lastUsedAt: null,
+                      },
+                    ]}
+                  />
+                </section>
+              </div>
+            </div>
           </PageFrame>
         </AppShell>
       );

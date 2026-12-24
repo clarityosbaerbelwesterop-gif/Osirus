@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { poolKey } from "./platform-keys";
 
 const schema = z.object({
   NODE_ENV: z
@@ -184,7 +185,16 @@ export const unoRouterOnly = () =>
     process.env.UNOROUTER_API_KEY,
   ].some(Boolean);
 
-const unlessUnoRouterOnly = (keys: string[]) => (unoRouterOnly() ? [] : keys);
+/**
+ * The keys of another service for the older client: the owner's pool key in
+ * place of the environment's (platform-keys.ts), none while UnoRouter is the
+ * only source.
+ */
+const unlessUnoRouterOnly = (keys: string[], service: string) => {
+  if (unoRouterOnly()) return [];
+  const pooled = poolKey(service);
+  return pooled ? [pooled] : keys;
+};
 
 export const nvidiaKeys = () =>
   unlessUnoRouterOnly(
@@ -201,6 +211,7 @@ export const nvidiaKeys = () =>
       (value, idx, arr): value is string =>
         Boolean(value) && arr.indexOf(value) === idx,
     ),
+    "nvidia",
   );
 
 export const openRouterKeys = () =>
@@ -209,6 +220,7 @@ export const openRouterKeys = () =>
       (value, idx, arr): value is string =>
         Boolean(value) && arr.indexOf(value) === idx,
     ),
+    "openrouter",
   );
 
 export const bytezKeys = () =>
@@ -217,11 +229,17 @@ export const bytezKeys = () =>
       (value, idx, arr): value is string =>
         Boolean(value) && arr.indexOf(value) === idx,
     ),
+    "bytez",
   );
 
-export const serverKeys = () =>
-  [
-    env.UNOROUTER_API_KEY_1,
-    env.UNOROUTER_API_KEY_2,
-    env.UNOROUTER_API_KEY_3,
-  ].filter((value): value is string => Boolean(value));
+/** UnoRouter's keys: the owner's pool key, else the environment's. */
+export const serverKeys = () => {
+  const pooled = poolKey("unorouter");
+  return pooled
+    ? [pooled]
+    : [
+        env.UNOROUTER_API_KEY_1,
+        env.UNOROUTER_API_KEY_2,
+        env.UNOROUTER_API_KEY_3,
+      ].filter((value): value is string => Boolean(value));
+};

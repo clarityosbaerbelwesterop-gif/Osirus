@@ -72,7 +72,7 @@ export async function engineWorkspace(userId: string) {
  * the relay can call itself: a person's own key answers in its own path.
  */
 export async function relayChain(provider: ModelProvider, role: ModelRole) {
-  const { isOwnProviderId, parseModelRef, providerById } =
+  const { parseModelRef, providerById } =
     await import("@/lib/gateway/providers");
   const refs = provider.modelChain
     ? await provider.modelChain(role).catch(() => [] as string[])
@@ -80,11 +80,9 @@ export async function relayChain(provider: ModelProvider, role: ModelRole) {
   return [...new Set(refs)]
     .filter((ref) => {
       const parsed = parseModelRef(ref);
-      return Boolean(
-        parsed &&
-        !isOwnProviderId(parsed.provider) &&
-        providerById(parsed.provider),
-      );
+      // A model on the person's own key stays in the chain where the run
+      // has that key at hand (withRunOwnKeys): the engine works on it too.
+      return Boolean(parsed && providerById(parsed.provider));
     })
     .slice(0, 16);
 }

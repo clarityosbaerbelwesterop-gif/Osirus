@@ -1,6 +1,12 @@
 import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
 import { relayChat, type RelayCallRecord } from "@/lib/engine/relay";
+import { ownProviderSpecs, touchOwnKey } from "@/lib/byok/store";
 import { isOwnerUser } from "@/lib/gateway/owners";
+import {
+  isOwnProviderId,
+  parseModelRef,
+  withOwnProviders,
+} from "@/lib/gateway/providers";
 import { verifyRelayToken, type RelayGrant } from "@/lib/engine/relay-token";
 import { RuntimeRepository } from "@/lib/runtime/repository";
 
@@ -45,7 +51,15 @@ async function recordCall(
       cachedInputTokens: call.usage.cachedInputTokens ?? 0,
     },
   });
+  const provider = serviceOfRef(call.ref);
+  if (call.status === "completed" && isOwnProviderId(provider))
+    await touchOwnKey(
+      { userId: grant.userId, workspaceId: grant.workspaceId },
+      provider,
+    );
 }
+
+const serviceOfRef = (ref: string) => parseModelRef(ref)?.provider ?? "";
 
 export async function POST(request: Request) {
   const header = request.headers.get("authorization") ?? "";
@@ -65,7 +79,14 @@ export async function POST(request: Request) {
   // other call of the person's (billing/enforce.ts). Owners are not
   // metered. A budget that cannot be read refuses (the engine retries a
   // 503), as the runtime's own guard does.
-  if (quotaEnforced() && !(await isOwnerUser(grant.userId))) {
+  // A run pinned to the person's own key (bring your own key) is billed by
+  // their provider and spends none of their budget here. A run that can
+  // still fall back to Osirus's models is metered like any other.
+  const ownRefs = grant.chain.filter((ref) =>
+    isOwnProviderId(serviceOfRef(ref)),
+  );
+  const onOwnKeyOnly = ownRefs.length === grant.chain.length;
+  if (!onOwnKeyOnly && quotaEnforced() && !(await isOwnerUser(grant.userId))) {
     const status = await quotaStatusFor(grant.userId).catch(() => null);
     if (!status)
       return refused(503, "quota_unknown", "The usage budget is unavailable.");
@@ -86,7 +107,17 @@ export async function POST(request: Request) {
   }
   if (!body || typeof body !== "object" || Array.isArray(body))
     return refused(400, "invalid_request", "The body must be an object.");
-  return relayChat(grant, body as Record<string, unknown>, request.signal, {
-    record: (call) => recordCall(repository, grant, call),
-  });
+  // The person's keys are opened only for a run that names one, and only
+  // for this call: the engine in the sandbox never sees them.
+  const own = ownRefs.length
+    ? await ownProviderSpecs({
+        userId: grant.userId,
+        workspaceId: grant.workspaceId,
+      }).catch(() => [])
+    : [];
+  return withOwnProviders(own, () =>
+    relayChat(grant, body as Record<string, unknown>, request.signal, {
+      record: (call) => recordCall(repository, grant, call),
+    }),
+  );
 }

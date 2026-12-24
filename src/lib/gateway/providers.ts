@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { env, unoRouterOnly } from "@/lib/env";
+import { poolKey } from "@/lib/platform-keys";
 
 // The model gateway: every OpenAI-compatible provider whose key is set.
 // A provider without a key is not offered anywhere -- no placeholders.
@@ -215,7 +216,7 @@ function paidProvider(id: ProviderId) {
     .includes(id);
 }
 
-function spec(
+function build(
   id: ProviderId,
   base: string | undefined,
   keys: string[],
@@ -234,9 +235,24 @@ function spec(
   };
 }
 
-/** Every provider with at least one key, in display order. */
-export function configuredProviders(): ProviderSpec[] {
-  const all = [
+/** The platform's own services: every provider that is not a person's key. */
+export type PlatformProviderId = Exclude<ProviderId, OwnProviderId>;
+
+export const PLATFORM_PROVIDER_IDS = PROVIDER_IDS.filter(
+  (id): id is PlatformProviderId => !isOwnProviderId(id),
+);
+
+/** Every service's spec, with the keys `keysFor` gives it. */
+function specs(
+  keysFor: (id: PlatformProviderId, fromEnvironment: string[]) => string[],
+): Array<ProviderSpec | null> {
+  const spec = (
+    id: PlatformProviderId,
+    base: string | undefined,
+    keys: string[],
+    extra: Partial<ProviderSpec> = {},
+  ) => build(id, base, keysFor(id, keys), extra);
+  return [
     spec(
       "openrouter",
       env.OPENROUTER_BASE_URL ?? process.env.OPENROUTER_BASE_URL,
@@ -325,10 +341,34 @@ export function configuredProviders(): ProviderSpec[] {
       { freeByDefault: !paidProvider("cerebras") },
     ),
   ];
+}
+
+/**
+ * Every provider with at least one key, in display order. A key the owner
+ * saved in the product (platform-keys.ts) stands in place of the
+ * environment's keys for its service.
+ */
+export function configuredProviders(): ProviderSpec[] {
+  const all = specs((id, fromEnvironment) => {
+    const pooled = poolKey(id);
+    return pooled ? [pooled] : fromEnvironment;
+  });
   const only = unoRouterOnly();
   return all.filter(
     (provider): provider is ProviderSpec =>
       provider !== null && (!only || provider.id === "unorouter"),
+  );
+}
+
+/** A service with one given key: to check the key before the pool keeps it. */
+export function platformSpec(
+  id: PlatformProviderId,
+  key: string,
+): ProviderSpec | null {
+  return (
+    specs((candidate) => (candidate === id ? [key] : [])).find(
+      (spec) => spec?.id === id,
+    ) ?? null
   );
 }
 

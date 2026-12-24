@@ -1,4 +1,5 @@
 import { env } from "@/lib/env";
+import { poolKey, UNOROUTER_ACCESS } from "@/lib/platform-keys";
 import { providerById } from "./providers";
 
 // The OpenRouter credit every paid answer draws from (owner's decision
@@ -166,7 +167,9 @@ export const UNOROUTER_QUOTA_PER_USD = 500_000;
  */
 function unoRouterAccount() {
   const token =
-    process.env.UNOROUTER_ACCESS_TOKEN?.trim() || env.UNOROUTER_ACCESS_TOKEN;
+    poolKey(UNOROUTER_ACCESS) ||
+    process.env.UNOROUTER_ACCESS_TOKEN?.trim() ||
+    env.UNOROUTER_ACCESS_TOKEN;
   const spec = providerById("unorouter");
   if (!token || !spec) return null;
   try {

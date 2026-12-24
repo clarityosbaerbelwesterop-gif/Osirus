@@ -19,6 +19,7 @@ import { UnoRouterProvider } from "../models/unorouter";
 import type { ModelProvider } from "../models/provider";
 import { codeModeProviderOptions } from "../gateway/code-modes";
 import { GatewayProvider } from "../gateway/provider";
+import { onOwnKey } from "../byok/messages";
 import { withRunOwnKeys } from "../byok/store";
 import { isGatewayRef } from "../gateway/providers";
 import { unoRouterOnly } from "../env";
@@ -427,6 +428,19 @@ async function executeStage(
     guard.stop();
   }
   const workedMs = Date.now() - startedAt;
+
+  // The run's model is on the person's own key (bring your own key): a
+  // refusal by their provider is theirs to fix, and the record says so. The
+  // screen reads this class (ui/labels.ts) instead of blaming the operator.
+  if (
+    outcome.kind === "FAILED" &&
+    onOwnKey(pinnedModel) &&
+    outcome.failureClass.startsWith("provider_")
+  )
+    outcome = {
+      ...outcome,
+      failureClass: `own_key_${outcome.failureClass.slice("provider_".length)}`,
+    };
 
   // Production 2026-11-25: a free-plan run ended "stage_failed" in 9 s and
   // nothing said why; its rows went with the deleted test account. A failed

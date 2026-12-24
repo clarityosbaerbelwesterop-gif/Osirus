@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, KeyRound, Trash2 } from "lucide-react";
+import { Check, ExternalLink, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { RelativeTime } from "../ui/relative-time";
 
@@ -17,16 +17,43 @@ export type OwnKeyView = {
   lastUsedAt: string | null;
 };
 
-const PROVIDERS: Array<{ id: string; label: string; hint: string }> = [
+const PROVIDERS: Array<{
+  id: string;
+  label: string;
+  hint: string;
+  /** Where the person creates a key. */
+  console: string;
+}> = [
   {
     id: "own-openrouter",
     label: "OpenRouter",
     hint: "Ein Schlüssel für Claude, GPT, Gemini, Grok und viele mehr.",
+    console: "https://openrouter.ai/settings/keys",
   },
-  { id: "own-anthropic", label: "Anthropic", hint: "Claude-Modelle." },
-  { id: "own-openai", label: "OpenAI", hint: "GPT-Modelle." },
-  { id: "own-xai", label: "xAI", hint: "Grok-Modelle." },
-  { id: "own-google", label: "Google", hint: "Gemini-Modelle." },
+  {
+    id: "own-anthropic",
+    label: "Anthropic",
+    hint: "Claude-Modelle.",
+    console: "https://console.anthropic.com/settings/keys",
+  },
+  {
+    id: "own-openai",
+    label: "OpenAI",
+    hint: "GPT-Modelle.",
+    console: "https://platform.openai.com/api-keys",
+  },
+  {
+    id: "own-xai",
+    label: "xAI",
+    hint: "Grok-Modelle.",
+    console: "https://console.x.ai",
+  },
+  {
+    id: "own-google",
+    label: "Google",
+    hint: "Gemini-Modelle.",
+    console: "https://aistudio.google.com/apikey",
+  },
 ];
 
 export function OwnKeys(props: { keys: OwnKeyView[]; allowed: boolean }) {
@@ -122,6 +149,15 @@ export function OwnKeys(props: { keys: OwnKeyView[]; allowed: boolean }) {
                 <div>
                   <strong>{provider.label}</strong>
                   <span className="own-key-hint">{provider.hint}</span>
+                  <a
+                    className="own-key-link"
+                    href={provider.console}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Schlüssel holen
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
                 </div>
                 {saved ? (
                   <span className="own-key-saved">

@@ -39,7 +39,8 @@ export type SecretPurpose =
   | "mcp-oauth"
   | "mcp-oauth-flow"
   | "webhook"
-  | "provider-key";
+  | "provider-key"
+  | "platform-key";
 
 export type SecretContext = { purpose: SecretPurpose; workspaceId: string };
 

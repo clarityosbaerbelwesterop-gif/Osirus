@@ -22,6 +22,8 @@ type Source = {
   table: string;
   column: string;
   purpose: (row: Record<string, unknown>) => SecretPurpose | null;
+  /** For rows that belong to no workspace: what stands in its place. */
+  workspace?: string;
 };
 
 const PLATFORM = new Set(["github", "vercel", "neon", "supabase"]);
@@ -66,6 +68,14 @@ const SOURCES: Source[] = [
     table: "provider_keys",
     column: "key_sealed",
     purpose: () => "provider-key",
+  },
+  {
+    // The owner's key pool (migration 048).
+    name: "platformKeys",
+    table: "platform_keys",
+    column: "key_sealed",
+    purpose: () => "platform-key",
+    workspace: "platform",
   },
 ];
 
@@ -131,7 +141,7 @@ export async function resealLegacySecrets() {
       const sealed = String(row[source.column] ?? "");
       if (!sealed || !needsReseal(sealed)) continue;
       const purpose = source.purpose(row);
-      const workspaceId = String(row.workspace_id ?? "");
+      const workspaceId = source.workspace ?? String(row.workspace_id ?? "");
       if (!purpose || !workspaceId) continue;
       const context = { purpose, workspaceId };
       let plaintext: string;

@@ -1,6 +1,7 @@
+import { currentServerKeys } from "@/lib/gateway/platform-key-store";
 import { after } from "next/server";
 import { z } from "zod";
-import { env, serverKeys } from "@/lib/env";
+import { env } from "@/lib/env";
 import { guardAction, guardWrite, json } from "@/lib/product/api";
 import { acceptBotName } from "@/lib/agents/bot-name";
 import {
@@ -65,7 +66,7 @@ export async function PATCH(
       listNvidiaTopModels(),
       listKeyModels({
         baseUrl: env.UNOROUTER_BASE_URL,
-        keys: serverKeys(),
+        keys: await currentServerKeys(),
       }),
     ]);
     const allowed = [

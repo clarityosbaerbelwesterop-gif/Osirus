@@ -19,7 +19,9 @@ import {
   spentForMs,
   untilUtcMidnight,
 } from "./limits";
+import { poolKey, poolVersion, resetPool } from "@/lib/platform-keys";
 import { currentRef, UNOROUTER_FAST, UNOROUTER_TOP } from "./model-source";
+import { keysReady } from "./platform-key-store";
 import { resetUnoRouterLanes } from "./unorouter-lanes";
 import {
   configuredProviders,
@@ -563,6 +565,8 @@ export async function listGatewayModels(options?: {
 }): Promise<{ models: GatewayModel[]; providers: ProviderStatus[] }> {
   const now = options?.now ?? Date.now();
   const fetchImpl = options?.fetchImpl ?? fetch;
+  await keysReady();
+  forgetAfterPoolChange();
   const providers = configuredProviders();
   // OpenRouter's balance (provider-credit.ts): a top-up offers the paid
   // models again, an empty balance withdraws them. Read every ten minutes
@@ -717,6 +721,9 @@ function noCredit(provider: ProviderId, now: number) {
     // The sync's flag was measured on the keys before the switch.
     if (unoRouterOnly()) return false;
   }
+  // The sync's flag was measured on the environment's key, not on the one
+  // the owner saved in the product since.
+  if (poolKey(provider)) return false;
   const measured =
     env.OSIRUS_UNFUNDED_PROVIDERS ?? process.env.OSIRUS_UNFUNDED_PROVIDERS;
   return Boolean(
@@ -806,6 +813,25 @@ export function resetGatewayModelCache() {
   unfunded.clear();
   resetProviderCredit();
   resetUnoRouterLanes();
+  resetPool();
+  seenPool = poolVersion();
+}
+
+let seenPool = poolVersion();
+
+/**
+ * A key the owner saved or removed changes what a service lists and whether
+ * it pays: its list, an "empty balance" and a "refused key" belonged to the
+ * key before.
+ */
+function forgetAfterPoolChange() {
+  if (seenPool === poolVersion()) return;
+  seenPool = poolVersion();
+  cache.clear();
+  inflight.clear();
+  unfunded.clear();
+  rejected.clear();
+  resetProviderCredit();
 }
 
 /**

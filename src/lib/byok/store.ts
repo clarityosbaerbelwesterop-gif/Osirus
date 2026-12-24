@@ -218,10 +218,7 @@ export async function withRunOwnKeys<T>(
 }
 
 /** Notes that the person's key answered, for "zuletzt genutzt". */
-export async function touchOwnKey(
-  identity: ProductIdentity,
-  provider: OwnProviderId,
-) {
+export async function touchOwnKey(identity: KeyOwner, provider: OwnProviderId) {
   await queryAs(
     identity.userId,
     `update osirus.provider_keys set last_used_at = now()

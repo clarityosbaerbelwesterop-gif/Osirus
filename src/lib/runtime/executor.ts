@@ -30,7 +30,7 @@ import { reportRun } from "../coding/report-run";
 import { abortLocalRun, registerRunController } from "./cancellation";
 import { abortReason, isPauseAbort } from "./pause";
 import { persistGraph, setBudget } from "./dispatch";
-import { publicRuntimeErrorMessage, runtimeErrorCode } from "./errors";
+import { runFailureMessage, runtimeErrorCode } from "./errors";
 import { RuntimeRepository } from "./repository";
 import { capabilitiesFor, routeObjective, type RoutingMode } from "./router-v2";
 import { isTerminalRunStatus } from "./state-machine";
@@ -696,7 +696,7 @@ export async function executeRuntimeRun(input: {
       } else {
         const failure = {
           errorCode: runtimeErrorCode(error),
-          errorMessage: publicRuntimeErrorMessage(error),
+          errorMessage: runFailureMessage(error, input.pinnedModel),
         };
         await reportRun(repository, input.runId, {
           outcome: "failed",
@@ -709,7 +709,7 @@ export async function executeRuntimeRun(input: {
         await input.emit({
           kind: "error",
           runId: input.runId,
-          message: publicRuntimeErrorMessage(error),
+          message: runFailureMessage(error, input.pinnedModel),
         });
       }
     }

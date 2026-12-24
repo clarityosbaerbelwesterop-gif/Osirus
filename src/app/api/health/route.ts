@@ -1,6 +1,7 @@
+import { currentServerKeys } from "@/lib/gateway/platform-key-store";
 import { authConfigured } from "@/lib/auth/server";
 import { db } from "@/lib/db/client";
-import { env, serverKeys } from "@/lib/env";
+import { env } from "@/lib/env";
 import { logger } from "@/lib/telemetry/logger";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,9 @@ export async function GET(request: Request) {
 
   // Configuration only (M49: free-model-first, so no model role is
   // required). Not a readiness probe: see /api/readiness for evidence.
-  const provider = Boolean(env.UNOROUTER_BASE_URL && serverKeys().length > 0);
+  const provider = Boolean(
+    env.UNOROUTER_BASE_URL && (await currentServerKeys()).length > 0,
+  );
   // Reported, not gated. Hosted execution being unconfigured is a capability
   // the deployment lacks, not a fault: runs still work, and anything needing
   // execution comes back unverified rather than claiming it ran. Folding it

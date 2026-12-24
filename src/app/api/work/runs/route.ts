@@ -1,3 +1,4 @@
+import { currentServerKeys } from "@/lib/gateway/platform-key-store";
 import { z } from "zod";
 import {
   assertFreePlanAllowed,
@@ -5,7 +6,7 @@ import {
   quotaStatusFor,
 } from "@/lib/billing/enforce";
 import { serializeQuota } from "@/lib/billing/quota";
-import { env, serverKeys } from "@/lib/env";
+import { env } from "@/lib/env";
 import { guardWrite, json } from "@/lib/product/api";
 import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
 import { completePinned } from "@/lib/models/pinned-call";
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
   const [keyModels, nvidiaModels] = await Promise.all([
     listKeyModels({
       baseUrl: env.UNOROUTER_BASE_URL,
-      keys: serverKeys(),
+      keys: await currentServerKeys(),
     }),
     listNvidiaTopModels(),
   ]);

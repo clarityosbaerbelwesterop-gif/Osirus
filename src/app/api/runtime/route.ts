@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
 import { bootstrapProductIdentity } from "@/lib/auth/bootstrap";
 import { executeRuntimeRun } from "@/lib/runtime/executor";
-import { publicRuntimeErrorMessage } from "@/lib/runtime/errors";
+import { runFailureMessage } from "@/lib/runtime/errors";
 import { encodeSse, keepAlive } from "@/lib/runtime/sse";
 import { runtimeStartSchema, startProductRun } from "@/lib/runtime/start";
 import type { RuntimePacket } from "@/lib/runtime/types";
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
             emit({
               kind: "error",
               runId: prepared.runId,
-              message: publicRuntimeErrorMessage(error),
+              message: runFailureMessage(error, pinnedModel),
             });
           })
           .finally(() => {
@@ -162,7 +162,7 @@ export async function POST(request: Request) {
           emit({
             kind: "error",
             runId: prepared.runId,
-            message: publicRuntimeErrorMessage(error),
+            message: runFailureMessage(error, pinnedModel),
           });
         })
         .finally(() => {

@@ -30,6 +30,7 @@ import {
   type Channel,
 } from "@/lib/models/unorouter-channels";
 import { currentRef } from "@/lib/gateway/model-source";
+import { keysReady } from "@/lib/gateway/platform-key-store";
 import { channelHeader, channelsFor } from "@/lib/gateway/unorouter-lanes";
 import {
   classifyFailure,
@@ -178,8 +179,8 @@ export function relayCandidates(
   const usable = chain.filter((ref) => {
     const parsed = parseModelRef(ref);
     if (!parsed) return false;
-    // A person's own key answers in its own path; the relay holds none.
-    if (isOwnProviderId(parsed.provider)) return false;
+    // A model on the person's own key is asked only where the route put
+    // that key at hand (withOwnProviders); the relay itself holds none.
     if (!providerById(parsed.provider)) return false;
     if (parsed.provider === "unorouter" && !unoRouterMayCarry(parsed.model))
       return false;
@@ -374,6 +375,7 @@ export async function relayChat(
   deps: RelayDeps,
 ): Promise<Response> {
   const fetchImpl = deps.fetchImpl ?? fetch;
+  await keysReady();
   const now = deps.now ?? Date.now;
   if (!Array.isArray(body.messages) || body.messages.length === 0)
     return openAiError(400, "invalid_request", "messages are required");
@@ -404,7 +406,12 @@ export async function relayChat(
           model,
           status,
           usage,
-          costUsd: model ? callCostUsd(model, usage) : (usage.costUsd ?? 0),
+          // The person's own key: their provider bills them, Osirus nothing.
+          costUsd: isOwnProviderId(provider.id)
+            ? 0
+            : model
+              ? callCostUsd(model, usage)
+              : (usage.costUsd ?? 0),
           latencyMs: now() - started,
           errorCode,
         })
