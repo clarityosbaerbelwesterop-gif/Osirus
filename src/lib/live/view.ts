@@ -107,11 +107,13 @@ export type StartRefusal = {
   message: string;
   /** Set when a session is already open. */
   session?: LiveView;
+  /** When the next demo can start, as an ISO time. */
+  again?: string;
+  quota?: unknown;
 };
 
 /** The answer to a click or key of the person who holds the controls. */
 export type InputAnswer = {
-  /** Null: nothing has changed on the screen. */
   frame: Frame | null;
   /** The page asks something in a window of its own. */
   asked: string | null;

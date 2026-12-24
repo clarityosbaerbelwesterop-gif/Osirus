@@ -592,7 +592,7 @@ async function settle(limit,least=50){
   const start=performance.now();
   await sleep(least);
   // What the person approved may take a moment to leave the page.
-  while(turn.allow&&!turn.sent&&page&&!opening.has(page)&&performance.now()-start<2000&&heard<=word)await sleep(16);
+  while(turn.allow&&!turn.sent&&!turn.asked&&page&&!opening.has(page)&&performance.now()-start<1500&&heard<=word)await sleep(16);
   while(page&&opening.has(page)&&performance.now()-start<13000&&heard<=word)await sleep(16);
   const from=performance.now();
   while(performance.now()-from<limit&&heard<=word){

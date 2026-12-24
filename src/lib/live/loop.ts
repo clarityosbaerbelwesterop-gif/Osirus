@@ -421,6 +421,7 @@ class Run {
     this.deps.emit({ type: "act", id: act, ...deal.move });
 
     const before = this.seen;
+    const started = Date.now();
     let reply: Reply;
     try {
       reply = await this.order(deal.command, {
@@ -431,6 +432,13 @@ class Run {
       if (!(error instanceof AddressRefused)) throw error;
       return void this.note(`${deal.note}: refused, no public website`);
     }
+    log("live.step", {
+      do: deal.command.do,
+      status: reply.status,
+      ms: Date.now() - started,
+      act: reply.ms?.act ?? 0,
+      show: reply.ms?.show ?? 0,
+    });
     // The person came first: the computer has not done it.
     if (reply.status === "stale") return;
     this.blank = false;

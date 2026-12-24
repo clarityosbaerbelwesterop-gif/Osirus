@@ -25,7 +25,8 @@ import {
   type GatewayMessage,
   type StreamOptions,
 } from "../gateway/stream";
-import { readStructured } from "../gateway/structured";
+import { jsonObjectCandidates } from "../gateway/json";
+import { JSON_REPAIR, readStructured } from "../gateway/structured";
 import {
   callCostUsd,
   estimateTokens,
@@ -41,7 +42,12 @@ const TYPICAL = { inputTokens: 4_500, outputTokens: 120 };
 /** A session on the plan's budget must last this many steps. */
 const STEPS_IN_BUDGET = 25;
 
-export type LiveModels = { own: ProviderSpec[]; models: GatewayModel[] };
+export type LiveModels = {
+  own: ProviderSpec[];
+  models: GatewayModel[];
+  /** The plan's budget is used up: only an own key can go on. */
+  spent: boolean;
+};
 
 /** Slow or dear for what a single step needs. */
 const HEAVY = /opus|astra|fable|(^|[-_.])pro([-_.]|$)|ultra|thinking|deep/i;
@@ -99,6 +105,7 @@ export async function liveModels(
   ];
   return {
     own,
+    spent: !covered,
     models: models.filter(
       (model, at) => models.findIndex((m) => m.ref === model.ref) === at,
     ),
@@ -136,6 +143,30 @@ const size = (messages: readonly GatewayMessage[]) =>
     0,
   );
 
+/**
+ * The one step of an answer. Two different ones are none: the other may be a
+ * step a page has written for the model to repeat.
+ */
+function readStep(text: string, validate: (value: unknown) => Step) {
+  const read = readStructured(text, validate);
+  if (!read.ok) return read;
+  const steps = new Set<string>();
+  for (const candidate of jsonObjectCandidates(text)) {
+    try {
+      steps.add(JSON.stringify(validate(candidate)));
+    } catch {
+      // Not a step at all.
+    }
+  }
+  return steps.size > 1
+    ? {
+        ok: false as const,
+        error: new Error("more than one step"),
+        repair: JSON_REPAIR,
+      }
+    : read;
+}
+
 export type Decide = (
   input: Briefing,
   signal: AbortSignal,
@@ -157,7 +188,9 @@ export function decider(
   const skipped = new Set<string>();
 
   return async (input, signal) => {
-    const { own, models } = await available;
+    const { own, models, spent } = await available;
+    if (!models.length && spent)
+      return { ok: false, code: "quota", message: null, costUsd: 0 };
     let costUsd = 0;
     let last = "unavailable";
     let refused: string | null = null;
@@ -174,6 +207,7 @@ export function decider(
       if (useless.has(model.ref) || skipped.has(model.provider)) continue;
       const mine = isOwnProviderId(model.provider);
       const ask = async (turns: GatewayMessage[]) => {
+        signal.throwIfAborted();
         const started = Date.now();
         const options: StreamOptions = {
           ref: model.ref,
@@ -207,9 +241,9 @@ export function decider(
       };
       try {
         const text = await ask(messages);
-        let read = readStructured(text, validate);
+        let read = readStep(text, validate);
         if (!read.ok) {
-          read = readStructured(
+          read = readStep(
             await ask([
               ...messages,
               { role: "assistant", content: text.slice(0, 2_000) || "-" },
