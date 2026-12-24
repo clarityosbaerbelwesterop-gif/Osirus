@@ -9,12 +9,19 @@ import {
   Square,
   Undo2,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Route } from "next";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { PersonInput } from "@/lib/live/action";
 import type { LiveView as Session } from "@/lib/live/view";
 import { TopBar } from "../shell/top-bar";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, ButtonLink } from "../ui/button";
 import { Activity, StateBadge } from "./activity";
 import { Box, type Voice } from "./box";
 import {
@@ -124,28 +131,34 @@ function AddressForm({
   );
 }
 
+type Place = { left: number; top: number; width: number; view: string };
+
 /**
- * When something appears beside the picture and it has to make room, it moves
- * there instead of jumping: from where it was, by transform alone.
+ * When a card needs room, the picture moves to its new place instead of
+ * jumping there: from where it was, by transform alone.
  */
 function Settling({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const last = useRef<{ box: DOMRect; view: string } | null>(null);
+  const last = useRef<Place | null>(null);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const now = element.getBoundingClientRect();
-    const view = `${window.innerWidth}x${window.innerHeight}`;
+    // Where the layout has it, whatever movement is still going on.
+    const now: Place = {
+      left: element.offsetLeft,
+      top: element.offsetTop,
+      width: element.offsetWidth,
+      view: `${window.innerWidth}x${window.innerHeight}`,
+    };
     const before = last.current;
-    last.current = { box: now, view };
+    last.current = now;
     // A window that is being resized is followed at once.
-    if (!before || before.view !== view || !now.width) return;
-    const scale = before.box.width / now.width;
-    const left = before.box.left - now.left;
-    const top = before.box.top - now.top;
-    if (Math.abs(scale - 1) < 0.005 && Math.abs(left) + Math.abs(top) < 2)
-      return;
+    if (!before || before.view !== now.view || !now.width) return;
+    const left = before.left - now.left;
+    const top = before.top - now.top;
+    if (Math.abs(before.width - now.width) + Math.abs(left + top) < 3) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const scale = before.width / now.width;
     element.animate(
       [
         { transform: `translate(${left}px, ${top}px) scale(${scale})` },
@@ -269,6 +282,8 @@ export function LiveView({
   const size = { width: session.width, height: session.height };
   const elsewhere = link === "elsewhere" && !over;
   const asks = pending?.type === "approval" ? pending.at : null;
+  // The one demo of the day has run: the next session needs a plan.
+  const used = session.demo && session.endsAt !== null;
   return (
     <div className="ac lv" data-state={state}>
       <TopBar
@@ -287,7 +302,7 @@ export function LiveView({
             style={
               {
                 "--lv-ratio": size.width / size.height,
-              } as React.CSSProperties
+              } as CSSProperties
             }
           >
             <Settling>
@@ -368,7 +383,15 @@ export function LiveView({
             />
           )}
           <div className="lv-controls">
-            {over || state === "done" ? (
+            {(over || state === "done") && used ? (
+              <ButtonLink
+                size="lg"
+                variant="primary"
+                href={"/app/settings#plan-heading" as Route}
+              >
+                Pläne ansehen
+              </ButtonLink>
+            ) : over || state === "done" ? (
               <Button
                 size="lg"
                 variant="primary"

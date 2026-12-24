@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PersonInput } from "@/lib/live/action";
 import type { Frame, InputAnswer, LiveView as Session } from "@/lib/live/view";
 import { useVoice } from "../bots/use-voice";
@@ -155,40 +148,44 @@ export function LiveScreen({
     if (id) void ask(`/${id}/stop`, {}, "stop");
   }, [ask, id]);
 
-  const hand = useMemo(
-    () =>
-      createHand(async (input: PersonInput) => {
-        if (!id) return false;
-        const answer = await post<InputAnswer>(`/${id}/input`, {
-          input,
-          known: latest.current.screen.frame?.hash,
-        });
-        if (!answer.ok) {
-          // The controls are no longer in this hand: the stream says why.
-          if (![409, 410].includes(answer.status)) setNotice(answer.message);
-          return false;
-        }
-        const { frame, asked, choices, problem } = answer.body;
-        if (frame) dispatch({ type: "frame", frame });
-        setNotice(problem);
-        setAside(
-          asked
-            ? { type: "question", text: asked, input }
-            : choices?.length && input.do === "click"
-              ? {
-                  type: "choices",
-                  options: choices,
-                  at: { x: input.x, y: input.y },
-                }
-              : null,
-        );
-        return !asked && !choices && !problem;
-      }),
-    [id],
-  );
+  const hand = useRef<ReturnType<typeof createHand> | null>(null);
   useEffect(() => {
-    if (state !== "person") hand.clear();
-  }, [state, hand]);
+    if (!id) return;
+    const mine = createHand(async (input: PersonInput) => {
+      const answer = await post<InputAnswer>(`/${id}/input`, {
+        input,
+        known: latest.current.screen.frame?.hash,
+      });
+      if (!answer.ok) {
+        // The controls are no longer in this hand: the stream says why.
+        if (![409, 410].includes(answer.status)) setNotice(answer.message);
+        return false;
+      }
+      const { frame, asked, choices, problem } = answer.body;
+      if (frame) dispatch({ type: "frame", frame });
+      setNotice(problem);
+      setAside(
+        asked
+          ? { type: "question", text: asked, input }
+          : choices?.length && input.do === "click"
+            ? {
+                type: "choices",
+                options: choices,
+                at: { x: input.x, y: input.y },
+              }
+            : null,
+      );
+      return !asked && !choices && !problem;
+    });
+    hand.current = mine;
+    return () => {
+      mine.clear();
+      hand.current = null;
+    };
+  }, [id]);
+  useEffect(() => {
+    if (state !== "person") hand.current?.clear();
+  }, [state]);
 
   const heard = useCallback(
     (words: string, final: boolean) => {
@@ -232,25 +229,30 @@ export function LiveScreen({
     retry: (pending) => void ask(`/${id}/say`, { retry: pending }, "decision"),
     input: (input) => {
       setAside(null);
-      hand.push(input);
+      hand.current?.push(input);
     },
     answer: (question, answer) => {
       setAside(null);
       if (question.type === "choices") {
         if (typeof answer === "string")
-          hand.push({ do: "select", ...question.at, option: answer });
+          hand.current?.push({ do: "select", ...question.at, option: answer });
       } else if (answer === true) {
         const { input, text } = question;
         const before = "accept" in input ? (input.accept ?? []) : [];
         if (input.do === "click" || input.do === "key" || input.do === "select")
-          hand.push({ ...input, accept: [...before, text].slice(-5) });
+          hand.current?.push({ ...input, accept: [...before, text].slice(-5) });
       }
     },
-    fresh: () => {
+    fresh: async () => {
       speech.stopListening();
       setAside(null);
       setNotice(null);
-      if (id && !over) void post(`/${id}/stop`, {});
+      if (id && !over) {
+        // One computer at a time: the old one goes before a new one starts.
+        setBusy("stop");
+        await post(`/${id}/stop`, {});
+        setBusy(null);
+      }
       dispatch({ type: "clear" });
     },
     resume: () => setTurn((now) => now + 1),

@@ -10,6 +10,7 @@ import {
   Code2,
   Inbox,
   MessageSquare,
+  MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -55,6 +56,7 @@ const SURFACES: NavItem[] = [
   { href: "/app" as Route, label: "Agents", icon: MessageSquare },
   { href: "/app/coding" as Route, label: "Code", icon: Code2 },
   { href: "/app/agents" as Route, label: "Bots", icon: Bot },
+  { href: "/app/live" as Route, label: "Live", icon: MonitorPlay },
 ];
 
 // The workspace tools sit below the history, compact, so the conversations

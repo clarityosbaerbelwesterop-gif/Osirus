@@ -14,7 +14,7 @@ export type LiveAccess = {
   minutes: number;
   /** The demo is used: when the next one can start, "Freitag, 14:30". */
   again: string | null;
-  /** One of the person's own keys does the thinking. */
+  /** The person has saved a key of their own provider. */
   ownKey: boolean;
 };
 
@@ -113,15 +113,26 @@ export function Start({
                 ? `Deine nächste Demo von Osirus Live geht ab ${access.again} Uhr. `
                 : `Osirus Live zum Ausprobieren: eine Sitzung in 24 Stunden, bis zu ${access.steps} Schritte in ${access.minutes} Minuten. `}
               In den bezahlten Plänen startest du, sooft du willst.{" "}
-              <Link href={"/app/settings" as Route}>Pläne ansehen</Link>
+              <Link href={"/app/settings#plan-heading" as Route}>
+                Pläne ansehen
+              </Link>
             </p>
           </div>
-        ) : access.ownKey ? (
+        ) : (
           <p className="lv-own subtle">
-            Osirus denkt hier mit deinem eigenen Schlüssel. Das Budget deines
-            Plans bleibt unberührt.
+            {access.ownKey ? (
+              "Dein eigener Schlüssel kommt zuerst. Was über ihn läuft, zählt nicht zum Budget deines Plans."
+            ) : (
+              <>
+                Mit einem eigenen Schlüssel zählt Osirus Live nicht zum Budget
+                deines Plans.{" "}
+                <Link href={"/app/settings/keys" as Route}>
+                  Schlüssel hinterlegen
+                </Link>
+              </>
+            )}
           </p>
-        ) : null}
+        )}
       </section>
     </div>
   );

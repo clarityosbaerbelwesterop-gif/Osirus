@@ -108,12 +108,13 @@ export function Activity({ screen }: { screen: Screen }) {
         ) : null}
       </p>
       {earlier.length ? (
-        <details className="lv-past" open>
-          <summary>Bisher ({earlier.length})</summary>
-          <ol className="lv-log" reversed>
+        <section className="lv-past" aria-label="Bisherige Schritte">
+          <h2 className="overline">Bisher</h2>
+          {/* It scrolls, so the keyboard must reach it. */}
+          <ol className="lv-log" reversed tabIndex={0}>
             {earlier.map((line, at) => (
               <li
-                key={log.length - at}
+                key={earlier.length - at}
                 className={cx(
                   "wrap-anywhere",
                   line.by === "person" && "lv-log-person",
@@ -123,7 +124,7 @@ export function Activity({ screen }: { screen: Screen }) {
               </li>
             ))}
           </ol>
-        </details>
+        </section>
       ) : null}
       <p className="lv-meter subtle tabular">
         {session.steps} von {session.maxSteps} Schritten
