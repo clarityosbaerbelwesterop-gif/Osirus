@@ -25,7 +25,7 @@ import {
 } from "./routing";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { isOwnProviderId, withOwnProviders } from "./providers";
-import { completeBot } from "./bot-request";
+import { completeBot, completeOnOwnKey } from "./bot-request";
 import { type GatewayMessage } from "./stream";
 import { callCostUsd, estimateTokens, recordGatewayCall } from "./usage";
 
@@ -133,6 +133,8 @@ export async function botAnswer(input: {
   sessionId?: string | null;
   /** A model too dear for this is left out, then a smaller class answers. */
   ceiling?: AnswerCeiling;
+  /** With the plan's quota used up: the person's own keys, nothing else. */
+  ownKeysOnly?: boolean;
   onCall?: (use: CallUse) => void;
 }): Promise<{ text: string; modelName: string } | { error: string }> {
   const access =
@@ -142,7 +144,7 @@ export async function botAnswer(input: {
       email: input.user.email,
       emailVerified: input.user.emailVerified,
     }));
-  if (access.quota && !access.quota.allowed)
+  if (!input.ownKeysOnly && access.quota && !access.quota.allowed)
     return { error: "quota_exhausted" };
   const { own, tier, candidates, onTier } = await answerModels({
     identity: input.identity,
@@ -168,15 +170,19 @@ export async function botAnswer(input: {
   ];
   const { ceiling } = input;
   const chars = messages.reduce((sum, m) => sum + String(m.content).length, 0);
-  const affordable = ceiling
-    ? tiersFrom(tier)
-        .flatMap((wanted) => (wanted === tier ? candidates : onTier(wanted)))
-        .filter(
-          (model, index, all) =>
-            all.findIndex((other) => other.ref === model.ref) === index &&
-            answerRoom(model, chars, ceiling) > 0,
-        )
-    : candidates;
+  const affordable = (
+    ceiling
+      ? tiersFrom(tier)
+          .flatMap((wanted) => (wanted === tier ? candidates : onTier(wanted)))
+          .filter(
+            (model, index, all) =>
+              all.findIndex((other) => other.ref === model.ref) === index &&
+              answerRoom(model, chars, ceiling) > 0,
+          )
+      : candidates
+  ).filter((model) => !input.ownKeysOnly || isOwnProviderId(model.provider));
+  if (input.ownKeysOnly && !affordable.length)
+    return { error: "quota_exhausted" };
   let last = affordable.length ? "provider_error" : "over_ceiling";
   const skipped = new Set<string>();
   for (const model of affordable) {
@@ -184,13 +190,16 @@ export async function botAnswer(input: {
     if (skipped.has(model.provider)) continue;
     const started = Date.now();
     try {
+      const request = {
+        ref: model.ref,
+        messages,
+        signal: input.signal,
+        ...(ceiling ? { maxTokens: answerRoom(model, chars, ceiling) } : {}),
+      };
       const result = await withOwnProviders(own, () =>
-        completeBot(input.identity.userId, {
-          ref: model.ref,
-          messages,
-          signal: input.signal,
-          ...(ceiling ? { maxTokens: answerRoom(model, chars, ceiling) } : {}),
-        }),
+        input.ownKeysOnly
+          ? completeOnOwnKey(request)
+          : completeBot(input.identity.userId, request),
       );
       if (!result.text.trim())
         throw Object.assign(new Error("empty"), { code: "empty_response" });

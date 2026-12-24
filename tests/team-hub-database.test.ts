@@ -11,6 +11,7 @@ import {
 } from "./helpers/pglite";
 import {
   addMember,
+  fullTeam as paidTeam,
   invite,
   join,
   seedPerson,
@@ -34,17 +35,7 @@ afterAll(async () => {
   await db.close();
 });
 
-/** A paid team with a lead, an admin and a member, and someone outside. */
-async function fullTeam(label: string, seats = 5) {
-  const lead = await seedPerson(db, `Lea${label}`);
-  const admin = await seedPerson(db, `Adam${label}`);
-  const member = await seedPerson(db, `Mia${label}`);
-  const stranger = await seedPerson(db, `Sven${label}`);
-  const teamId = await startTeam(db, lead, { seats });
-  await addMember(db, lead, teamId, admin, "admin");
-  await addMember(db, admin, teamId, member);
-  return { lead, admin, member, stranger, teamId };
-}
+const fullTeam = (label: string, seats?: number) => paidTeam(db, label, seats);
 
 const roles = async (teamId: string) =>
   Object.fromEntries(

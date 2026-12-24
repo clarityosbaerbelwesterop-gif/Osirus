@@ -87,7 +87,7 @@ export default async function InboxPage({
       n.kind === "connector_expired"
         ? "/app/connections"
         : n.kind === "team_member" || n.kind === "team_task"
-          ? "/app/team"
+          ? `/app/team${n.teamTaskId ? `/tasks/${n.teamTaskId}` : ""}`
           : (sessionHref(n.sessionId, n.sessionSurface, n.botId) ??
             (n.automationId ? "/app/automations" : null)),
     read: n.read,

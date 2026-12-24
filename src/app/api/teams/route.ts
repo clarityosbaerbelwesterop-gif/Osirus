@@ -1,18 +1,14 @@
 import { z } from "zod";
 import { guardAction, guardWrite, json } from "@/lib/product/api";
 import { callersTeam, managedTeam, refuse } from "@/lib/teams/api";
+import { oneLine } from "@/lib/teams/input";
 import { teamPlansOffered } from "@/lib/teams/order";
 import { createTeam, dissolveTeam, renameTeam } from "@/lib/teams/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const schema = z.object({
-  name: z
-    .string()
-    .transform((value) => value.replace(/\s+/g, " ").trim())
-    .pipe(z.string().min(2).max(80)),
-});
+const schema = z.object({ name: oneLine(2, 80) });
 
 /** Start a team. Whoever starts it leads it and books its seats. */
 export async function POST(request: Request) {

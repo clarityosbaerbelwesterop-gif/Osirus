@@ -1,12 +1,14 @@
 // Dates and counts as the team hub writes them. No server imports.
 
+const BERLIN = "Europe/Berlin";
+
 /** 24. Dezember 2026 */
 export function longDate(iso: string) {
   return new Date(iso).toLocaleDateString("de-DE", {
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: "Europe/Berlin",
+    timeZone: BERLIN,
   });
 }
 
@@ -28,3 +30,38 @@ export function initials(name: string) {
       : [...(words[0] ?? "?")].slice(0, 1).join("");
   return letters.toUpperCase();
 }
+
+/** Today, as the calendar in Germany counts it: 2026-12-24. */
+export const today = (now = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: BERLIN,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+
+// Noon UTC is the same calendar day in Berlin all year.
+const noon = (day: string) => new Date(`${day}T12:00:00Z`);
+
+/** A calendar day in words: 24. Dezember 2026, or without the year when it is this one. */
+export function dayLabel(day: string, now = new Date()) {
+  return noon(day).toLocaleDateString("de-DE", {
+    day: "numeric",
+    month: "long",
+    ...(day.slice(0, 4) === today(now).slice(0, 4)
+      ? {}
+      : { year: "numeric" as const }),
+    timeZone: BERLIN,
+  });
+}
+
+/** 24. Dezember 2026, 14:05 */
+export const momentLabel = (iso: string) =>
+  new Date(iso).toLocaleString("de-DE", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: BERLIN,
+  });

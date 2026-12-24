@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { guardAction, guardWrite, json } from "@/lib/product/api";
 import { ADMINS_ONLY, callersTeam, refuse } from "@/lib/teams/api";
+import { oneLine } from "@/lib/teams/input";
 import { notifyMember } from "@/lib/teams/notify";
 import {
   listMembers,
@@ -21,12 +22,7 @@ const NOT_HERE = () =>
 const schema = z
   .object({
     role: z.enum(GIVEN_ROLES).optional(),
-    jobTitle: z
-      .string()
-      .transform((value) => value.replace(/\s+/g, " ").trim())
-      .pipe(z.string().max(80))
-      .nullable()
-      .optional(),
+    jobTitle: oneLine(0, 80).nullable().optional(),
   })
   .refine((value) => value.role !== undefined || value.jobTitle !== undefined);
 

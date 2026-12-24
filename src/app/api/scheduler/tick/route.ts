@@ -138,6 +138,9 @@ async function tick(request: Request) {
   // message got lost.
   const { armRoutines } = await import("@/lib/agents/routine-wake");
   const routinesArmed = await armRoutines().catch(() => 0);
+  // Likewise the tasks of absent team members, in case the hourly call stops.
+  const { armCovers } = await import("@/lib/teams/cover-wake");
+  await armCovers().catch(() => 0);
 
   // Runs nothing else will close: a plan that died midway, or a run whose
   // stages all settled while its worker went away.

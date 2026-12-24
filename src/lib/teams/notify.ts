@@ -14,6 +14,8 @@ export async function notifyMember(
     title: string;
     body?: string;
     dedupeKey: string;
+    /** The task it is about; the entry opens it. */
+    teamTaskId?: string;
   },
 ): Promise<boolean> {
   const [home] = await querySystem<{

@@ -131,6 +131,18 @@ export async function addMember(
   if (outcome !== "joined") throw new Error(`could not join: ${outcome}`);
 }
 
+/** A paid team with a lead, an admin and a member, and someone outside. */
+export async function fullTeam(db: TestDatabase, label: string, seats = 5) {
+  const lead = await seedPerson(db, `Lea${label}`);
+  const admin = await seedPerson(db, `Adam${label}`);
+  const member = await seedPerson(db, `Mia${label}`);
+  const stranger = await seedPerson(db, `Sven${label}`);
+  const teamId = await startTeam(db, lead, { seats });
+  await addMember(db, lead, teamId, admin, "admin");
+  await addMember(db, admin, teamId, member);
+  return { lead, admin, member, stranger, teamId };
+}
+
 export async function teamRow(db: TestDatabase, teamId: string) {
   const [row] = await db.raw<{
     plan: string | null;
