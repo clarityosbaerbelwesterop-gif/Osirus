@@ -4,6 +4,7 @@ import type { CapacityPriority } from "./capacity";
 import { reportedWaitMs } from "../gateway/limits";
 import { unoRouterNeedsConsent } from "./catalog";
 import { attemptsFor } from "./unorouter-channels";
+import { keysReady } from "../gateway/platform-key-store";
 import { channelHeader, channelsFor } from "../gateway/unorouter-lanes";
 import { FailureReportBuilder, type FailureReport } from "./failure-report";
 import { FREE_MODELS } from "./free";
@@ -752,6 +753,7 @@ export class UnoRouterProvider implements ModelProvider {
    * - 5xx / 408 / network: the next key is tried (provider-side failure).
    */
   private async requestOnce(input: RequestInput & { model: string }) {
+    await keysReady();
     // The gateway's rule (models/catalog.ts) on this older path too: a
     // UnoRouter model whose every channel needs a transfer consent is not
     // asked with a customer's prompt.

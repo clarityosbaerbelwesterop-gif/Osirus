@@ -17,14 +17,13 @@ import { EconomicsPanel } from "@/components/settings/economics-panel";
 import { ModelStatusTable } from "@/components/settings/model-status";
 import { economicsOverview } from "@/lib/billing/economics";
 import { MODEL_SHARE_OF_NET } from "@/lib/billing/config";
-import { ProviderStatusTable } from "@/components/settings/provider-status";
+import { ModelKeys, type ModelKeyRow } from "@/components/settings/model-keys";
+import { listPoolKeys } from "@/lib/gateway/platform-key-store";
+import { unoRouterCreditReadable } from "@/lib/gateway/provider-credit";
+import { UNOROUTER_ACCESS } from "@/lib/platform-keys";
 import { isOwnerEmail } from "@/lib/gateway/access";
 import { listGatewayModels } from "@/lib/gateway/models";
-import {
-  isOwnProviderId,
-  PROVIDER_IDS,
-  providerLabel,
-} from "@/lib/gateway/providers";
+import { PLATFORM_PROVIDER_IDS, providerLabel } from "@/lib/gateway/providers";
 import { AgentBehaviorSettings } from "@/components/settings/agent-behavior";
 import { SecurityEventList } from "@/components/settings/security-events";
 import { PrivacyControls } from "@/components/settings/privacy-controls";
@@ -206,10 +205,11 @@ export default async function SettingsSection({
         );
       }
       const admin = await isOrganizationAdmin(identity);
-      const [roles, listing, economics] = await Promise.all([
+      const [roles, listing, economics, pool] = await Promise.all([
         modelStatus(identity, admin),
         listGatewayModels(),
         economicsOverview().catch(() => null),
+        listPoolKeys().catch(() => []),
       ]);
       const ENV_VARS: Record<string, string> = {
         openrouter: "OPENROUTER_API_KEY",
@@ -217,21 +217,47 @@ export default async function SettingsSection({
         unorouter: "UNOROUTER_API_KEY_1",
         lightning: "LIGHTNING_AI_API_KEY",
         bytez: "BYTEZ_API_KEY",
+        groq: "GROQ_API_KEY",
+        cerebras: "CEREBRAS_API_KEY",
+      };
+      const savedKey = (service: string) => {
+        const row = pool.find((entry) => entry.service === service);
+        return row
+          ? {
+              last4: row.last4,
+              savedAt: row.savedAt,
+              verified: Boolean(row.verifiedAt),
+            }
+          : null;
       };
       // A person's own keys are theirs, not the deployment's.
-      const providerRows = PROVIDER_IDS.filter(
-        (id) => !isOwnProviderId(id),
-      ).map((id) => {
-        const status = listing.providers.find((provider) => provider.id === id);
-        return {
-          id,
-          label: providerLabel(id),
-          envVar: ENV_VARS[id],
-          configured: Boolean(status),
-          ok: Boolean(status?.ok),
-          models: status?.models ?? 0,
-        };
-      });
+      const keyRows: ModelKeyRow[] = [
+        ...PLATFORM_PROVIDER_IDS.map((id) => {
+          const status = listing.providers.find(
+            (provider) => provider.id === id,
+          );
+          const saved = savedKey(id);
+          return {
+            id,
+            label: providerLabel(id),
+            envVar: ENV_VARS[id] ?? null,
+            saved,
+            fromEnvironment: Boolean(status) && !saved,
+            ok: Boolean(status?.ok),
+            models: status ? status.models : null,
+          };
+        }),
+        {
+          id: UNOROUTER_ACCESS,
+          label: "UnoRouter-Kontozugang",
+          envVar: "UNOROUTER_ACCESS_TOKEN",
+          saved: savedKey(UNOROUTER_ACCESS),
+          fromEnvironment:
+            unoRouterCreditReadable() && !savedKey(UNOROUTER_ACCESS),
+          ok: unoRouterCreditReadable(),
+          models: null,
+        },
+      ];
       return (
         <>
           <Group
@@ -247,10 +273,10 @@ export default async function SettingsSection({
           </Group>
           <Group
             id="providers"
-            title="Anbieter"
-            lede={`${listing.models.length} Chat-Modelle von allen Anbietern, deren Key in dieser Umgebung gesetzt ist. Ein Anbieter ohne Key erscheint nirgends im Produkt.`}
+            title="Modelldienste und Schlüssel"
+            lede={`${listing.models.length} Chat-Modelle von allen Diensten mit Schlüssel. Ein hier gespeicherter Schlüssel wird beim Dienst geprüft, versiegelt abgelegt und ist nach spätestens einer Minute überall aktiv, ohne neues Deployment. Er ersetzt den Schlüssel aus der Umgebung; pro Dienst gilt genau einer.`}
           >
-            <ProviderStatusTable rows={providerRows} />
+            <ModelKeys rows={keyRows} />
           </Group>
           <Group
             id="models"

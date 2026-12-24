@@ -19,6 +19,7 @@ import {
 } from "@/lib/models/unorouter-channels";
 import { callCostUsd } from "./cost";
 import { currentRef } from "./model-source";
+import { keysReady } from "./platform-key-store";
 import { channelHeader, channelsFor } from "./unorouter-lanes";
 import {
   longCacheApplies,
@@ -457,6 +458,7 @@ export function withChannelCost(
 export async function* streamGateway(
   options: StreamOptions,
 ): AsyncGenerator<GatewayEvent> {
+  await keysReady();
   const ref = parseModelRef(currentRef(options.ref));
   if (!ref) {
     throw new ProviderError(

@@ -30,6 +30,7 @@ import {
   type Channel,
 } from "@/lib/models/unorouter-channels";
 import { currentRef } from "@/lib/gateway/model-source";
+import { keysReady } from "@/lib/gateway/platform-key-store";
 import { channelHeader, channelsFor } from "@/lib/gateway/unorouter-lanes";
 import {
   classifyFailure,
@@ -374,6 +375,7 @@ export async function relayChat(
   deps: RelayDeps,
 ): Promise<Response> {
   const fetchImpl = deps.fetchImpl ?? fetch;
+  await keysReady();
   const now = deps.now ?? Date.now;
   if (!Array.isArray(body.messages) || body.messages.length === 0)
     return openAiError(400, "invalid_request", "messages are required");

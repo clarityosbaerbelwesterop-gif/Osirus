@@ -1,3 +1,4 @@
+import { currentServerKeys } from "@/lib/gateway/platform-key-store";
 import "server-only";
 import { z } from "zod";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
@@ -5,7 +6,7 @@ import { quotaEnforced } from "@/lib/billing/enforce";
 import { serializeQuota } from "@/lib/billing/quota";
 import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 import { parseCodingPermission } from "@/lib/coding/intent";
-import { env, serverKeys, unoRouterOnly } from "@/lib/env";
+import { env, unoRouterOnly } from "@/lib/env";
 import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import { automaticPick } from "@/lib/gateway/auto-pick";
@@ -244,7 +245,7 @@ export async function startProductRun(input: {
       listNvidiaTopModels(),
       listKeyModels({
         baseUrl: env.UNOROUTER_BASE_URL,
-        keys: serverKeys(),
+        keys: await currentServerKeys(),
       }),
     ]);
     const allowed = [

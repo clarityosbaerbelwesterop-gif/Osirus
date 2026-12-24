@@ -1,7 +1,8 @@
+import { currentServerKeys } from "@/lib/gateway/platform-key-store";
 import "server-only";
 import { authConfigured } from "../auth/server";
 import { querySystem, db } from "../db/client";
-import { env, serverKeys } from "../env";
+import { env } from "../env";
 import { FREE_MODELS } from "../models/free";
 import { modelRuntime } from "../models/model-runtime";
 import { EvidenceCache, type ReadinessEvidence } from "./assess";
@@ -33,7 +34,7 @@ async function collect(): Promise<ReadinessEvidence> {
   const collectedAt = Date.now();
   const runtime = modelRuntime();
   const providerConfigured = Boolean(
-    env.UNOROUTER_BASE_URL && serverKeys().length > 0,
+    env.UNOROUTER_BASE_URL && (await currentServerKeys()).length > 0,
   );
 
   const database = env.DATABASE_URL
@@ -63,7 +64,7 @@ async function collect(): Promise<ReadinessEvidence> {
       ? timed(
           runtime.discover({
             endpoint: env.UNOROUTER_BASE_URL!,
-            keys: serverKeys(),
+            keys: await currentServerKeys(),
             preferred: [
               env.OSIRUS_FREE_MODEL_PRIMARY,
               env.OSIRUS_FREE_MODEL_SECONDARY,

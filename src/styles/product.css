@@ -1369,3 +1369,29 @@ button.service:disabled {
     min-width: 0;
   }
 }
+
+/* Settings → Modelle: the owner's key pool. */
+
+.model-key-state {
+  flex: none;
+}
+
+.model-keys-more {
+  margin-top: var(--space-3);
+}
+
+.model-keys-more > summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.model-keys-more[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.own-key p.own-key-saved {
+  margin: 0;
+}
