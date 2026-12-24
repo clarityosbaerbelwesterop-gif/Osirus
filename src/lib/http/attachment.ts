@@ -11,5 +11,7 @@ export function attachmentDisposition(filename: string) {
     .replace(/^\.+/, "")
     .slice(0, 120);
   const name = cleaned || "datei";
-  return `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+  // A header holds Latin-1 only: other scripts travel in filename* alone.
+  const plain = name.replace(/[^\x20-\x7e\xa0-\xff]/g, "_");
+  return `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }

@@ -270,7 +270,7 @@ export function deriveRunView(
  * "Routed to Coding", "Selected 2 skills" read as jargon). A new event
  * type stays off the timeline until it is listed here.
  */
-const PERSON_EVENTS = new Set([
+export const PERSON_EVENTS = new Set([
   "agent.step",
   "attachments.retrieved",
   "planning",
@@ -285,7 +285,7 @@ const PERSON_EVENTS = new Set([
   "cancelled",
   "run.abandoned",
 ]);
-const PERSON_PREFIXES = ["workspace.", "sandbox.", "research.", "qa."];
+export const PERSON_PREFIXES = ["workspace.", "sandbox.", "research.", "qa."];
 
 export function shownToPerson(event: { type: string; visibility: string }) {
   if (event.visibility !== "user") return false;
