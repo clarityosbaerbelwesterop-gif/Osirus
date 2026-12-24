@@ -159,6 +159,8 @@ const point = {
   x: z.number().int().min(0).max(4095),
   y: z.number().int().min(0).max(4095),
 };
+/** Yes to questions the page asked in windows of its own, word for word. */
+const accept = z.array(z.string().max(300)).max(5).optional();
 
 export const personSchema = z.discriminatedUnion("do", [
   z.strictObject({ do: z.literal("look") }),
@@ -166,9 +168,10 @@ export const personSchema = z.discriminatedUnion("do", [
     do: z.literal("click"),
     ...point,
     count: z.number().int().min(1).max(3).optional(),
+    accept,
   }),
   z.strictObject({ do: z.literal("text"), text: z.string().min(1).max(2000) }),
-  z.strictObject({ do: z.literal("key"), key: z.enum(PERSON_KEYS) }),
+  z.strictObject({ do: z.literal("key"), key: z.enum(PERSON_KEYS), accept }),
   z.strictObject({
     do: z.literal("scroll"),
     ...point,
@@ -178,6 +181,7 @@ export const personSchema = z.discriminatedUnion("do", [
     do: z.literal("select"),
     ...point,
     option: z.string().min(1).max(120),
+    accept,
   }),
   z.strictObject({
     do: z.literal("open"),

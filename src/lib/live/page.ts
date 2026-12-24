@@ -92,6 +92,8 @@ export const reply = z.object({
     .regex(/^[A-Za-z0-9+/=]+$/)
     .optional(),
   same: z.boolean().optional(),
+  /** Pictures are counted: a later one never gives way to an earlier one. */
+  shot: z.number().int().default(0),
   hash: words(16).default(""),
   width: z.number().default(0),
   height: z.number().default(0),
@@ -112,6 +114,8 @@ export const reply = z.object({
   top: z.number().optional(),
   more: z.number().optional(),
   focus: whole.nullish(),
+  /** The answer to "inspect": what lies under this point. */
+  target: whole.nullish(),
   ms: z.object({ act: z.number(), show: z.number() }).optional(),
 });
 

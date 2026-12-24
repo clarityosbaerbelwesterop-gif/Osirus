@@ -166,7 +166,7 @@ await root.send("Fetch.enable",{patterns:[{urlPattern:"*"}]});
 // no form leaves the page unless the server allowed exactly this action; and
 // while one of its clicks takes effect, neither does a change or deletion,
 // nor a request to the same site that carries what was typed on this page.
-const fresh=(by,allow=false,accept=false)=>({by,allow,accept,watch:false,sent:false,held:null,asked:null});
+const fresh=(by,allow=false,accept=[])=>({by,allow,accept,watch:false,sent:false,held:null,asked:null});
 let turn=fresh("osirus");
 const plain=(value)=>String(value||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"");
 const site=(host)=>host.split(".").slice(-2).join(".");
@@ -225,8 +225,8 @@ function adopt(tab){
     const kind=dialog.type(),message=String(dialog.message()||"").slice(0,300);
     if(kind==="beforeunload")return void dialog.accept().catch(()=>{});
     if(kind==="alert"){if(message)notes.push("says: "+message);return void dialog.accept().catch(()=>{})}
-    if(turn.accept)return void dialog.accept().catch(()=>{});
-    // A question of the page is never answered with yes on its own.
+    // Only a question that was shown before is answered with yes.
+    if(turn.accept.includes(message||"?"))return void dialog.accept().catch(()=>{});
     turn.asked??=message||"?";
     void dialog.dismiss().catch(()=>{});
   });
@@ -583,7 +583,7 @@ async function picture(){
 
 // Every command carries the number of the person's last word. word: the one
 // in force; heard: the newest that has arrived and still waits its turn.
-let word=0,heard=0;
+let word=0,heard=0,shot=0;
 
 // Until the page has answered: a page that began to open is waited for, then
 // the requests that matter, then a short movement. Never longer than needed,
@@ -712,7 +712,7 @@ async function run(input){
   if(!page)await context.newPage();
   // Held after the last command had been answered: a page that sends later.
   if(turn.held)notes.push("held: "+turn.held.kind+" "+turn.held.host);
-  turn=fresh(input.by,input.allow===true,input.accept===true);
+  turn=fresh(input.by,input.allow===true,Array.isArray(input.accept)?input.accept:[]);
   let status="ok";
   if(input.do==="inspect"){
     acting=false;
@@ -735,7 +735,7 @@ async function run(input){
   const sum=hash(image);
   return {
     status,held,asked,notes:notes.splice(0).slice(0,4),
-    ...(sum===input.known?{same:true}:{image}),hash:sum,...size,
+    ...(sum===input.known?{same:true}:{image}),shot:++shot,hash:sum,...size,
     url:address(page.url()),title:(await within(1000,page.title()).catch(()=>"")).slice(0,200),
     tabs:tabs.length,
     field:focus&&focus.editable?{secret:focus.secret,multiline:focus.multiline,type:focus.type}:null,

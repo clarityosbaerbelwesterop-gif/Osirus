@@ -34,17 +34,18 @@ export type Command =
   | { do: "back" }
   | { do: "wait"; ms: number };
 
-export type Order = Command & {
+export type Manner = {
   by: "osirus" | "person";
   /** The number of the person's last word; an older order is not carried out. */
   word: number;
   /** The server has allowed what this action sets off. */
   allow?: boolean;
-  /** Answer a question of the page with yes: only after an approval. */
-  accept?: boolean;
+  /** Questions of the page to answer with yes: those the person has seen. */
+  accept?: string[];
   /** The picture the caller already has. */
   known?: string;
 };
+export type Order = Command & Manner;
 
 export type FrameSize = { width: number; height: number };
 
@@ -76,7 +77,13 @@ const program = (size: FrameSize): DesktopProgram => ({
 export async function startMachine(
   driver: SandboxDriver,
   name: string,
-  options: { size: FrameSize; lifetimeMs: number; signal?: AbortSignal },
+  options: {
+    size: FrameSize;
+    lifetimeMs: number;
+    /** The machine is there; the browser follows. */
+    onCreated?: () => void;
+    signal?: AbortSignal;
+  },
 ): Promise<SandboxHandle> {
   const machine = await driver.create({
     name,
@@ -84,6 +91,7 @@ export async function startMachine(
     timeoutMs: options.lifetimeMs,
     signal: options.signal,
   });
+  options.onCreated?.();
   try {
     await startDesktop(machine, options.signal, program(options.size));
     return machine;

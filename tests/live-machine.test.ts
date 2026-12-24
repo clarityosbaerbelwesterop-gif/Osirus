@@ -383,10 +383,39 @@ describe.skipIf(!BROWSER)("a live session in a real browser", () => {
     const yes = await does({
       do: "click",
       allow: true,
-      accept: true,
+      accept: ["Wirklich alles leeren?"],
       ...at(asked, "Korb leeren", true),
     });
     expect(yes).toMatchObject({ status: "ok", title: "geleert" });
+  });
+
+  it("does not take the yes to one question as a yes to another", async () => {
+    const shop = await open("https://laden.example/");
+    const other = await does({
+      do: "click",
+      allow: true,
+      accept: ["Seite neu laden?"],
+      ...at(shop, "Korb leeren", true),
+    });
+    expect(other).toMatchObject({
+      status: "held",
+      asked: "Wirklich alles leeren?",
+      title: "behalten",
+    });
+  });
+
+  it("tells what lies under a bare point without touching it", async () => {
+    const seen = await open("https://laden.example/kontakt");
+    const button = element(seen, "Absenden");
+    const under = await does({ do: "inspect", x: button.x, y: button.y });
+    expect(under.target).toMatchObject({
+      text: "Absenden",
+      submits: true,
+      mark: button.mark,
+      spot: button.spot,
+      form: { method: "post", to: "laden.example/kontakt" },
+    });
+    expect((await does({ do: "look" })).url).toBe(seen.url);
   });
 
   it.each(["Passwort", "IBAN"])(
@@ -503,6 +532,7 @@ describe.skipIf(!BROWSER)("a live session in a real browser", () => {
     const again = await does({ do: "look", known: seen.hash });
     expect(again).toMatchObject({ same: true, hash: seen.hash });
     expect(again.image).toBeUndefined();
+    expect(again.shot).toBeGreaterThan(seen.shot);
   });
 
   it("takes less than a second and a half for one step", async () => {
