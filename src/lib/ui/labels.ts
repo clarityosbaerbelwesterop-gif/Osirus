@@ -477,17 +477,23 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()) {
   return new Date(at).toISOString().slice(0, 10);
 }
 
+/** German decimals: 1,5 not 1.5. */
+function oneDecimal(value: number) {
+  return value.toFixed(1).replace(".", ",");
+}
+
 export function formatCount(value: number) {
-  if (Math.abs(value) >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(value) >= 1_000_000) return `${oneDecimal(value / 1_000_000)}M`;
   if (Math.abs(value) >= 10_000) return `${Math.round(value / 1000)}k`;
-  if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(1)}k`;
+  if (Math.abs(value) >= 1000) return `${oneDecimal(value / 1000)}k`;
   return String(value);
 }
 
+/** Model cost in US dollars, written the German way: 2,00 $. */
 export function formatUsd(value: number) {
-  if (value === 0) return "$0";
-  if (value < 0.01) return "<$0.01";
-  return `$${value.toFixed(2)}`;
+  if (value === 0) return "0 $";
+  if (value < 0.01) return "< 0,01 $";
+  return `${value.toFixed(2).replace(".", ",")} $`;
 }
 
 export function formatPercent(value: number | null) {

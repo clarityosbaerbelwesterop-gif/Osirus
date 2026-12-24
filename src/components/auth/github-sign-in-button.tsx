@@ -58,7 +58,7 @@ export function GitHubSignInButton({
     <div className="social-auth">
       <div className="auth-divider" aria-hidden="true">
         <span />
-        or
+        oder
         <span />
       </div>
       <button

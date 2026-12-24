@@ -70,7 +70,7 @@ function RunOutput({ run }: { run: RunState }) {
       aria-live="polite"
     >
       <p className="md-run-head">
-        {head} · {(result.durationMs / 1000).toFixed(1)} s
+        {head} · {(result.durationMs / 1000).toFixed(1).replace(".", ",")} s
       </p>
       {result.stdout ? <pre className="md-run-out">{result.stdout}</pre> : null}
       {result.stderr ? <pre className="md-run-err">{result.stderr}</pre> : null}

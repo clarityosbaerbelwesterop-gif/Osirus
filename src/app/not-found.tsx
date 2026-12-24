@@ -22,6 +22,8 @@ export default function NotFound() {
           <Link className="btn btn-secondary" href="/auth/sign-up">
             Konto erstellen
           </Link>
+        </div>
+        <div className="status-links">
           <Link href="/legal/impressum">Impressum</Link>
           <Link href="/legal/privacy">Datenschutz</Link>
           <Link href="/legal/terms">AGB</Link>

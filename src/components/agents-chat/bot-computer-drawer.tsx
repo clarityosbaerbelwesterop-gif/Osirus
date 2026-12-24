@@ -558,7 +558,7 @@ function ComputerFilesPanel(props: {
               <span className="ac-file-size">
                 {file.size < 1024
                   ? `${file.size} B`
-                  : `${(file.size / 1024).toFixed(1)} KB`}
+                  : `${(file.size / 1024).toFixed(1).replace(".", ",")} KB`}
               </span>
             ) : null}
             {props.botId ? (
