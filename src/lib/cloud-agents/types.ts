@@ -88,7 +88,10 @@ export type CloudAgentItem = {
   repository: string | null;
   branch: string | null;
   status: CloudAgentStatus;
-  /** The last thing it did, in one line. */
+  /**
+   * What it does now, or what it asks to do; once it is over, what came of
+   * it in a sentence or two, or why it failed.
+   */
   activity: string | null;
   startedBy: { bot: false } | { bot: true; id: string | null; name: string };
   demo: boolean;

@@ -47,6 +47,12 @@ export function firstSentences(markdown: string, max = SUMMARY_CHARS) {
     : first;
 }
 
+/** What the agent said at the end; the run's own report is not its answer. */
+export function answerText(answers: string[]) {
+  const answer = answers.filter((text) => !isRunReport(text)).at(-1);
+  return answer ? firstSentences(answer) : null;
+}
+
 export type EndedRun = {
   status: "completed" | "failed" | "cancelled";
   /** The run's messages of the agent, oldest first. */
@@ -67,13 +73,14 @@ export function outcomeText(run: EndedRun): string {
       run.failure ??
       "Er hat angehalten, bevor er fertig war. Du kannst ihn noch einmal starten."
     );
-  const answer = run.answers.filter((text) => !isRunReport(text)).at(-1);
-  const said = answer ? firstSentences(answer) : null;
   const left = [
     run.pullRequest ? "Der Pull Request liegt bereit." : "",
     !run.pullRequest && run.files
       ? `${counted(run.files, "Datei liegt", "Dateien liegen")} bereit.`
       : "",
   ].join("");
-  return [said, left].filter(Boolean).join(" ") || "Die Aufgabe ist erledigt.";
+  return (
+    [answerText(run.answers), left].filter(Boolean).join(" ") ||
+    "Die Aufgabe ist erledigt."
+  );
 }

@@ -30,6 +30,7 @@ const holder = vi.hoisted(() => ({
   user: null as { id: string; email: string; name: string } | null,
   identity: null as TestIdentity | null,
   later: [] as Array<() => Promise<void>>,
+  ticks: 0,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -58,6 +59,12 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/auth/bootstrap", () => ({
   bootstrapProductIdentity: async () => holder.identity,
 }));
+vi.mock("../src/lib/intelligence/production/operator", () => ({
+  triggerTick: async () => {
+    holder.ticks += 1;
+    return true;
+  },
+}));
 
 const list = await import("../src/app/api/cloud-agents/route");
 const one = await import("../src/app/api/cloud-agents/[cloudAgentId]/route");
@@ -67,6 +74,8 @@ const stop =
   await import("../src/app/api/cloud-agents/[cloudAgentId]/stop/route");
 const file =
   await import("../src/app/api/cloud-agents/[cloudAgentId]/files/[fileId]/route");
+const approval =
+  await import("../src/app/api/runtime/[runId]/approvals/[approvalId]/route");
 
 let db: TestDatabase;
 let tenant: TestIdentity;
@@ -84,6 +93,7 @@ beforeEach(async () => {
   tenant = await db.seedTenant("routes");
   signIn(tenant);
   holder.later = [];
+  holder.ticks = 0;
   await plan(tenant);
 });
 
@@ -166,6 +176,26 @@ const download = (id: string, fileId: string) =>
     request(`/api/cloud-agents/${id}/files/${fileId}`),
     of({ cloudAgentId: id, fileId }),
   );
+
+/** A stage of a run whose last attempt had trouble. */
+async function failStage(
+  runId: string,
+  ordinal: number,
+  status: string,
+  failureClass: string,
+) {
+  await db.raw(
+    `with stage as (
+       insert into osirus.run_stages (run_id, ordinal, name, capability, status)
+       values ($1, $2, 'Work', 'coding', $3) returning id, run_id
+     )
+     insert into osirus.run_attempts
+       (run_id, stage_id, attempt_number, worker_kind, status, failure_class,
+        started_at)
+     select run_id, id, 1, 'agent', 'failed', $4, now() from stage`,
+    [runId, ordinal, status, failureClass],
+  );
+}
 
 async function seedFile(
   agent: { id: string; runId: string | null },
@@ -394,6 +424,46 @@ describe("the list", () => {
     expect(all.more).toBe(false);
   });
 
+  it("says what came of an agent that is done, and why another one failed", async () => {
+    // Arrange: the run's own report comes after the answer, and an earlier
+    // step failed before the one that ended the run.
+    const done = await seed({
+      runStatus: "completed",
+      step: "Datei geschrieben",
+      answer: "**Fertig.** Anbieter B ist am günstigsten.\n\n- A: 40 €",
+      minutesAgo: 10,
+    });
+    await db.raw(
+      `insert into osirus.messages
+         (organization_id, workspace_id, session_id, run_id, role, content,
+          created_at)
+       values ($1, $2, $3, $4, 'assistant', $5, now() + interval '1 minute')`,
+      [
+        tenant.organizationId,
+        tenant.workspaceId,
+        done.sessionId,
+        done.runId,
+        "### Abschlussbericht\n\n- 1 Datei geändert",
+      ],
+    );
+    const failed = await seed({
+      runStatus: "failed",
+      step: "Repository gelesen",
+      minutesAgo: 20,
+    });
+    await failStage(failed.runId!, 0, "completed", "timeout");
+    await failStage(failed.runId!, 1, "failed", "workspace_unavailable");
+
+    // Act
+    const { agents } = await listed();
+
+    // Assert
+    expect(agents.map((agent) => agent.activity)).toEqual([
+      "Fertig. Anbieter B ist am günstigsten.",
+      "Die Arbeitsumgebung ließ sich nicht öffnen. Starte die Aufgabe noch einmal.",
+    ]);
+  });
+
   it("filters by what is active, done and archived", async () => {
     await seed({ title: "Läuft" });
     await seed({ title: "Fertig", runStatus: "completed" });
@@ -611,6 +681,55 @@ describe("stopping", () => {
     expect(status).toBe(409);
     expect(body.message).toBe("Er arbeitet nicht mehr.");
     expect(await statusOf(agent.runId)).toBe("completed");
+  });
+});
+
+describe("a decision given on another page", () => {
+  /** An agent that stopped at a call until its person decides. */
+  async function asking() {
+    const agent = await seed({ runStatus: "waiting_for_approval" });
+    const [row] = await db.raw<{ id: string }>(
+      `with stage as (
+         insert into osirus.run_stages (run_id, ordinal, name, capability, status)
+         values ($3, 0, 'Work', 'coding', 'waiting') returning id
+       )
+       insert into osirus.approvals
+         (organization_id, workspace_id, run_id, stage_id, action, risk, status,
+          request)
+       select $1, $2, $3, id, 'workspace.run', 'medium', 'requested', '{}'
+         from stage
+       returning id`,
+      [tenant.organizationId, tenant.workspaceId, agent.runId],
+    );
+    return { ...agent, approvalId: row!.id };
+  }
+  const decide = (runId: string, approvalId: string) =>
+    approval.POST(
+      request(`/api/runtime/${runId}/approvals/${approvalId}`, "POST", {
+        decision: "approved",
+      }),
+      of({ runId, approvalId }),
+    );
+
+  it("lets the agent go on, though its own page is closed", async () => {
+    const agent = await asking();
+
+    const answer = await decide(agent.runId!, agent.approvalId);
+    for (const work of holder.later) await work();
+
+    expect(answer.status).toBe(200);
+    expect(holder.ticks).toBe(1);
+  });
+
+  it("starts nothing for a request that was decided before", async () => {
+    const agent = await asking();
+    await decide(agent.runId!, agent.approvalId);
+    holder.later = [];
+
+    const again = await decide(agent.runId!, agent.approvalId);
+
+    expect(again.status).toBe(404);
+    expect(holder.later).toEqual([]);
   });
 });
 

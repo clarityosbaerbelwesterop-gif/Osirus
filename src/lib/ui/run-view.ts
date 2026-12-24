@@ -128,7 +128,13 @@ function duration(stage: unknown, now: number) {
  * failed: other stages may have had trouble too, and got over it.
  */
 export function failureCause(
-  { run, attempts }: RunSnapshot,
+  {
+    run,
+    attempts,
+  }: {
+    run: Pick<RunSnapshot["run"], "errorCode" | "errorMessage">;
+    attempts: RunSnapshot["attempts"];
+  },
   failedStageId: string | undefined,
 ): [string | null | undefined, string | null | undefined] {
   if (run.errorCode === "budget_exhausted")

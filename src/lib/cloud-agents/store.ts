@@ -7,16 +7,22 @@ import {
 import { queryAs } from "@/lib/db/client";
 import { CLOUD_AGENT_FILES_KEEP_DAYS } from "@/lib/privacy/retention";
 import { parseEffort, type EffortId } from "@/lib/product/surfaces";
-import { activityLabel, toolLabel } from "@/lib/ui/labels";
-import { PERSON_EVENTS, PERSON_PREFIXES } from "@/lib/ui/run-view";
+import { activityLabel, failureMessage, toolLabel } from "@/lib/ui/labels";
+import {
+  failureCause,
+  PERSON_EVENTS,
+  PERSON_PREFIXES,
+} from "@/lib/ui/run-view";
 import type { WorkPlace } from "./goal";
 import { DEMOS_PER_DAY, type CloudAgentAllowance } from "./limits";
+import { answerText } from "./outcome";
 import {
   cloudAgentStatus,
   type CloudAgentFile,
   type CloudAgentItem,
   type CloudAgentList,
   type CloudAgentMessage,
+  type CloudAgentStatus,
   type CloudAgentView,
 } from "./types";
 
@@ -52,6 +58,11 @@ type ItemRow = {
   asked: string | null;
   asked_tool: string | null;
   asked_title: string | null;
+  answers: string[] | null;
+  error_code: string | null;
+  error_message: string | null;
+  failure_class: string | null;
+  last_error: string | null;
 };
 
 /**
@@ -67,7 +78,8 @@ const FROM_AGENTS = `
            as starting
   ) begin
   left join lateral (
-    select r.id, r.status, r.paused_at, r.created_at, r.completed_at
+    select r.id, r.status, r.paused_at, r.created_at, r.completed_at,
+           r.error_code, r.error_message
       from osirus.runs r
      where r.session_id = c.session_id
      order by r.created_at desc
@@ -90,7 +102,9 @@ const ITEM = `
          case when state.over then run.completed_at end as ended,
          step.summary as step,
          asked.status as asked, asked.tool as asked_tool,
-         asked.title as asked_title
+         asked.title as asked_title,
+         said.answers, run.error_code, run.error_message,
+         cause.failure_class, cause.last_error
   ${FROM_AGENTS}
   left join lateral (
     select e.summary
@@ -107,12 +121,65 @@ const ITEM = `
      where a.run_id = run.id and run.status = 'waiting_for_approval'
      order by a.created_at desc
      limit 1
-  ) asked on true`;
+  ) asked on true
+  left join lateral (
+    select array_agg(left(m.content, 2000) order by m.created_at, m.id)
+           as answers
+      from osirus.messages m
+     where m.run_id = run.id and m.role = 'assistant'
+       and run.status = 'completed'
+  ) said on true
+  left join lateral (
+    select a.failure_class, a.last_error
+      from osirus.run_attempts a
+      join osirus.run_stages s on s.id = a.stage_id
+     where a.run_id = run.id and run.status = 'failed' and s.status = 'failed'
+       and coalesce(a.failure_class, a.last_error) is not null
+     order by a.started_at desc nulls last, a.attempt_number desc
+     limit 1
+  ) cause on true`;
 
 const STEP_TYPES = [
   [...PERSON_EVENTS],
   PERSON_PREFIXES.map((prefix) => `${prefix}%`),
 ];
+
+/** What it does, wants or left, in words; see CloudAgentItem.activity. */
+function activityOf(row: ItemRow, status: CloudAgentStatus) {
+  switch (status) {
+    case "starting":
+      return null;
+    case "waiting":
+      if (row.asked_tool)
+        return toolLabel(row.asked_tool, row.asked_title ?? undefined);
+      break;
+    case "done": {
+      const said = answerText(row.answers ?? []);
+      if (said) return said;
+      break;
+    }
+    case "failed":
+      if (row.run_id)
+        return failureMessage(
+          ...failureCause(
+            {
+              run: {
+                errorCode: row.error_code,
+                errorMessage: row.error_message,
+              },
+              attempts: [
+                {
+                  failure_class: row.failure_class,
+                  last_error: row.last_error,
+                },
+              ],
+            },
+            undefined,
+          ),
+        );
+  }
+  return row.step ? activityLabel(row.step) : null;
+}
 
 function itemOf(row: ItemRow): CloudAgentItem {
   const status = cloudAgentStatus({
@@ -129,14 +196,7 @@ function itemOf(row: ItemRow): CloudAgentItem {
     repository: row.repository,
     branch: row.branch,
     status,
-    activity:
-      status === "starting"
-        ? null
-        : status === "waiting" && row.asked_tool
-          ? toolLabel(row.asked_tool, row.asked_title ?? undefined)
-          : row.step
-            ? activityLabel(row.step)
-            : null,
+    activity: activityOf(row, status),
     startedBy:
       row.started_by === "bot"
         ? { bot: true, id: row.agent_id, name: row.bot_name ?? "Bot" }
