@@ -244,6 +244,8 @@ function ActionArguments(props: {
                   <span className="ac-arg-text">{value}</span>
                   <DateHint value={value} />
                 </>
+              ) : typeof value === "boolean" ? (
+                <span className="ac-arg-text">{value ? "Ja" : "Nein"}</span>
               ) : (
                 <pre className="ac-arg-json">
                   {JSON.stringify(value, null, 2)}

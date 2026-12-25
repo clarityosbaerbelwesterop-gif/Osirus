@@ -26,7 +26,9 @@ vi.mock("../src/lib/db/client", () => ({
 }));
 vi.mock("../src/lib/connectors/mcp-store", () => ({
   mcpToolsForWorkspace: async () =>
-    ["send", "archive"].map((name) => ({
+    ["send", "archive", "hand-over"].map((name) => ({
+      // What it begins goes on after the answer.
+      goesOn: name === "hand-over",
       id: `mcp:mail-1a2b/${name}`,
       title: `mail: ${name}`,
       summary: `${name} a message.`,
@@ -168,6 +170,44 @@ describe("deciding a bot's card", () => {
     expect(settled?.actions.map((action) => action.status)).toEqual([
       "denied",
       "done",
+    ]);
+  });
+
+  it("begins what goes on by itself first, the others in the order planned", async () => {
+    // Arrange: planned last
+    holder.calls = [];
+    const card = await pendingCard();
+    const handOver = {
+      ...SEND,
+      id: "0b6f6f2e-8a51-4d39-9a0e-333333333333",
+      toolId: "mcp:mail-1a2b/hand-over",
+      label: "mail: hand-over",
+    };
+    await db.raw(
+      `update osirus.messages
+          set metadata = jsonb_set(metadata, '{toolBundle,actions}', $2::jsonb)
+        where id = $1`,
+      [card.messageId, JSON.stringify([SEND, ARCHIVE, handOver])],
+    );
+
+    // Act
+    const settled = await decideToolBundle(card.identity as never, {
+      sessionId: card.sessionId,
+      messageId: card.messageId,
+      bundleId: BUNDLE_ID,
+      decisions: [...approveAll, { id: handOver.id, approve: true }],
+    });
+
+    // Assert: the card keeps its own order
+    expect(holder.calls.map((entry) => entry.tool)).toEqual([
+      "hand-over",
+      "send",
+      "archive",
+    ]);
+    expect(settled?.actions.map((action) => action.label)).toEqual([
+      "mail: send",
+      "mail: archive",
+      "mail: hand-over",
     ]);
   });
 

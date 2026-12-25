@@ -19,6 +19,7 @@ import {
   autoRuns,
   botToolCatalog,
   newToolBundle,
+  prepareActions,
   runBotTool,
 } from "./bot-tools";
 import { runWorkLoop } from "./bot-work-loop";
@@ -150,7 +151,11 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
   };
   const signal = AbortSignal.timeout(WORK_BUDGET_MS + ANSWER_BUDGET_MS);
   const [catalog, note, memories, web, earlier, models] = await Promise.all([
-    botToolCatalog(identity),
+    botToolCatalog(identity, {
+      botId: bot.id,
+      sessionId: claim.sessionId,
+      demo: access.freeOnly,
+    }),
     botNote(identity, bot.id).catch(() => ""),
     recall(identity, bot.id, claim.objective).catch(() => ""),
     claim.web
@@ -319,7 +324,8 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
       quota = Boolean(again.quota && !again.quota.allowed);
       if (!quota) throw new Error("planner_unavailable");
     }
-    return { steps: loop.steps, actions: loop.actions, quota };
+    const { actions, failed } = await prepareActions(loop.actions, catalog);
+    return { steps: [...loop.steps, ...failed], actions, quota };
   }
 }
 
