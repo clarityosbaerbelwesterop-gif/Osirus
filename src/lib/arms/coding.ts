@@ -643,7 +643,7 @@ export class CodingArm extends BaseArm {
           if (!work.unfinished && (await cloud?.forgot(session, work.answer)))
             return {
               kind: "repair",
-              output: "Der aktuelle Ordner ist leer: keine Datei.",
+              output: "Eine genannte Datei liegt nicht im aktuellen Ordner.",
             };
           return finishLoopWork({
             ...work,
