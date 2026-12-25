@@ -1,4 +1,4 @@
-import type { SandboxDriver } from "../sandbox/driver";
+import type { SandboxDriver, SandboxFile } from "../sandbox/driver";
 import {
   checkSequence,
   discoverCommands,
@@ -118,7 +118,7 @@ export class WorkspaceSession {
     repository?: string | null;
     branch?: string | null;
     readToken?: string | null;
-    fixture?: Array<{ path: string; content: string }>;
+    fixture?: SandboxFile[];
     install?: boolean;
     /** Build the software model at once; else when it is first asked for. */
     worldModel?: boolean;

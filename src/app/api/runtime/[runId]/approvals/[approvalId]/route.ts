@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
 import { RuntimeRepository } from "@/lib/runtime/repository";
@@ -73,6 +74,16 @@ export async function POST(
     });
     return Response.json({ error: "not_found" }, { status: 404 });
   }
+  // Decided where nobody follows the run (Freigaben, a phone put away): it
+  // goes on by itself. A page that does follow it finds it held already.
+  after(async () => {
+    const { continueInBackground } =
+      await import("@/lib/runtime/background-kick");
+    await continueInBackground({
+      userId: session.user.id,
+      runId: params.data.runId,
+    });
+  });
   return Response.json({
     approvalId: decided.id,
     decision: body.data.decision,

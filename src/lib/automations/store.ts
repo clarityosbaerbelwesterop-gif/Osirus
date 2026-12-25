@@ -411,6 +411,8 @@ export async function onRunSettled(
     }
     return;
   }
+  const { settleCloudAgentRun } = await import("../cloud-agents/settle");
+  await settleCloudAgentRun(identity, run.id).catch(() => false);
   if (run.status === "completed")
     await triggerAutomations(identity, {
       kind: "run_completed",

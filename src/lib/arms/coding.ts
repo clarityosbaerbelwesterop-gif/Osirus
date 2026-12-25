@@ -105,6 +105,12 @@ const CLAIMS_TESTS_PASS =
 const CLAIMS_BUILD_PASS =
   /\bbuild (now )?(pass(es|ed)?|succeed(s|ed)?|is green|works)\b|\bbuilds? (cleanly|successfully)\b/i;
 
+/** What a cloud agent's run does on top; null for every other Code run. */
+async function cloudAgentOf(context: ArmStageContext, runInput: unknown) {
+  const { cloudAgentWork } = await import("../cloud-agents/run-work");
+  return cloudAgentWork(context, runInput);
+}
+
 /** Tries to open a chosen repository's workspace before the run stops. */
 const WORKSPACE_OPEN_ATTEMPTS = 3;
 
@@ -375,6 +381,7 @@ export class CodingArm extends BaseArm {
     const grant = codingGrantFromRunInput(runInput);
     // The demo project: built from its files, no GitHub at all.
     const demo = !grant && Boolean(codingDemoFromRunInput(runInput));
+    const cloud = await cloudAgentOf(context, runInput);
     // The GitHub grant is read only for a coding-surface run. Agent, chat,
     // and bot runs never reach githubCredential, even if the text names a URL.
     const repository = grant
@@ -401,19 +408,21 @@ export class CodingArm extends BaseArm {
       () => null,
     );
     try {
+      const before = await cloud?.begin();
       const { session, created } = await WorkspaceSession.open({
         driver,
         store: await this.workspaceStore(context),
         runId: context.work.runId,
         repository,
-        branch: grant?.branch,
+        branch: before?.branch ?? grant?.branch,
         readToken,
         fixture: repository
           ? undefined
-          : demo
-            ? DEMO_FILES
-            : (context.runtime.stores?.fixture?.() ??
-              fixtureOf(context.work.stageInput)),
+          : (before?.files ??
+            (demo
+              ? DEMO_FILES
+              : (context.runtime.stores?.fixture?.() ??
+                fixtureOf(context.work.stageInput)))),
         engine,
         // Only a policy that puts the model in front of the loop needs it now.
         worldModel:
@@ -421,6 +430,7 @@ export class CodingArm extends BaseArm {
             "none") !== "none",
         signal: context.signal,
       });
+      await cloud?.opened(session);
       const map = session.record.repositoryMap;
       context.state.workspace = {
         status: "ready",
@@ -436,7 +446,9 @@ export class CodingArm extends BaseArm {
         created ? "workspace.opened" : "workspace.resumed",
         repository
           ? `Arbeitsumgebung bereit: ${repository}`
-          : "Arbeitsumgebung bereit: neues Repository",
+          : cloud?.computer
+            ? "Computer bereit"
+            : "Arbeitsumgebung bereit: neues Repository",
         {
           driver: driver.id,
           commands: session.commands.map(
@@ -471,11 +483,11 @@ export class CodingArm extends BaseArm {
         "Die Arbeitsumgebung konnte nicht geöffnet werden",
         { reason: reason.slice(0, 300) },
       );
-      // A task in a chosen repository (or the demo project) cannot be done
-      // without it: answering anyway gave "Fertig" with an answer that asked
-      // for a ZIP file (live 2026-12-07). Try again shortly, then stop with
-      // the reason instead.
-      if (repository || demo) {
+      // A task in a chosen repository (or the demo project, or a cloud agent
+      // on its computer) cannot be done without it: answering anyway gave
+      // "Fertig" with an answer that asked for a ZIP file (live 2026-12-07).
+      // Try again shortly, then stop with the reason instead.
+      if (repository || demo || cloud) {
         if (context.work.attemptNumber < WORKSPACE_OPEN_ATTEMPTS)
           return {
             kind: "BLOCKED",
@@ -526,10 +538,14 @@ export class CodingArm extends BaseArm {
       .getRunInput(context.work.runId)
       .catch(() => null);
     const grant = codingGrantFromRunInput(runInput);
+    const cloud = await cloudAgentOf(context, runInput);
+    await cloud?.ready(session);
+    const cloudTools = (await cloud?.tools()) ?? [];
     const toolbox = await buildToolbox(context, {
       armId: this.id,
       extensions: [
         () => [
+          ...cloudTools,
           ...workspaceTools(
             async () => session.workspace,
             () => session.commands,
@@ -550,7 +566,7 @@ export class CodingArm extends BaseArm {
               record.repository
                 ? github.parseGithubRepository(record.repository)
                 : null,
-            baseBranch: () => record.branch ?? "main",
+            baseBranch: () => cloud?.baseBranch ?? record.branch ?? "main",
             writeCredential: async () => {
               const { codingGrantFromRunInput } =
                 await import("../product/coding-grant");
@@ -591,31 +607,38 @@ export class CodingArm extends BaseArm {
     try {
       // The agent engine, where it is on for this person (engine/flag.ts);
       // a run it cannot take continues on the loop below.
+      // A task without a repository needs the loop: its rules and its web
+      // research are not the engine's.
       const { codeEngineAnswer } = await import("../engine/coding-engine");
-      const engine = await codeEngineAnswer({
-        context,
-        armId: this.id,
-        role: this.modelRole(),
-        session,
-        toolbox,
-        grant,
-      });
+      const engine = cloud?.computer
+        ? null
+        : await codeEngineAnswer({
+            context,
+            armId: this.id,
+            role: this.modelRole(),
+            session,
+            toolbox,
+            grant,
+          });
       if (engine) return engine;
       const { AUTONOMOUS_RULES, finishLoopWork, runsAutonomously } =
         await import("../coding/deliver-run");
       const repair = repairTask(readSelfCheck(context.state.selfCheck));
       return await this.loopAnswer(context, toolbox, {
-        directives: (await runsAutonomously(context))
-          ? [
-              ...(repair ? [repair] : []),
-              AUTONOMOUS_RULES,
-              ...(grant
-                ? [
-                    "Danach öffnet Osirus selbst den Pull Request: Rufe git.deliver nicht auf.",
-                  ]
-                : []),
-            ]
-          : [],
+        directives: [
+          ...(cloud?.directives() ?? []),
+          ...((await runsAutonomously(context))
+            ? [
+                ...(repair ? [repair] : []),
+                AUTONOMOUS_RULES,
+                ...(grant
+                  ? [
+                      "Danach öffnet Osirus selbst den Pull Request: Rufe git.deliver nicht auf.",
+                    ]
+                  : []),
+              ]
+            : []),
+        ],
         finish: (work) =>
           finishLoopWork({
             ...work,
@@ -708,7 +731,9 @@ export class CodingArm extends BaseArm {
     await context.runtime.activity(
       firstFailure ? "workspace.checks_failed" : "workspace.checks_passed",
       runs.length === 0
-        ? "Das Repository hat keine Prüfungen hinterlegt"
+        ? session.record.repository
+          ? "Das Repository hat keine Prüfungen hinterlegt"
+          : "Keine Prüfungen hinterlegt"
         : firstFailure
           ? `${checkPhaseLabel(firstFailure.phase)} fehlgeschlagen`
           : `${runs.map((run) => checkPhaseLabel(run.phase)).join(", ")} bestanden`,
@@ -742,6 +767,13 @@ export class CodingArm extends BaseArm {
   ): Promise<StageOutcome> {
     const session = await this.reopen(context);
     if (!session) return { kind: "COMPLETE", output: { workspace: "none" } };
+    const cloud = await cloudAgentOf(
+      context,
+      await context.runtime.repository
+        .getRunInput(context.work.runId)
+        .catch(() => null),
+    );
+    await cloud?.keep(session);
     await session.finalize();
     const state = readState<WorkspaceState | null>(context, "workspace", null);
     if (state && state.status === "ready")

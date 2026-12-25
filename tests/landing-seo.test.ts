@@ -36,6 +36,7 @@ import { metadata as rootMetadata } from "../src/app/layout";
 import HomePage from "../src/app/page";
 import robots from "../src/app/robots";
 import { searchVerification } from "../src/app/site-url";
+import { POSTS } from "../src/app/hilfe/blog/posts";
 import sitemap from "../src/app/sitemap";
 import { TRAILER_FILES } from "../src/app/trailer-version";
 
@@ -257,6 +258,8 @@ describe("seo surface", () => {
       "https://osirus-ai.com/legal/terms",
       "https://osirus-ai.com/legal/cookies",
       "https://osirus-ai.com/kuendigen",
+      "https://osirus-ai.com/hilfe/blog",
+      ...POSTS.map((post) => `https://osirus-ai.com/hilfe/blog/${post.slug}`),
     ]);
     expect(urls.join("")).not.toContain("osirus.vercel.app");
   });

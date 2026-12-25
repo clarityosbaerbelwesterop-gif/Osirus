@@ -66,6 +66,18 @@ const EXPORT_TABLES: Array<{
     order: "created_at",
   },
   { key: "bots", table: "agents", scope: "workspace", order: "created_at" },
+  {
+    key: "cloudAgents",
+    table: "cloud_agents",
+    scope: "user",
+    order: "created_at",
+  },
+  {
+    key: "cloudAgentFiles",
+    table: "cloud_agent_files",
+    scope: "user",
+    order: "created_at",
+  },
   { key: "botNotes", table: "bot_notes", scope: "user" },
   {
     key: "botMemories",
@@ -256,6 +268,9 @@ const WITHHELD = [
   "token_hash",
   "secret_hash",
   "code_hash",
+  // What cloud agents left behind, up to 100 MB: listed by name here, the
+  // content is downloaded from the agent's page.
+  "content_base64",
 ];
 
 const ROW_LIMIT = 20_000;
@@ -332,7 +347,7 @@ export async function exportAccountData(identity: ProductIdentity) {
     exportedAt: new Date().toISOString(),
     legalBasis:
       "Auskunft und Datenübertragbarkeit nach Art. 15 und Art. 20 DSGVO.",
-    note: "Gespeicherte Zugangsdaten (Tokens) liegen nur verschlüsselt vor und sind nicht enthalten. Rechnungen stellt Stripe aus und bewahrt sie auf.",
+    note: "Gespeicherte Zugangsdaten (Tokens) liegen nur verschlüsselt vor und sind nicht enthalten. Rechnungen stellt Stripe aus und bewahrt sie auf. Die Dateien deiner Cloud Agents sind mit Namen aufgeführt; den Inhalt lädst du beim jeweiligen Agent herunter.",
     ...(skipped.length ? { notAvailable: skipped } : {}),
     data,
   };

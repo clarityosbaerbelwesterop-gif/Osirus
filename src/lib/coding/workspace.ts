@@ -7,6 +7,7 @@ import {
 import {
   isSafeRelativePath,
   type CommandResult,
+  type SandboxFile,
   type SandboxHandle,
 } from "../sandbox/driver";
 import { Workbench } from "./workbench";
@@ -964,7 +965,7 @@ export async function cloneRepository(
 /** Initialise a repository from files, for fixtures and scratch work. */
 export async function initRepository(
   workspace: CodingWorkspace,
-  files: Array<{ path: string; content: string }>,
+  files: SandboxFile[],
 ) {
   // The folder is made by git, as a clone makes it: git never waits for a
   // dependency install, `mkdir` does (exec's awaitInstall), and that wait
