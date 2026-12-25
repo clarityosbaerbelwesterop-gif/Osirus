@@ -18,7 +18,11 @@ import {
   type ResolvedCodeMode,
 } from "@/lib/gateway/code-modes";
 import { measuredModelStats } from "@/lib/gateway/measured-store";
-import { listGatewayModels, resolveModelSelection } from "@/lib/gateway/models";
+import {
+  freePlanPaid,
+  listGatewayModels,
+  resolveModelSelection,
+} from "@/lib/gateway/models";
 import { currentRef } from "@/lib/gateway/model-source";
 import { isGatewayRef, isOwnProviderId } from "@/lib/gateway/providers";
 import { isAllowedProductModel } from "@/lib/models/allowlist";
@@ -311,17 +315,20 @@ export async function startProductRun(input: {
       codeMode = hybrid;
       modelAuto = true;
     } else if (listing && measured) {
-      const allowed = listing.models.filter(
+      const inPlan = listing.models.filter((model) =>
+        modelAllowed(model, access),
+      );
+      // The free plan pays for its small model only, never for the larger
+      // ones it may name.
+      const small = access.freeOnly ? freePlanPaid(inPlan) : null;
+      const allowed = inPlan.filter(
         (model) =>
-          modelAllowed(model, access) &&
-          // Its free models answer once a minute: too few for a run. The
-          // free plan's run stays on the other services' free models.
-          (model.provider !== "unorouter" || (!model.free && !access.freeOnly)),
+          model.provider !== "unorouter" ||
+          // Its free models answer once a minute: too few for a run.
+          (!model.free && (!small || small.includes(model))),
       );
       const tier = "top";
-      const pool = allowed.length
-        ? allowed
-        : listing.models.filter((model) => modelAllowed(model, access));
+      const pool = allowed.length ? allowed : inPlan;
       const best = automaticPick(pool, measured, {
         coding: surface === "coding",
       });

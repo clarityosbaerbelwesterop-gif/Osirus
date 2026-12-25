@@ -357,6 +357,19 @@ describe("who decides, and who pays", () => {
     ]);
   });
 
+  it("is on the free plan the small paid model it includes, before the free ones", async () => {
+    // Arrange: the free ones are measured, and still answer once a minute.
+    vi.stubEnv("OSIRUS_VERIFIED_TOP_MODELS", "unorouter:gpt-6:free");
+    listed = ["gpt-6:free", "gpt-5.6-luna", "claude-sonnet-5-6"];
+
+    // Act
+    const decision = await decide(input, undefined, 0.03);
+
+    // Assert
+    expect(decision).toMatchObject({ ok: true });
+    expect(calls.map((call) => call.model)).toEqual(["gpt-5.6-luna"]);
+  });
+
   it("leaves out models too dear for a whole session", async () => {
     await onPlan();
     const access = await modelAccessFor({ userId: person.userId, email: null });

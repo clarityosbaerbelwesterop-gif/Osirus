@@ -8,6 +8,7 @@ import { ownKeyModels, ownProviderSpecs } from "../byok/store";
 import { modelAllowed, type ModelAccess } from "../gateway/access";
 import { completeBot } from "../gateway/bot-request";
 import {
+  freePlanPaid,
   hideModel,
   listGatewayModels,
   modelPenalty,
@@ -105,6 +106,7 @@ export async function liveModels(
     : [];
   const models = [
     ...forLooking(ownModels).slice(0, 2),
+    ...freePlanPaid(allowed),
     ...verifiedLead(allowed, "top"),
     ...verifiedBackup(allowed),
     ...forLooking(allowed),

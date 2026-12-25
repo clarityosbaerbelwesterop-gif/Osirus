@@ -337,6 +337,7 @@ class Run {
   private async take(step: Step) {
     switch (step.action) {
       case "done": {
+        log("live.done", { steps: this.row.steps });
         const url = this.seen && onSite(this.seen.url) ? this.seen.url : null;
         await finishTask(
           this.deps.identity,
@@ -481,6 +482,12 @@ class Run {
   }
 
   private async wait(pending: WithoutId<Pending>) {
+    log("live.wait", {
+      for: pending.type,
+      steps: this.row.steps,
+      ...(pending.type === "handover" ? { reason: pending.reason } : {}),
+      ...(pending.type === "question" && pending.retry ? { retry: 1 } : {}),
+    });
     const notes = this.facts;
     this.facts = [];
     if (pending.type === "question" && !pending.retry)
