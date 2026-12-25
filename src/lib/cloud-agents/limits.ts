@@ -9,6 +9,9 @@ const AT_ONCE: Record<string, number> = {
   developer: 5,
   ultra_100: 10,
   ultra_200: 20,
+  // Per seat: every member of a team has agents of their own.
+  team: 4,
+  business: 6,
 };
 /** A plan this table does not name (yet). */
 const DEFAULT_AT_ONCE = 5;
