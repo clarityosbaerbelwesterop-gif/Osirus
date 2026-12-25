@@ -7,6 +7,7 @@ import {
 } from "@/lib/billing/enforce";
 import { serializeQuota } from "@/lib/billing/quota";
 import { currentSubscription } from "@/lib/billing/store";
+import { mayWork, onlyOwnKeysLeft } from "@/lib/byok/carry-on";
 import { apiIdentity, json } from "@/lib/product/api";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,11 @@ export async function GET() {
     quotaStatusFor(identity.userId),
     currentSubscription(identity.userId),
   ]);
+  const access = {
+    unlimited: false,
+    freeOnly: status.plan === "free",
+    quota: status,
+  };
   return json({
     enforced: quotaEnforced(),
     freeTierEnabled: isFreeTierEnabled(),
@@ -41,6 +47,9 @@ export async function GET() {
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
         }
       : null,
+    // The budget is used up and the person's own keys carry on (paid plans).
+    ownKeysCarryOn:
+      onlyOwnKeysLeft(access) && (await mayWork(identity, access)),
     ...serializeQuota(status),
   });
 }

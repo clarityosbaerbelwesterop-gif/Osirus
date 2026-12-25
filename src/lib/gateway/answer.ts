@@ -23,9 +23,9 @@ import {
   tiersFrom,
   type ModelTier,
 } from "./routing";
-import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
+import { onlyOwnKeysLeft, ownKeysOf } from "@/lib/byok/carry-on";
 import { isOwnProviderId, withOwnProviders } from "./providers";
-import { completeBot, completeOnOwnKey } from "./bot-request";
+import { completeBot } from "./bot-request";
 import { type GatewayMessage } from "./stream";
 import { callCostUsd, estimateTokens, recordGatewayCall } from "./usage";
 
@@ -55,14 +55,12 @@ export async function answerModels(input: {
 }) {
   const { access, bot } = input;
   const listing = await listGatewayModels();
-  const allowed = listing.models.filter((model) => modelAllowed(model, access));
-  // Bring your own key, as in the chat: paid plans only, own keys first.
-  const own = access.freeOnly
-    ? []
-    : await ownProviderSpecs(input.identity).catch(() => []);
-  const ownModels = own.length
-    ? await ownKeyModels(input.identity, own).catch(() => [])
-    : [];
+  // Bring your own key, as in the chat: paid plans only, own keys first, and
+  // nothing else once the plan's budget is used up.
+  const { own, ownModels } = await ownKeysOf(input.identity, access);
+  const allowed = onlyOwnKeysLeft(access)
+    ? ownModels
+    : listing.models.filter((model) => modelAllowed(model, access));
   // Paid plans answer on the top class, as in the chat (routing.planTier).
   const difficulty = {
     message: input.message,
@@ -133,8 +131,6 @@ export async function botAnswer(input: {
   sessionId?: string | null;
   /** A model too dear for this is left out, then a smaller class answers. */
   ceiling?: AnswerCeiling;
-  /** With the plan's quota used up: the person's own keys, nothing else. */
-  ownKeysOnly?: boolean;
   onCall?: (use: CallUse) => void;
 }): Promise<{ text: string; modelName: string } | { error: string }> {
   const access =
@@ -144,8 +140,8 @@ export async function botAnswer(input: {
       email: input.user.email,
       emailVerified: input.user.emailVerified,
     }));
-  if (!input.ownKeysOnly && access.quota && !access.quota.allowed)
-    return { error: "quota_exhausted" };
+  const spent = Boolean(access.quota && !access.quota.allowed);
+  if (spent && !onlyOwnKeysLeft(access)) return { error: "quota_exhausted" };
   const { own, tier, candidates, onTier } = await answerModels({
     identity: input.identity,
     access,
@@ -170,19 +166,16 @@ export async function botAnswer(input: {
   ];
   const { ceiling } = input;
   const chars = messages.reduce((sum, m) => sum + String(m.content).length, 0);
-  const affordable = (
-    ceiling
-      ? tiersFrom(tier)
-          .flatMap((wanted) => (wanted === tier ? candidates : onTier(wanted)))
-          .filter(
-            (model, index, all) =>
-              all.findIndex((other) => other.ref === model.ref) === index &&
-              answerRoom(model, chars, ceiling) > 0,
-          )
-      : candidates
-  ).filter((model) => !input.ownKeysOnly || isOwnProviderId(model.provider));
-  if (input.ownKeysOnly && !affordable.length)
-    return { error: "quota_exhausted" };
+  const affordable = ceiling
+    ? tiersFrom(tier)
+        .flatMap((wanted) => (wanted === tier ? candidates : onTier(wanted)))
+        .filter(
+          (model, index, all) =>
+            all.findIndex((other) => other.ref === model.ref) === index &&
+            answerRoom(model, chars, ceiling) > 0,
+        )
+    : candidates;
+  if (spent && !affordable.length) return { error: "quota_exhausted" };
   let last = affordable.length ? "provider_error" : "over_ceiling";
   const skipped = new Set<string>();
   for (const model of affordable) {
@@ -197,9 +190,7 @@ export async function botAnswer(input: {
         ...(ceiling ? { maxTokens: answerRoom(model, chars, ceiling) } : {}),
       };
       const result = await withOwnProviders(own, () =>
-        input.ownKeysOnly
-          ? completeOnOwnKey(request)
-          : completeBot(input.identity.userId, request),
+        completeBot(input.identity.userId, request),
       );
       if (!result.text.trim())
         throw Object.assign(new Error("empty"), { code: "empty_response" });

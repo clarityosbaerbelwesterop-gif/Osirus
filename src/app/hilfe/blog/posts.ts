@@ -129,7 +129,8 @@ export const POSTS: Post[] = [
             list: [
               "Antworten über deinen Schlüssel zählen nicht gegen dein Kontingent in Osirus.",
               "Du zahlst den Verbrauch direkt bei deinem Anbieter, zu dessen Preisen.",
-              "Der Schlüssel gilt in Agents, bei Bots und in Code.",
+              "Der Schlüssel gilt in Agents, bei Bots, in Code, bei Cloud Agents und in Live.",
+              "Ist dein Kontingent aufgebraucht, arbeitet Osirus mit deinem Schlüssel weiter. Nur was schon auf einem Modell deines Plans läuft, wartet, bis sich das Kontingent erneuert.",
             ],
           },
         ],

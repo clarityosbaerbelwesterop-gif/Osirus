@@ -3,12 +3,12 @@ import "server-only";
 import { z } from "zod";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import { quotaEnforced } from "@/lib/billing/enforce";
-import { serializeQuota } from "@/lib/billing/quota";
+import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
 import { COMPUTER_REPOSITORY } from "@/lib/coding/computer-project";
 import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 import { parseCodingPermission } from "@/lib/coding/intent";
 import { env, unoRouterOnly } from "@/lib/env";
-import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
+import { onlyOwnKeysLeft, ownKeysOf } from "@/lib/byok/carry-on";
 import { modelAccessFor, modelAllowed } from "@/lib/gateway/access";
 import { automaticPick } from "@/lib/gateway/auto-pick";
 import {
@@ -20,7 +20,7 @@ import {
 import { measuredModelStats } from "@/lib/gateway/measured-store";
 import { listGatewayModels, resolveModelSelection } from "@/lib/gateway/models";
 import { currentRef } from "@/lib/gateway/model-source";
-import { isGatewayRef } from "@/lib/gateway/providers";
+import { isGatewayRef, isOwnProviderId } from "@/lib/gateway/providers";
 import { isAllowedProductModel } from "@/lib/models/allowlist";
 import { listKeyModels, listNvidiaTopModels } from "@/lib/models/key-models";
 import {
@@ -91,7 +91,7 @@ export type StartedRun = {
   modelAuto: boolean;
   /** Code's mode (code-modes.ts): each role on its own models. */
   codeMode?: ResolvedCodeMode;
-  modelFallback: "unavailable" | "not_in_plan" | null;
+  modelFallback: "unavailable" | "not_in_plan" | "own_key" | null;
 };
 
 function refuse(
@@ -149,16 +149,24 @@ export async function startProductRun(input: {
     email: input.user.email,
     emailVerified: input.user.emailVerified,
   });
+  // With the plan's budget used up the person's own keys (bring your own
+  // key, paid plans) still carry a run: their provider bills it. The run is
+  // pinned to a model they reach, and to nothing else.
+  const spent = onlyOwnKeysLeft(access);
+  const ownModels = spent
+    ? (await ownKeysOf(identity, access)).ownModels
+    : null;
   if (quotaEnforced() && access.quota) {
     const quota = access.quota;
-    if (!quota.allowed) {
+    if (!quota.allowed && !ownModels?.length) {
       const noPlan = quota.reason === "no_subscription";
       return refuse(
         {
           error: noPlan ? "subscription_required" : "quota_exhausted",
-          message: publicRuntimeErrorMessage({
-            code: noPlan ? "subscription_required" : "quota_exhausted",
-          }),
+          // With the time it is back, like the chat.
+          message: noPlan
+            ? publicRuntimeErrorMessage({ code: "subscription_required" })
+            : quotaMessageDe(quota),
           quota: serializeQuota(quota),
         },
         {
@@ -173,7 +181,7 @@ export async function startProductRun(input: {
   let pinnedModel: string | undefined;
   let modelAuto = false;
   let codeMode: ResolvedCodeMode | undefined;
-  let modelFallback: "unavailable" | "not_in_plan" | null = null;
+  let modelFallback: "unavailable" | "not_in_plan" | "own_key" | null = null;
   const named = data.coding?.model ?? data.modelId ?? "";
   // Osirus Standard (Code's picker) names no model: the run gets the plan's
   // strongest coding model for the whole run, never a mode's team.
@@ -200,8 +208,9 @@ export async function startProductRun(input: {
     // includes it and its models are available; else the same fallback.
     const mode = codeModeOfPublicId(requestedModel);
     if (mode) {
+      // A mode's team is made of Osirus' models.
       const listing =
-        data.surface === "coding"
+        data.surface === "coding" && !spent
           ? await listGatewayModels().catch(() => null)
           : null;
       const resolved = listing
@@ -216,20 +225,18 @@ export async function startProductRun(input: {
         pinnedModel = resolved.pin;
         codeMode = resolved;
         modelAuto = true;
-      } else modelFallback = "unavailable";
+      } else modelFallback = spent ? "own_key" : "unavailable";
     } else {
-      const own = access.freeOnly
-        ? []
-        : await ownProviderSpecs(identity).catch(() => []);
-      const ownModels = own.length
-        ? await ownKeyModels(identity, own).catch(() => [])
-        : [];
       const model = await resolveModelSelection(requestedModel, {
-        own: ownModels,
+        own: ownModels ?? (await ownKeysOf(identity, access)).ownModels,
       });
-      if (model && modelAllowed(model, access)) pinnedModel = model.ref;
+      if (spent && model && !isOwnProviderId(model.provider))
+        modelFallback = "own_key";
+      else if (model && modelAllowed(model, access)) pinnedModel = model.ref;
       else modelFallback = model ? "not_in_plan" : "unavailable";
     }
+  } else if (requestedModel && spent) {
+    modelFallback = "own_key";
   } else if (requestedModel) {
     const requested = requestedModel;
     if (!isAllowedProductModel(requested)) {
@@ -275,11 +282,13 @@ export async function startProductRun(input: {
   // fallback unavailable). A run that named no model keeps that router.
   if (
     !pinnedModel &&
-    (surface === "coding" || modelFallback || unoRouterOnly())
+    (surface === "coding" || modelFallback || spent || unoRouterOnly())
   ) {
     // Code defaults to the strongest coding model of the plan, one model
     // for the whole run, or on a paid plan to the hybrid mode below.
-    const listing = await listGatewayModels().catch(() => null);
+    const listing = ownModels
+      ? { models: ownModels }
+      : await listGatewayModels().catch(() => null);
     // What production measured for agent decisions (latency, failures):
     // a model that is slow or failing steps back, even among verified ones.
     const measured = listing ? await measuredModelStats() : null;
@@ -289,7 +298,7 @@ export async function startProductRun(input: {
     // Astra the strongest model with credit plans. The plan decides: the
     // free plan includes neither.
     const hybrid =
-      listing && measured && surface === "coding" && !standard
+      listing && measured && surface === "coding" && !standard && !spent
         ? resolveCodeMode(
             "hybrid",
             listing.models.filter((model) => modelAllowed(model, access)),
@@ -315,7 +324,10 @@ export async function startProductRun(input: {
       });
       if (best) {
         pinnedModel = best.ref;
-        modelAuto = true;
+        // "Auto" routes around a slow model and cuts it off for that. On
+        // the person's own key there is no other model to turn to.
+        modelAuto = !spent;
+        if (spent) modelFallback = "own_key";
         // Operator log: which model the run got and what was measured for it.
         const stat = measured.get(best.ref);
         console.info(

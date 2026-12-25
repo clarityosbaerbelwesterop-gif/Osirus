@@ -4,6 +4,8 @@ import type { ProductIdentity } from "../auth/bootstrap";
 import { modelAccessFor, modelAllowed } from "../gateway/access";
 import { listGatewayModels, type GatewayModel } from "../gateway/models";
 import { completeBot } from "../gateway/bot-request";
+import { withOwnProviders } from "../gateway/providers";
+import { onlyOwnKeysLeft, ownKeysOf } from "../byok/carry-on";
 import type { completeGateway, StreamOptions } from "../gateway/stream";
 import { recordGatewayCall } from "../gateway/usage";
 
@@ -93,19 +95,31 @@ export async function readImage(input: {
   complete?: typeof completeGateway;
   allowed?: (model: GatewayModel) => boolean;
 }): Promise<ImageReading | null> {
-  const models = input.models ?? (await listGatewayModels()).models;
+  const access =
+    input.allowed || (await isOwnerUser(input.identity.userId))
+      ? null
+      : await modelAccessFor({
+          userId: input.identity.userId,
+          email: null,
+        }).catch(() => undefined);
+  // The plan's budget is used up: the person's own keys read the picture.
+  const { own, ownModels } =
+    access && onlyOwnKeysLeft(access)
+      ? await ownKeysOf(input.identity, access)
+      : { own: [], ownModels: [] };
+  const models = ownModels.length
+    ? ownModels
+    : (input.models ?? (await listGatewayModels()).models);
   const allowed =
     input.allowed ??
-    ((await isOwnerUser(input.identity.userId))
-      ? () => true
-      : await modelAccessFor({ userId: input.identity.userId, email: null })
-          .then(
-            (access) => (model: GatewayModel) => modelAllowed(model, access),
-          )
-          .catch(() => (model: GatewayModel) => model.free));
+    ((model: GatewayModel) =>
+      access === undefined
+        ? model.free
+        : !access || modelAllowed(model, access));
   const complete =
     input.complete ??
-    ((options: StreamOptions) => completeBot(input.identity.userId, options));
+    ((options: StreamOptions) =>
+      withOwnProviders(own, () => completeBot(input.identity.userId, options)));
   const url = `data:${input.mediaType};base64,${Buffer.from(input.bytes).toString("base64")}`;
   const deadline = Date.now() + 50_000;
   const readers = visionCandidates(models, allowed);

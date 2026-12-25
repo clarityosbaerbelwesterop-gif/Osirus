@@ -12,7 +12,11 @@ import {
 import { entitledPlan, quotaStatus, type QuotaStatus } from "./quota";
 import { currentSubscription, usageSince } from "./store";
 import { isOwnerUser } from "../gateway/owners";
-import { isGatewayRef } from "../gateway/providers";
+import {
+  isGatewayRef,
+  isOwnProviderId,
+  parseModelRef,
+} from "../gateway/providers";
 import { teamSeatOf } from "../teams/seat";
 
 // Server-side quota enforcement. Every model call made for a user goes
@@ -207,6 +211,27 @@ export async function assertQuota(
   return status;
 }
 
+const onOwnKey = (ref: string) =>
+  isOwnProviderId(parseModelRef(ref)?.provider ?? "");
+
+/**
+ * The person's own key answers this call, whatever model of its chain is
+ * asked: their provider bills it and it spends nothing here, so on a paid
+ * plan a used-up budget does not stop it. A chain that could still fall back
+ * to one of Osirus' models is metered like any other.
+ */
+async function ownKeyCarriesOn(
+  provider: ModelProvider,
+  role: ModelRole,
+  status: QuotaStatus,
+) {
+  if (status.reason !== "quota_exhausted" || status.plan === "free")
+    return false;
+  if (!onOwnKey(provider.modelId(role))) return false;
+  const chain = (await provider.modelChain?.(role)) ?? [];
+  return chain.every(onOwnKey);
+}
+
 /**
  * Wraps a provider so stream/complete/structured first assert the user's
  * quota and, on the free plan, the free model lock for the call's role.
@@ -221,7 +246,11 @@ export function quotaGuardedProvider(
   const guard = async (role: ModelRole) => {
     // The operator's own sign-ins (OSIRUS_OWNER_EMAILS) are not metered.
     if (await isOwnerUser(userId)) return;
-    const status = await assertQuota(userId, check);
+    const status = await check(userId);
+    if (!status.allowed) {
+      if (await ownKeyCarriesOn(provider, role, status)) return;
+      throw quotaError(status);
+    }
     if (status.plan === "free") await assertFreeModel(provider, role, limits);
   };
   return {

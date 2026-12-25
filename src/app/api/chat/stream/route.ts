@@ -61,7 +61,7 @@ import {
 } from "@/lib/gateway/prompt-cache";
 import { isSharedAnswerPrompt } from "@/lib/product/sample-prompts";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
-import { ownKeyModels, ownProviderSpecs } from "@/lib/byok/store";
+import { onlyOwnKeysLeft, ownKeysOf } from "@/lib/byok/carry-on";
 import { withOwnProviders } from "@/lib/gateway/providers";
 import {
   hideModel,
@@ -222,7 +222,18 @@ export async function POST(request: Request) {
       : Promise.resolve(null),
   ]);
 
-  if (access.quota && !access.quota.allowed) {
+  // Bring your own key (paid plans): the person's own keys answer first,
+  // billed by their provider and not counted against the quota. Every model
+  // call below (answer, planners, tools) reaches them through
+  // withOwnProviders and nothing outside this request ever does. With the
+  // plan's budget used up they are all that answers.
+  const { own, ownModels } = await ownKeysOf(identity, access);
+  const spent = onlyOwnKeysLeft(access);
+  if (
+    access.quota &&
+    !access.quota.allowed &&
+    !(spent && ownModels.length > 0)
+  ) {
     const noPlan = access.quota.reason === "no_subscription";
     return json(
       {
@@ -257,7 +268,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const allowed = listing.models.filter((model) => modelAllowed(model, access));
+  const allowed = spent
+    ? ownModels
+    : listing.models.filter((model) => modelAllowed(model, access));
   if (!allowed.length) {
     return json(
       {
@@ -269,16 +282,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Bring your own key (paid plans): the person's own keys answer first,
-  // billed by their provider and not counted against the quota. Every model
-  // call below (answer, planners, tools) reaches them through
-  // withOwnProviders and nothing outside this request ever does.
-  const own = access.freeOnly
-    ? []
-    : await ownProviderSpecs(identity).catch(() => []);
-  const ownModels = own.length
-    ? await ownKeyModels(identity, own).catch(() => [])
-    : [];
   return withOwnProviders(own, () =>
     answerChat({
       request,

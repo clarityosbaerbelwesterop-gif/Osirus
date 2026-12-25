@@ -106,9 +106,6 @@ async function write(work: CoverWork, use: CallUse): Promise<CoverResult> {
   const now = new Date();
   const access = await modelAccessForUser(work.identity.userId);
   const { quota } = access;
-  // A used-up budget does not concern the member's own key: their provider
-  // bills them for it.
-  const budgetSpent = Boolean(quota && !quota.allowed);
   const answer = await botAnswer({
     identity: work.identity,
     user: { email: null },
@@ -122,7 +119,6 @@ async function write(work: CoverWork, use: CallUse): Promise<CoverResult> {
     signal: AbortSignal.timeout(ANSWER_MS),
     access,
     ceiling: CEILING,
-    ownKeysOnly: budgetSpent,
     onCall: (call) => {
       use.costUsd += call.costUsd;
       use.tokens += call.tokens;

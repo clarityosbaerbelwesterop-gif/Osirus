@@ -3,6 +3,7 @@ import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import { quotaMessageDe } from "@/lib/billing/quota";
 import { COMPUTER_REPOSITORY } from "@/lib/coding/computer-project";
 import { repositoryInObjective } from "@/lib/coding/repository-ref";
+import { mayWork } from "@/lib/byok/carry-on";
 import { modelAccessFor } from "@/lib/gateway/access";
 import { RuntimeRepository } from "@/lib/runtime/repository";
 import type { StartedRun, StartRefusal } from "@/lib/runtime/start";
@@ -61,7 +62,7 @@ async function allowanceOf(
   user: CloudAgentUser,
 ): Promise<{ ok: true; allowance: CloudAgentAllowance } | Refusal> {
   const access = await modelAccessFor({ userId: identity.userId, ...user });
-  if (access.quota && !access.quota.allowed)
+  if (access.quota && !(await mayWork(identity, access)))
     return refuse(
       access.quota.reason === "no_subscription" ? 402 : 429,
       access.quota.reason === "no_subscription"

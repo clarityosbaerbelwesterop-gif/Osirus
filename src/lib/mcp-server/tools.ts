@@ -2,6 +2,7 @@ import "server-only";
 import { displayBotName } from "@/lib/agents/bot-name";
 import { listAgents } from "@/lib/agents/store";
 import { quotaMessageDe } from "@/lib/billing/quota";
+import { mayWork } from "@/lib/byok/carry-on";
 import { modelAccessFor } from "@/lib/gateway/access";
 import { botAnswer } from "@/lib/gateway/answer";
 import { listApprovals } from "@/lib/product/approvals";
@@ -35,7 +36,7 @@ async function quotaRefusal(owner: TokenOwner): Promise<ToolResult | null> {
     email: owner.email,
     emailVerified: true,
   });
-  if (access.quota && !access.quota.allowed)
+  if (access.quota && !(await mayWork(owner.identity, access)))
     return { text: quotaMessageDe(access.quota), isError: true };
   return null;
 }
