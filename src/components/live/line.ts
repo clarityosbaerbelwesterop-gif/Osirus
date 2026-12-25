@@ -113,7 +113,7 @@ export async function follow(
         signal,
       });
       // Not signed in any more, or no such session: trying again is no use.
-      if ([401, 404].includes(response.status)) return link("closed");
+      if ([401, 404].includes(response.status)) return link("gone");
       if (response.ok && response.body) {
         let text = "";
         for await (const piece of arriving(response.body)) {

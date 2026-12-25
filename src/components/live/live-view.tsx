@@ -178,23 +178,34 @@ function Waiting({
   session,
   aside,
   busy,
-  elsewhere,
+  away,
   actions,
 }: {
   session: Session;
   aside: Aside | null;
   busy: Busy;
-  elsewhere: boolean;
+  /** Why nothing can be done from here. */
+  away: "elsewhere" | "gone" | null;
   actions: LiveActions;
 }) {
   const { pending, result, end } = session;
-  if (elsewhere)
+  if (away)
     return (
-      <div className="lv-card lv-plain">
-        <p>Diese Sitzung läuft gerade in einem anderen Fenster.</p>
-        <Button variant="primary" onClick={actions.resume}>
-          Hier weitermachen
-        </Button>
+      <div className="lv-card lv-plain" role="status">
+        <p>
+          {away === "gone"
+            ? "Diese Sitzung ist nicht mehr erreichbar."
+            : "Diese Sitzung läuft gerade in einem anderen Fenster."}
+        </p>
+        {away === "gone" ? (
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            Seite neu laden
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={actions.resume}>
+            Hier weitermachen
+          </Button>
+        )}
       </div>
     );
   if (end) return <EndCard text={end.text} />;
@@ -280,7 +291,7 @@ export function LiveView({
   const person = state === "person";
   const over = state === "ended";
   const size = { width: session.width, height: session.height };
-  const elsewhere = link === "elsewhere" && !over;
+  const away = !over && (link === "elsewhere" || link === "gone") ? link : null;
   const asks = pending?.type === "approval" ? pending.at : null;
   // The one demo of the day has run: the next session needs a plan.
   const used = session.demo && session.endsAt !== null;
@@ -348,7 +359,7 @@ export function LiveView({
             session={session}
             aside={aside}
             busy={busy}
-            elsewhere={elsewhere}
+            away={away}
             actions={actions}
           />
           <Activity screen={screen} />
@@ -374,7 +385,7 @@ export function LiveView({
               placeholder={PLACEHOLDERS[state]}
               send="Senden"
               voice={voice}
-              disabled={busy === "say" || elsewhere}
+              disabled={busy === "say" || away !== null}
               onChange={onDraft}
               onSend={actions.say}
             />
@@ -412,7 +423,9 @@ export function LiveView({
               <Button
                 size="lg"
                 icon={HandIcon}
-                disabled={busy !== null || state === "starting" || elsewhere}
+                disabled={
+                  busy !== null || state === "starting" || away !== null
+                }
                 onClick={() => actions.control("person")}
               >
                 Ich übernehme

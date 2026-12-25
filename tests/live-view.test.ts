@@ -231,6 +231,15 @@ describe("who holds the controls", () => {
 });
 
 describe("what else the person reads", () => {
+  it("does not pretend to work on a session that cannot be reached", () => {
+    const html = view({ state: "acting" }, { link: "gone" });
+
+    expect(words(html)).toContain("Diese Sitzung ist nicht mehr erreichbar.");
+    expect(buttons(html, "Seite neu laden")).toHaveLength(1);
+    expect(buttons(html, "Hier weitermachen")).toHaveLength(0);
+    expect(buttons(html, "Ich übernehme")[0]).toMatch(/\sdisabled/);
+  });
+
   it("has the last picture in the page itself and says what it shows", () => {
     const html = view({ state: "acting" });
 

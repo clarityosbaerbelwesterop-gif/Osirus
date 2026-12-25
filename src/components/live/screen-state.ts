@@ -9,8 +9,11 @@ export type Act = Move & { id: number };
 export type Pointer = Mark & { ms: number };
 /** after: shown once the pointer of that step has arrived. */
 export type Shown = Omit<Frame, "image"> & { image: string; after?: number };
-/** elsewhere: another window goes on with this session. */
-export type Link = "open" | "lost" | "elsewhere" | "closed";
+/**
+ * elsewhere: another window goes on with this session. gone: nobody is signed
+ * in here any more, or there is no such session.
+ */
+export type Link = "open" | "lost" | "elsewhere" | "gone" | "closed";
 
 type Picture = { hash: string; image: string };
 

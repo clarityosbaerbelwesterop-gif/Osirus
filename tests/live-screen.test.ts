@@ -396,14 +396,14 @@ describe("the line to the server", () => {
     expect(links.at(-1)).toBe("elsewhere");
   });
 
-  it.each([401, 404])("gives up on %i", async (status) => {
+  it.each([401, 404])("gives up on %i and says so", async (status) => {
     const asked = vi.fn(async () => new Response("{}", { status }));
     vi.stubGlobal("fetch", asked);
 
     await following();
 
     expect(asked).toHaveBeenCalledTimes(1);
-    expect(links).toEqual(["closed"]);
+    expect(links).toEqual(["gone"]);
   });
 
   it.each([
