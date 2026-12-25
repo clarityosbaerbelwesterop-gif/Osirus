@@ -1,0 +1,806 @@
+/*
+ * Osirus Live: the cloud computer in view, the controls in reach. The line
+ * around the picture and the badge above it say calmly who is at it; words
+ * and an icon always say it as well. Only opacity and transform are animated.
+ */
+
+.lv {
+  --lv-tone: var(--color-text-muted);
+  --lv-line: var(--color-border-strong);
+  --lv-bar: 44px;
+  --lv-edge: var(--space-5);
+  --lv-side: 320px;
+  container: lv / size;
+}
+
+/* The label of the demo stays, on a phone too. */
+.lv .topbar-title .badge {
+  display: inline-flex;
+}
+
+.lv[data-state="starting"],
+.lv[data-state="acting"] {
+  --lv-tone: var(--color-accent-text);
+  --lv-line: var(--color-accent-border);
+}
+
+.lv[data-state="waiting"] {
+  --lv-tone: var(--color-warning);
+  --lv-line: var(--color-warning);
+}
+
+.lv[data-state="person"] {
+  --lv-tone: var(--color-text);
+  --lv-line: var(--color-text);
+}
+
+.lv[data-state="done"] {
+  --lv-tone: var(--color-success);
+  --lv-line: color-mix(in srgb, var(--color-success) 55%, transparent);
+}
+
+/* Start */
+
+.lv-hero-sub {
+  max-width: 52ch;
+  text-align: center;
+  font-size: var(--text-md);
+}
+
+.lv-notice {
+  width: 100%;
+}
+
+.lv-promise {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: 60ch;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lv-promise svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-success);
+}
+
+.lv-demo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  max-width: 62ch;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lv-demo .badge {
+  flex: none;
+}
+
+.lv-demo a {
+  color: var(--color-accent-text);
+  white-space: nowrap;
+}
+
+.lv-own {
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/*
+ * At work: the whole picture, then what happens, the controls at the bottom.
+ * A card takes its room from the picture, never from the controls.
+ */
+
+.lv-work {
+  --lv-main: calc(100cqw - 2 * var(--lv-edge));
+  --lv-least: min(180px, 26cqh);
+
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-rows:
+    minmax(
+      var(--lv-least),
+      calc(var(--lv-main) / var(--lv-ratio) + var(--lv-bar) + 2px)
+    )
+    minmax(min-content, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-1) var(--lv-edge)
+    max(var(--space-4), env(safe-area-inset-bottom));
+}
+
+.lv-main {
+  min-height: 0;
+  animation: ac-fade 260ms var(--ease-out) both;
+}
+
+.lv-room {
+  position: relative;
+  display: grid;
+  height: 100%;
+  container-type: size;
+  place-items: start center;
+}
+
+.lv-window {
+  /* As large as the room allows, never cut off; the bar always has room. */
+  width: clamp(
+    min(260px, 100cqw),
+    calc((100cqh - var(--lv-bar) - 2px) * var(--lv-ratio)),
+    100cqw
+  );
+  overflow: hidden;
+  border: 1px solid var(--lv-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  box-shadow: var(--shadow-md);
+  transform-origin: 0 0;
+  transition: border-color var(--dur-sheet) var(--ease-out);
+}
+
+.lv-chrome {
+  display: flex;
+  height: var(--lv-bar);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.lv-address {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lv-address svg {
+  flex: none;
+}
+
+.lv-address-form {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(var(--space-2) * -1);
+}
+
+.lv-address-input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.lv-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 26px;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--lv-tone) 10%, transparent);
+  color: var(--lv-tone);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-sheet) var(--ease-out),
+    color var(--dur-sheet) var(--ease-out);
+}
+
+.lv-state[data-state="starting"] svg {
+  animation: ac-spin 1200ms linear infinite;
+}
+
+/* The picture and what lies over it */
+
+.lv-stage {
+  position: relative;
+  width: min(
+    100%,
+    calc((100cqh - var(--lv-bar) - 2px) * var(--lv-ratio) - 2px)
+  );
+  margin-inline: auto;
+  overflow: hidden;
+  container-type: size;
+  background: var(--color-surface-sunken);
+}
+
+.lv-frames {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+.lv-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  user-select: none;
+}
+
+.lv-frame:not([src]) {
+  visibility: hidden;
+}
+
+.lv-frame:first-child {
+  z-index: 2;
+  opacity: 1;
+}
+
+.lv-over {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-sheet) var(--ease-out);
+}
+
+.lv-over-on {
+  opacity: 1;
+}
+
+/* Two easings, one for each direction: the way bends a little, like a hand's. */
+.lv-glide-x,
+.lv-glide-y {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.lv-glide-x {
+  opacity: 0;
+  transform: translate3d(calc(var(--lv-x) * 1cqw), 0, 0);
+  transition:
+    transform var(--lv-glide) cubic-bezier(0.3, 0, 0.1, 1),
+    opacity var(--dur-base) var(--ease-out);
+}
+
+.lv-glide-on {
+  opacity: 1;
+}
+
+.lv-glide-y {
+  transform: translate3d(0, calc(var(--lv-y) * 1cqh), 0);
+  transition: transform var(--lv-glide) cubic-bezier(0.5, 0, 0.15, 1);
+}
+
+.lv-pointer {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 26px;
+  height: 26px;
+  transform-origin: 3px 3px;
+}
+
+.lv-pointer svg {
+  display: block;
+  overflow: visible;
+  fill: var(--color-accent);
+  stroke: var(--color-text-on-accent);
+  stroke-width: 1.7;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
+}
+
+.lv-pointer-name {
+  position: absolute;
+  top: 22px;
+  left: 18px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+}
+
+/* On a small picture the pointer alone; the badge says whose it is. */
+@container (max-width: 520px) {
+  .lv-pointer {
+    width: 20px;
+    height: 20px;
+    top: -2px;
+    left: -2px;
+  }
+
+  .lv-pointer-name {
+    display: none;
+  }
+}
+
+.lv-ring {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border: 4px solid var(--color-accent);
+  border-radius: var(--radius-full);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.25);
+}
+
+.lv-outline {
+  position: absolute;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 5px rgb(255 255 255 / 0.6);
+  opacity: 0;
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.lv-outline-asks {
+  animation: ac-fade 260ms var(--ease-out) 180ms both;
+  opacity: 1;
+  outline-color: var(--color-warning);
+}
+
+.lv-boot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.lv-boot-mark {
+  width: clamp(72px, 22cqh, 128px);
+  aspect-ratio: 1;
+  animation: ac-breathe 2.4s var(--ease-soft) infinite;
+  background: center / contain no-repeat url("/brand/orbit.svg");
+}
+
+/* The person's own hand */
+
+.lv-hand {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  cursor: default;
+  font-size: 16px;
+  opacity: 0;
+  resize: none;
+  touch-action: none;
+}
+
+.lv-stage:has(.lv-hand:focus)::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--color-focus);
+  content: "";
+  pointer-events: none;
+}
+
+.lv-keys {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lv-keys > .input {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.lv-keys-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+/* What happens */
+
+.lv-side {
+  display: flex;
+  min-height: 0;
+  /* What the bar, the smallest picture and the controls leave. */
+  max-height: min(46cqh, 100cqh - 240px - var(--lv-least));
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: ac-fade 320ms var(--ease-out) 60ms both;
+}
+
+.lv[data-state="person"] .lv-side {
+  max-height: min(46cqh, 100cqh - 300px - var(--lv-least));
+}
+
+.lv-goal {
+  overflow: hidden;
+  flex: none;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lv-card {
+  flex: none;
+  animation: ac-pop-in 260ms var(--ease-spring) both;
+}
+
+/* However long the card, the decision stays in reach. */
+.lv-card > .approval-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin: 0 calc(var(--lv-pad, var(--space-4)) * -1)
+    calc(var(--lv-pad, var(--space-4)) * -1);
+  padding: var(--space-3) var(--lv-pad, var(--space-4));
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.lv-card-title {
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+}
+
+.lv-card-text,
+.lv-result {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lv-result {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: pre-line;
+}
+
+.lv-result-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+}
+
+.lv-facts dd {
+  max-height: 7.5rem;
+  overflow: auto;
+}
+
+.lv-plain {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.lv-choices {
+  display: grid;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.lv-choices button {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lv-choices button:hover {
+  background: var(--color-surface-hover);
+}
+
+.lv-activity {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lv-now {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.lv-dots {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.lv-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  animation: ac-wave 1.2s var(--ease-soft) infinite;
+  background: var(--lv-tone);
+}
+
+.lv-dots i:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.lv-dots i:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+.lv-past {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.lv-past > .overline {
+  display: none;
+}
+
+/* Two lines at least, and as many as there is room for. */
+.lv-log {
+  display: grid;
+  height: 3.4rem;
+  flex: 1 1 3.4rem;
+  align-content: start;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.lv-log li {
+  animation: ac-rise 260ms var(--ease-out) both;
+}
+
+.lv-log-person {
+  color: var(--color-accent-text);
+}
+
+.lv-meter {
+  flex: none;
+  font-size: var(--text-xs);
+}
+
+/* Controls */
+
+.lv-dock {
+  display: grid;
+  gap: var(--space-2-5);
+  animation: ac-fade 320ms var(--ease-out) 100ms both;
+}
+
+.lv-line {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lv-line-warning {
+  color: var(--color-warning);
+}
+
+.lv-box {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: var(--space-1);
+  padding: 5px 5px 5px var(--space-2);
+}
+
+.lv-box .ac-input {
+  max-height: 132px;
+  padding-block: 8px;
+}
+
+.lv-box .ac-input:placeholder-shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lv-box .ac-composer-spacer {
+  display: none;
+}
+
+.lv-box .ac-composer-bar {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.lv-controls {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.lv-controls .btn {
+  flex: 1;
+}
+
+/* Beside each other as soon as there is room, and on a phone held across. */
+@container lv ((min-width: 900px) or ((min-width: 640px) and (max-height: 520px))) {
+  .lv-work {
+    --lv-main: calc(100cqw - 2 * var(--lv-edge) - var(--lv-side) - 20px);
+
+    grid-template:
+      "main side"
+      minmax(0, calc(var(--lv-main) / var(--lv-ratio) + var(--lv-bar) + 2px))
+      "dock side" auto
+      ". side" minmax(0, 1fr)
+      / minmax(0, 1fr) var(--lv-side);
+    gap: var(--space-4) 20px;
+    padding-bottom: 0;
+  }
+
+  .lv-main {
+    grid-area: main;
+  }
+
+  .lv[data-state] .lv-side {
+    max-height: none;
+  }
+
+  .lv-side {
+    grid-area: side;
+    gap: var(--space-4);
+    padding: var(--space-1) 2px 0;
+  }
+
+  .lv-activity {
+    padding-bottom: var(--space-5);
+  }
+
+  .lv-goal {
+    display: -webkit-box;
+    font-size: var(--text-lg);
+    line-height: var(--leading-snug);
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+
+  .lv-past > .overline {
+    display: block;
+    margin-top: var(--space-2);
+  }
+
+  .lv-dock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    grid-area: dock;
+  }
+
+  .lv-line {
+    width: 100%;
+  }
+
+  .lv-box {
+    width: auto;
+    flex: 1 1 200px;
+  }
+
+  .lv-controls .btn {
+    flex: none;
+  }
+}
+
+/* A phone: everything a finger needs is large enough and near the thumb. */
+@container lv ((max-width: 639px) or (max-height: 520px)) {
+  .lv-work {
+    --lv-edge: var(--space-3);
+    --lv-side: 260px;
+
+    row-gap: var(--space-2-5);
+  }
+
+  .lv-goal {
+    font-size: var(--text-base);
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .lv-card.approval {
+    --lv-pad: var(--space-3);
+
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .lv-card .approval-actions .btn {
+    min-height: var(--touch-min);
+    flex: 1;
+  }
+
+  .lv-facts div {
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .lv-address-input {
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .lv-keys .btn,
+  .lv-keys > .input {
+    min-height: var(--touch-min);
+  }
+
+  .lv-keys > .input {
+    flex-basis: 120px;
+  }
+}
+
+/* Held across there is little height: one row for the keys, one for the rest. */
+@container lv (max-height: 520px) {
+  .lv-keys {
+    flex-basis: 100%;
+  }
+
+  .lv-card > .approval-actions {
+    flex-wrap: nowrap;
+  }
+
+  .lv-card .approval-actions .btn {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* What counts now is the card: on a phone it gets the room of the log. */
+@container lv (max-width: 639px) {
+  .lv-keys-row {
+    width: 100%;
+  }
+
+  .lv-keys-row .btn {
+    flex: 1 1 auto;
+  }
+
+  .lv[data-state="waiting"] .lv-past,
+  .lv[data-state="waiting"] .lv-meter,
+  .lv[data-state="done"] .lv-past {
+    display: none;
+  }
+}

@@ -11,6 +11,7 @@ import {
   Code2,
   Inbox,
   MessageSquare,
+  MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -58,6 +59,7 @@ const SURFACES: NavItem[] = [
   { href: "/app/coding" as Route, label: "Code", icon: Code2 },
   { href: "/app/cloud" as Route, label: "Cloud Agents", icon: Cloud },
   { href: "/app/agents" as Route, label: "Bots", icon: Bot },
+  { href: "/app/live" as Route, label: "Live", icon: MonitorPlay },
   { href: "/app/team" as Route, label: "Team", icon: Users },
 ];
 

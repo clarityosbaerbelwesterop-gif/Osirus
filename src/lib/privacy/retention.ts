@@ -35,6 +35,9 @@ export const CLOUD_AGENT_FILES_KEEP_DAYS = 30;
 /** A bot computer's saved working folder, after its last use. */
 export const BOT_COMPUTER_FILES_KEEP_DAYS = 7;
 
+/** A session of Osirus Live, after it was started: its goal and its steps. */
+export const LIVE_SESSION_KEEP_DAYS = 30;
+
 export type RetentionResult = Record<string, number>;
 
 export const RETENTION_RULES: Array<{ name: string; sql: string }> = [
@@ -67,6 +70,11 @@ export const RETENTION_RULES: Array<{ name: string; sql: string }> = [
     name: "botComputerFiles",
     sql: `delete from osirus.bot_computer_files
            where updated_at < now() - make_interval(days => ${BOT_COMPUTER_FILES_KEEP_DAYS})`,
+  },
+  {
+    name: "liveSessions",
+    sql: `delete from osirus.live_sessions
+           where created_at < now() - make_interval(days => ${LIVE_SESSION_KEEP_DAYS})`,
   },
   {
     name: "teamInvitations",

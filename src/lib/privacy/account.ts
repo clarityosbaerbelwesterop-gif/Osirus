@@ -80,6 +80,12 @@ const EXPORT_TABLES: Array<{
   },
   { key: "botNotes", table: "bot_notes", scope: "user" },
   {
+    key: "liveSessions",
+    table: "live_sessions",
+    scope: "user",
+    order: "created_at",
+  },
+  {
     key: "botMemories",
     table: "bot_memories",
     scope: "user",

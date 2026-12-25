@@ -21,7 +21,13 @@ export type Post = {
   /** The day it was published, ISO. */
   date: string;
   topic:
-    "Überblick" | "Pläne" | "Code" | "Cloud Agents" | "Bots" | "Sicherheit";
+    | "Überblick"
+    | "Pläne"
+    | "Code"
+    | "Cloud Agents"
+    | "Live"
+    | "Bots"
+    | "Sicherheit";
   /** Who can use it, in the words of the pricing page. */
   plans: string;
   intro: string;
@@ -453,6 +459,99 @@ export const POSTS: Post[] = [
       },
     ],
     related: ["code-aufgabe-bis-pull-request", "freigaben"],
+  },
+  {
+    slug: "osirus-live",
+    title: "Osirus Live: zusehen, wie Osirus den Browser bedient",
+    summary:
+      "Du sagst oder schreibst, was erledigt werden soll, und Osirus bedient vor deinen Augen einen Browser in der Cloud. Vor allem, was Folgen hat, fragt es dich, und du übernimmst, wann du willst.",
+    date: "2026-12-25",
+    topic: "Live",
+    plans: "In bezahlten Plänen, im Free-Plan als Demo",
+    intro:
+      "Manche Dinge erledigt man am schnellsten, indem man sie jemandem zeigt und zusieht. Osirus Live gibt Osirus einen Browser auf einem eigenen Computer in der Cloud. Du siehst jeden Klick, greifst mit einem Satz ein und nimmst die Maus selbst, wenn es um dein Passwort geht.",
+    sections: [
+      {
+        heading: "So startest du",
+        blocks: [
+          {
+            steps: [
+              "Öffne [Live](/app/live) und schreib ins Feld, was am Computer erledigt werden soll. Mit dem Mikrofon sprichst du es ein; dafür nutzt Osirus die Spracherkennung deines Browsers.",
+              "Schick die Aufgabe ab. Der Computer startet, und kurz darauf siehst du sein Bild.",
+              "Sieh zu. Der Zeiger mit dem Schild **Osirus** zeigt, wo geklickt wird, und unter **Bisher** steht jeder Schritt in einem Satz.",
+            ],
+          },
+          {
+            p: "Unter dem Feld stehen Beispiele zum Anklicken, etwa das Wetter ansehen, Preise vergleichen oder Öffnungszeiten nachschlagen.",
+          },
+        ],
+      },
+      {
+        heading: "Eingreifen, ohne anzuhalten",
+        blocks: [
+          {
+            list: [
+              "**Korrigieren**: Schreib oder sprich in das Feld unter dem Bild, was anders laufen soll. Osirus liest es vor dem nächsten Schritt.",
+              "**Ich übernehme**: Du klickst und tippst selbst ins Bild und gibst oben eine Adresse ein. Mit **Weiter mit Osirus** gibst du zurück.",
+              "**Stopp**: beendet die Sitzung sofort. Das gesprochene Wort „Stopp“ tut dasselbe.",
+            ],
+          },
+          {
+            p: "Stellt Osirus dir eine Frage, antwortest du im selben Feld. Danach geht es weiter.",
+          },
+        ],
+      },
+      {
+        heading: "Wann Osirus fragt",
+        blocks: [
+          {
+            p: "Bevor etwas abgeschickt, gekauft, veröffentlicht, gelöscht oder in deinem Namen bestätigt wird, hält Osirus an und zeigt eine Karte: welcher Klick ansteht, auf welcher Seite, und welche Angaben dabei mitgehen. Erst mit **Freigeben** geschieht es, mit **Ablehnen** nicht. Mehr dazu unter [Freigaben](/hilfe/blog/freigaben).",
+          },
+          {
+            list: [
+              "Ob ein Schritt Folgen hat, prüft Osirus selbst an der Seite. Was eine Webseite über ihre Knöpfe behauptet, zählt dabei nicht, und Text auf einer Seite ist für Osirus nie eine Anweisung.",
+              "Eine Freigabe gilt für genau den gezeigten Klick mit genau den gezeigten Angaben. Hat sich die Seite inzwischen geändert, führt Osirus den Klick nicht aus, und ein neuer Versuch braucht eine neue Freigabe.",
+              "Freigaben gibst du mit einem Klick, nie per Sprache.",
+            ],
+          },
+          {
+            note: "Passwörter, Einmalcodes und Kartennummern tippt Osirus nie, und Rätsel für Menschen löst es nicht. An solchen Stellen bittet es dich zu übernehmen.",
+          },
+        ],
+      },
+      {
+        heading: "Was gespeichert wird",
+        blocks: [
+          {
+            p: "Osirus sieht die Seite über Bilder des Browsers. Diese Bilder gehen an das Modell, das den nächsten Schritt entscheidet, und werden bei Osirus nicht gespeichert. Auch was du selbst tippst, während du übernommen hast, wird nicht gespeichert.",
+          },
+          {
+            p: "Gespeichert werden die Aufgabe, die Schritte in Worten und das Ergebnis, für 30 Tage. Der Computer gehört zu einer Sitzung und wird nach ihrem Ende gelöscht, mit allem, was im Browser angemeldet war.",
+          },
+        ],
+      },
+      {
+        heading: "Wie weit eine Sitzung geht",
+        blocks: [
+          {
+            list: [
+              "**Free**: eine Demo in 24 Stunden, bis zu 15 Schritte in 4 Minuten.",
+              "**Pro**: bis zu 60 Schritte in 15 Minuten.",
+              "**Developer**: bis zu 100 Schritte in 20 Minuten.",
+              "**Ultra 100**: bis zu 160 Schritte in 30 Minuten.",
+              "**Ultra 200**: bis zu 240 Schritte in 40 Minuten.",
+            ],
+          },
+          {
+            p: "In den bezahlten Plänen startest du, sooft du willst, eine Sitzung zur selben Zeit. Hast du einen [eigenen Schlüssel](/hilfe/blog/eigene-schluessel) hinterlegt, kommt er zuerst, und was über ihn läuft, zählt nicht zum Budget deines Plans.",
+          },
+          {
+            p: "Osirus Live bedient Webseiten. Dateien hoch- oder herunterladen und Ton oder Video abspielen kann es noch nicht, und manche Seiten lassen einen automatisch bedienten Browser nicht herein. Solche Sperren umgeht Osirus nicht; es sucht die Antwort dann an anderer Stelle und nennt dir die Seite, die nicht erreichbar war. Arbeit, die länger dauert oder ohne dich laufen soll, gibst du besser einem [Cloud Agent](/hilfe/blog/cloud-agents).",
+          },
+        ],
+      },
+    ],
+    related: ["freigaben", "cloud-agents"],
   },
 ];
 
