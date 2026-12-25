@@ -27,6 +27,7 @@ describe("which messages are worth asking the planner about", () => {
     for (const message of [
       "Behebe den Fehler beim Login in meinem Shop",
       "Bau mir eine Webseite für mein Café",
+      "Programmiere mir eine Buchungsseite für mein Café",
       "Überarbeite die Startseite im Frontend",
       "Kannst du die Tests in meinem Repo ergänzen und einen Pull Request öffnen?",
       "Aktualisiere alle Abhängigkeiten",
@@ -48,6 +49,7 @@ describe("which messages are worth asking the planner about", () => {
       "Erstelle eine CSV-Datei mit den Monaten",
       "Schreib mir ein kurzes Gedicht über den Herbst",
       "Rechne auf deinem Computer",
+      "Schreib mir eine Python-Funktion, die zwei Zahlen addiert",
       "Wie ist das Wetter morgen in Köln?",
       "Schreib Anna eine Mail, dass Dienstag passt",
       "Was hältst du von meiner Webseite?",

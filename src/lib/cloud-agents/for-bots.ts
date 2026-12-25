@@ -14,20 +14,21 @@ const NAMED = word(
   "cloud[- ]?agent(?:en|s)?|im hintergrund|über nacht|stundenlang|in the background|overnight",
 );
 
+/** Software work by the verb alone, whatever it is about. */
+const CODES = word(
+  `programmier${ANY}|implementier${ANY}|ref[ae]k?c?tor${ANY}|coden?|develop|implement`,
+);
+
 /** Something is to be made or changed. */
 const MAKES = word(
   [
     `bau${ANY}`,
     `umbau${ANY}`,
     `erstell${ANY}`,
-    `programmier${ANY}`,
     `entwick${ANY}`,
-    `implementier${ANY}`,
-    `coden?`,
     `beheb${ANY}`,
     `reparier${ANY}`,
     `korrigier${ANY}`,
-    `ref[ae]k?c?tor${ANY}`,
     `migrier${ANY}`,
     `portier${ANY}`,
     `aktualisier${ANY}`,
@@ -43,7 +44,7 @@ const MAKES = word(
     `öffne${ANY}`,
     `teste${ANY}`,
     `fix${ANY}`,
-    `build|create|develop|implement|write|make|add|update|upgrade|migrate|port|repair|solve|open|test`,
+    "build|create|write|make|add|update|upgrade|migrate|port|repair|solve|open|test",
   ].join("|"),
 );
 
@@ -55,7 +56,7 @@ const SOFTWARE = word(
     "codebase|code-?basis|(?:quell)?code|logins?",
     "branch(?:es)?|commits?",
     `bugs?|bugfix${ANY}|programmfehler`,
-    `features?|funktion(?:en)?`,
+    "features?",
     "backend|frontend|server",
     `(?:web-?)?apps?|(?:web)?anwendung(?:en)?|software|programm(?:e|en)?`,
     `web-?sites?|webseiten?|landing-?pages?|(?:online-?|web-?)?shops?|dashboards?`,
@@ -89,6 +90,7 @@ const RESULT = word(
 export function cloudAgentWorthwhile(message: string) {
   return (
     NAMED.test(message) ||
+    CODES.test(message) ||
     (MAKES.test(message) && SOFTWARE.test(message)) ||
     (LONG.test(message) && RESULT.test(message))
   );
