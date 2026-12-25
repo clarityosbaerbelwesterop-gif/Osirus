@@ -592,6 +592,34 @@ describe("when the cloud agent is over", () => {
     ]);
   });
 
+  it("does not make the person's question appear twice when it comes between a card and its answer", async () => {
+    // Arrange: a card waits, and an agent started earlier reports back
+    const shown = await card();
+    const agent = await ended({
+      bot: { id: bot.id, sessionId: shown.sessionId },
+    });
+    await settleCloudAgentRun(me, agent.runId!);
+
+    // Act: the person approves, and the bot answers their question
+    await answer(shown, true);
+    await write("Behebe den Fehler beim Login im Shop", {
+      sessionId: shown.sessionId,
+      regenerate: true,
+      toolMessageId: shown.messageId,
+    });
+
+    // Assert
+    const messages = await room(shown.sessionId);
+    expect(messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "assistant",
+      "assistant",
+    ]);
+    expect(messages.at(-2)!.routine?.name).toBe("Cloud Agent");
+    expect(messages.at(-1)!.content).toBe("Alles klar.");
+  });
+
   it("writes it after all when the function was cut off before it could", async () => {
     // Arrange: the notice went out, the statement after it never arrived
     const agent = await ended();

@@ -396,9 +396,15 @@ async function answerChat({
     work,
     isStopped: () => chatStopRequested(identity, sessionId),
   });
-  // Regenerate answers the last user turn again; the turn itself is not repeated.
+  // Regenerate answers the last user turn again; the turn itself is not
+  // repeated. A decided card's question may be further back: the bot may have
+  // written of its own accord since (a routine, a cloud agent that is over).
   const turns = history.turns;
-  const lastUser = [...turns].reverse().find((turn) => turn.role === "user");
+  const lastUser = turns.findLast(
+    (turn) =>
+      turn.role === "user" &&
+      (!body.toolMessageId || turn.content === body.message),
+  );
   const reuseTurn = body.regenerate && lastUser?.content === body.message;
   const context = reuseTurn
     ? turns.slice(0, turns.lastIndexOf(lastUser!))
