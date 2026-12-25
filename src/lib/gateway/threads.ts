@@ -3,6 +3,7 @@ import { queryAs } from "@/lib/db/client";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import { cardStatus, mayDecide } from "@/lib/agents/bot-tool-plan";
 import { routineQuestion } from "@/lib/agents/routine-prompt";
+import { endedTurn } from "@/lib/cloud-agents/for-bots";
 
 // Chat threads of the Agents surface: osirus.sessions with surface "ai" or
 // "bot", their messages, and the per-message metadata the chat shows
@@ -62,8 +63,8 @@ export type ChatMessage = {
     actions: Array<NonNullable<ChatMessage["toolRequest"]>>;
   };
   /**
-   * The bot wrote first: this message is from its routine. `question` is
-   * the routine's task, which the message answers.
+   * The bot wrote first: this message is from its routine, or about a cloud
+   * agent it started. `question` is what the message answers.
    */
   routine?: { name: string; question: string };
 };
@@ -154,14 +155,18 @@ export function toChatMessage(
     ...(meta.toolBundle && typeof meta.toolBundle === "object"
       ? { toolBundle: toolBundleView(meta.toolBundle, viewerId) }
       : {}),
-    ...routineView(meta.routine),
+    ...routineView(meta),
   };
 }
 
-function routineView(value: unknown): Pick<ChatMessage, "routine"> {
-  const question = routineQuestion(value);
+function routineView(
+  meta: Record<string, unknown>,
+): Pick<ChatMessage, "routine"> {
+  const ended = endedTurn(meta.cloudAgent);
+  if (ended) return { routine: ended };
+  const question = routineQuestion(meta.routine);
   if (!question) return {};
-  const { name } = value as { name: string };
+  const { name } = meta.routine as { name: string };
   return { routine: { name: name.slice(0, 120), question } };
 }
 
@@ -310,7 +315,9 @@ export async function chatContext(
       };
       // A routine's message answers the routine's task. With the task as the
       // person's turn the model reads question and answer, in turn.
-      const question = routineQuestion(row.metadata?.routine);
+      const question =
+        routineQuestion(row.metadata?.routine) ??
+        endedTurn(row.metadata?.cloudAgent)?.question;
       return question
         ? [{ role: "user" as const, content: question }, turn]
         : [turn];

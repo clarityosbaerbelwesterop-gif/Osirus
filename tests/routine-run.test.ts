@@ -298,6 +298,46 @@ describe("nothing goes out on its own", () => {
     });
     expect((await notices())[0]!.title).toBe("Mia wartet auf deine Freigabe");
   });
+
+  it("completes what it puts on a card, and says what it could not prepare", async () => {
+    // Arrange: a cloud agent's start, in a repository only one of them has
+    const start = (repository: string) => ({
+      toolId: "cloud.agent",
+      arguments: { goal: "Abhängigkeiten erneuern", repository },
+      reason: "Erneuert die Abhängigkeiten",
+    });
+    world.tools = [
+      {
+        ...mailTools()[1],
+        id: "cloud.agent",
+        title: "Cloud Agent starten",
+        prepare: async (args: { repository: string }) => {
+          if (args.repository !== "shop")
+            throw new Error("Dieses Repository gibt es nicht.");
+          return { ...args, repository: "anna/shop", branch: "develop" };
+        },
+      },
+    ];
+    world.plans = [[start("shop"), start("weg")]];
+    const id = await dueRoutine();
+
+    // Act
+    await workRoutine(id);
+
+    // Assert
+    const [message] = await thread(id);
+    expect(
+      message!.toolBundle!.actions.map((entry) => entry.arguments),
+    ).toEqual([
+      {
+        goal: "Abhängigkeiten erneuern",
+        repository: "anna/shop",
+        branch: "develop",
+      },
+    ]);
+    expect(world.asked[0]).toContain("Dieses Repository gibt es nicht.");
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("when the quota is used up", () => {

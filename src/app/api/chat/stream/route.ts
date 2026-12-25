@@ -12,6 +12,7 @@ import {
   loadToolBundle,
   loadToolRequest,
   newToolBundle,
+  prepareActions,
   runBotTool,
   toolMaterial,
 } from "@/lib/agents/bot-tools";
@@ -27,6 +28,10 @@ import {
   type PlannedCall,
 } from "@/lib/agents/bot-tool-plan";
 import { runWorkLoop } from "@/lib/agents/bot-work-loop";
+import {
+  offeredCloudAgent,
+  planningMessage,
+} from "@/lib/cloud-agents/for-bots";
 import { isSmallTalk } from "@/lib/runtime/small-talk";
 import {
   computerMaterial,
@@ -391,32 +396,47 @@ async function answerChat({
     work,
     isStopped: () => chatStopRequested(identity, sessionId),
   });
-  // Regenerate answers the last user turn again; the turn itself is not repeated.
+  // Regenerate answers the last user turn again; the turn itself is not
+  // repeated. A decided card's question may be further back: the bot may have
+  // written of its own accord since (a routine, a cloud agent that is over).
   const turns = history.turns;
-  const lastUser = [...turns].reverse().find((turn) => turn.role === "user");
+  const lastUser = turns.findLast(
+    (turn) =>
+      turn.role === "user" &&
+      (!body.toolMessageId || turn.content === body.message),
+  );
   const reuseTurn = body.regenerate && lastUser?.content === body.message;
   const context = reuseTurn
     ? turns.slice(0, turns.lastIndexOf(lastUser!))
     : turns;
   // Tools for bots: the first round of the work loop is a model call of its
   // own. It runs while the material is gathered instead of after it, and
-  // not at all for small talk, so it does not delay every bot answer.
+  // not at all for small talk, so it does not delay every bot answer. "Ok"
+  // is not small talk when the bot had asked about a cloud agent.
+  const task = planningMessage(turns, body.message);
   const planPending: Promise<{
     catalog: Awaited<ReturnType<typeof botToolCatalog>>;
     first: PlannedCall[];
   } | null> =
-    bot && !body.regenerate && !body.toolMessageId && !isSmallTalk(body.message)
-      ? botToolCatalog(identity)
+    bot &&
+    !body.regenerate &&
+    !body.toolMessageId &&
+    (!isSmallTalk(body.message) || offeredCloudAgent(turns))
+      ? botToolCatalog(identity, {
+          botId: bot.id,
+          sessionId,
+          demo: access.freeOnly,
+        })
           .then(async (catalog) => ({
             catalog,
             first:
-              catalog.length && toolPlanWorthwhile(body.message, catalog)
+              catalog.length && toolPlanWorthwhile(task, catalog)
                 ? await planBotWork({
                     identity,
                     sessionId,
                     models: candidates,
                     botName: bot.name,
-                    message: body.message,
+                    message: task,
                     catalog,
                     steps: [],
                     left: WORK_LIMITS.steps,
@@ -491,6 +511,7 @@ async function answerChat({
     chatSystemPrompt({
       botName: bot?.name ?? null,
       botPrompt: bot?.system_prompt ?? null,
+      cloudAgents: Boolean(bot),
     }) +
     (bot ? (recollectionPrompt(bot.name, recalled) ?? "") : "") +
     (memories && `\n\n${memories}`);
@@ -654,7 +675,7 @@ async function answerChat({
             sessionId,
             models: candidates,
             botName: bot.name,
-            message: body.message,
+            message: task,
             catalog,
             steps,
             left,
@@ -690,7 +711,10 @@ async function answerChat({
           }),
         signal: work.signal,
       });
-      toolSteps = loop.steps;
+      const { actions, failed } = await prepareActions(loop.actions, catalog);
+      for (const step of failed)
+        send({ type: "tool_step", step: publicToolStep(step) });
+      toolSteps = [...loop.steps, ...failed];
       console.info(
         JSON.stringify({
           event: "bot.work_loop",
@@ -699,11 +723,11 @@ async function answerChat({
           stoppedBy: loop.stoppedBy,
         }),
       );
-      if (loop.actions.length) {
+      if (actions.length) {
         const bundle = newToolBundle({
           askedBy: identity.userId,
-          steps: loop.steps,
-          actions: loop.actions,
+          steps: toolSteps,
+          actions,
           catalog,
         });
         let cardId: string | null = null;
@@ -750,10 +774,10 @@ async function answerChat({
         }
         return;
       }
-      if (loop.steps.length) {
+      if (toolSteps.length) {
         turnContext.push({
           label: "werkzeug",
-          text: workMaterial({ steps: loop.steps }),
+          text: workMaterial({ steps: toolSteps }),
         });
         messages = assemble();
       }

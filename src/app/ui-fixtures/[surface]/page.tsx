@@ -17,6 +17,7 @@ import { AutomationList } from "@/components/automations/automation-list";
 import { ConnectionsSurface } from "../connections-surface";
 import {
   cloudAgentFixture,
+  cloudAgentRoomFixture,
   cloudAgentsFixture,
 } from "../cloud-agents-fixtures";
 import {
@@ -420,6 +421,22 @@ export default async function FixturePage({
               role: "Assistenz",
               conversations: [],
               unread: ["12121212-1212-4212-8212-121212121212"],
+            }}
+          />
+        </AppShell>
+      );
+    case "agents-cloud-agent":
+      return (
+        <AppShell data={shell}>
+          <AgentsChat
+            initialThread={cloudAgentRoomFixture(bots[0].id)}
+            bots={bots}
+            greetingName="Bärbel"
+            room={{
+              network: "internet",
+              bot: bots[0],
+              role: "Assistenz",
+              conversations: [],
             }}
           />
         </AppShell>

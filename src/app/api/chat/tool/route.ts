@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 // A card holds its approval for WORK_LIMITS.holdMs, then runs the approved
 // actions one after another, each capped at WORK_LIMITS.callMs; a turn plans
-// at most WORK_LIMITS.steps of them.
+// at most WORK_LIMITS.steps of them. A cloud agent started here begins first
+// and works on in what is left (cloud-agents/bot-tool.ts).
 export const maxDuration = 300;
 
 // The person's answer to a bot's tool work.

@@ -9,7 +9,7 @@ import {
   estimateTokens,
   recordGatewayCall,
 } from "../gateway/usage";
-import type { ToolDefinition } from "../tools/registry";
+import type { BotTool } from "./bot-tools";
 import {
   parseToolPlans,
   publicToolAction,
@@ -41,10 +41,10 @@ export async function planBotWork(input: {
   models: GatewayModel[];
   botName: string;
   message: string;
-  catalog: ToolDefinition[];
+  catalog: BotTool[];
   steps: readonly BotToolStep[];
   left: number;
-  autoRuns: (tool: ToolDefinition) => boolean;
+  autoRuns: (tool: BotTool) => boolean;
   signal?: AbortSignal;
   /** Longer when nobody is waiting for the answer. */
   budgetMs?: number;
@@ -67,6 +67,7 @@ export async function planBotWork(input: {
     })),
     steps: input.steps,
     left: input.left,
+    guidance: catalog.flatMap((tool) => tool.guidance ?? []),
   });
   const attempts: string[] = [];
   for (const model of input.models.slice(0, PLAN_MODELS)) {
@@ -168,13 +169,18 @@ function words(text: string) {
  */
 export function toolPlanWorthwhile(
   message: string,
-  catalog: Array<{ id: string; title: string; summary: string }>,
+  catalog: Array<
+    { id: string; title: string; summary: string } & Pick<BotTool, "wanted">
+  >,
 ) {
   if (INTENT.test(message)) return true;
   if (/https?:\/\/|\b[\w.-]+\/[\w.-]+\b/.test(message)) return true;
+  if (catalog.some((tool) => tool.wanted?.(message))) return true;
   const said = words(message);
   if (!said.size) return false;
   for (const tool of catalog) {
+    // A tool that says itself what it is for is not guessed at by words.
+    if (tool.wanted) continue;
     const vocabulary = words(`${tool.id} ${tool.title} ${tool.summary}`);
     for (const word of said) if (vocabulary.has(word)) return true;
   }
@@ -191,7 +197,10 @@ export const PLAN_TOOL_LIMIT = 40;
  * the next message is ranked again against the whole catalog.
  */
 export function toolsForPlanning<
-  T extends { id: string; title: string; summary: string },
+  T extends { id: string; title: string; summary: string } & Pick<
+    BotTool,
+    "wanted"
+  >,
 >(message: string, catalog: T[], limit = PLAN_TOOL_LIMIT): T[] {
   if (catalog.length <= limit) return catalog;
   const said = words(message);
@@ -202,6 +211,7 @@ export function toolsForPlanning<
       let score = 0;
       for (const word of said) if (vocabulary.has(word)) score += 1;
       if (mentions(lower, tool.id.toLowerCase())) score += 100;
+      if (tool.wanted?.(message)) score += 100;
       if (tool.title && lower.includes(tool.title.toLowerCase())) score += 50;
       return { tool, index, score };
     })

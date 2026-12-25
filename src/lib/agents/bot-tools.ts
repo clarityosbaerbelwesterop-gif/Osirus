@@ -46,6 +46,26 @@ import {
 export type { BotToolBundle, BotToolRequest, BotToolStep, PlannedCall };
 export { parseToolPlan, toolPlanMessages };
 
+/** A tool as bots use it: what one built here may add to its definition. */
+export type BotTool = ToolDefinition & {
+  /** Its own say on whether a message is about it, instead of shared words. */
+  wanted?: (message: string) => boolean;
+  /** For the planner: when to propose it and how to fill it in. */
+  guidance?: string;
+  /** The input as the card shows it; throws, in words, when it cannot work. */
+  prepare?: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  /** Its work outlives the call: on a card it begins before the others. */
+  goesOn?: boolean;
+};
+
+/** The bot a catalog is for, and the room it is in. */
+export type BotTurn = {
+  botId: string;
+  sessionId: string | null;
+  /** The person is on the free plan. */
+  demo?: boolean;
+};
+
 /**
  * Whether a bot may call this tool without asking. Only reads: a built-in
  * read (a GitHub listing, a file), or an MCP tool the person confirmed as
@@ -64,12 +84,14 @@ export async function runBotTool(
   args: Record<string, unknown>,
   signal: AbortSignal,
   chars = RESULT_CHARS,
+  /** The approved action's own id, so that it is one call however often. */
+  callId: string = randomUUID(),
 ) {
   const startedAt = Date.now();
   const parsed = tool.inputSchema.safeParse(args);
   if (!parsed.success) throw new Error("invalid_input");
   const data = await tool.run(parsed.data, {
-    runId: randomUUID(),
+    runId: callId,
     stageId: randomUUID(),
     armId: "general",
     organizationId: identity.organizationId,
@@ -87,9 +109,11 @@ export async function runBotTool(
 
 /** Reviewed, enabled MCP tools of this workspace; empty on any failure. */
 export async function botToolCatalog(
-  identity: Pick<ProductIdentity, "userId" | "workspaceId" | "organizationId">,
-): Promise<ToolDefinition[]> {
-  const tools: ToolDefinition[] = [];
+  identity: ProductIdentity,
+  /** Without a bot of its own, a cloud agent could not be started for it. */
+  turn?: BotTurn | null,
+): Promise<BotTool[]> {
+  const tools: BotTool[] = [];
   try {
     const { mcpToolsForWorkspace } = await import("../connectors/mcp-store");
     // Every reviewed tool of every enabled server. The planner is shown the
@@ -119,7 +143,46 @@ export async function botToolCatalog(
   // plan or an owner, allowed countries only, a daily and per-minute cap.
   const { phoneCallGuard, phoneToolDefinition } = await import("./phone-tool");
   tools.push(phoneToolDefinition({ guard: () => phoneCallGuard(identity) }));
+  // What a bot is not made for goes to an agent with a computer of its own.
+  if (turn) {
+    const { cloudAgentTool } = await import("../cloud-agents/bot-tool");
+    tools.push(cloudAgentTool(identity, turn));
+  }
   return tools;
+}
+
+/**
+ * A turn's actions as its card will show them: a tool may complete what the
+ * planner left open, so the person approves exactly what will run. One that
+ * cannot work never reaches the card; it comes back as a step that failed,
+ * and the bot says why.
+ */
+export async function prepareActions(
+  actions: readonly PlannedCall[],
+  catalog: readonly BotTool[],
+): Promise<{ actions: PlannedCall[]; failed: BotToolStep[] }> {
+  const failed: BotToolStep[] = [];
+  const prepared = await Promise.all(
+    actions.map(async (call) => {
+      const tool = catalog.find((entry) => entry.id === call.toolId);
+      if (!tool?.prepare) return [call];
+      try {
+        return [{ ...call, arguments: await tool.prepare(call.arguments) }];
+      } catch (error) {
+        failed.push({
+          id: randomUUID(),
+          toolId: tool.id,
+          label: tool.title.slice(0, 160),
+          arguments: call.arguments,
+          reason: call.reason,
+          status: "failed",
+          error: toolErrorText(error),
+        });
+        return [];
+      }
+    }),
+  );
+  return { actions: prepared.flat(), failed };
 }
 
 export function newToolRequest(
@@ -315,6 +378,22 @@ export function newToolBundle(input: {
   };
 }
 
+/** The bot whose message carries a card, as the server wrote it there. */
+async function turnOf(
+  identity: ProductIdentity,
+  input: { sessionId: string; messageId: string },
+): Promise<BotTurn | null> {
+  const rows = await queryAs<{ bot_id: string | null }>(
+    identity.userId,
+    `select metadata->>'botId' as bot_id from osirus.messages
+      where id = $1::uuid and session_id = $2::uuid
+        and workspace_id = $3::uuid`,
+    [input.messageId, input.sessionId, identity.workspaceId],
+  );
+  const botId = rows[0]?.bot_id;
+  return botId ? { botId, sessionId: input.sessionId } : null;
+}
+
 /** The card on one message of this person's thread, or null. */
 export async function loadToolBundle(
   identity: ProductIdentity,
@@ -411,15 +490,17 @@ export type ToolDecision = {
   arguments?: Record<string, unknown>;
 };
 
-const EDITED_INPUT_CHARS = 8_000;
+/** Room for the longest input there is, a cloud agent's goal. */
+const EDITED_INPUT_CHARS = 24_000;
 
 /**
  * Decide a card. An approval is held first (`holdMs`), so the person can
  * take it back (undoToolBundle); then each approved action runs once, in the
- * order planned, with the input the person approved, and the rest are
- * recorded as not run. A card that is not pending any more (a double click, a second tab) is
- * returned as it is now and runs nothing. So is the card of somebody else's
- * task: it would use their connections.
+ * order planned (what goes on by itself begins first), with the input the
+ * person approved, and the rest are recorded as not run. A card that is not
+ * pending any more (a double click, a second tab) is returned as it is now
+ * and runs nothing. So is the card of somebody else's task: it would use
+ * their connections.
  */
 export async function decideToolBundle(
   identity: ProductIdentity,
@@ -448,15 +529,17 @@ export async function decideToolBundle(
       const decision = decided.get(action.id);
       if (!decision?.approve) return { ...action, status: "denied" as const };
       const edited = decision.arguments;
-      const usable =
-        edited &&
-        typeof edited === "object" &&
-        !Array.isArray(edited) &&
-        JSON.stringify(edited).length <= EDITED_INPUT_CHARS;
-      // The approval is for the input as shown; an edit is that input.
+      // The approval is for the input as shown; an edit is that input. One
+      // that cannot be used runs nothing, never the version before it.
+      if (edited && JSON.stringify(edited).length > EDITED_INPUT_CHARS)
+        return {
+          ...action,
+          status: "failed" as const,
+          error: "Deine Änderung ist zu lang. Es ist nichts ausgeführt worden.",
+        };
       return {
         ...action,
-        arguments: usable ? edited : action.arguments,
+        arguments: edited ?? action.arguments,
         status: "running" as const,
       };
     }),
@@ -482,12 +565,21 @@ export async function decideToolBundle(
   }
   if (!(await moveToolBundle(identity, input.messageId, from, running)))
     return now();
-  const catalog = runs ? await botToolCatalog(identity) : [];
+  const catalog = runs
+    ? await botToolCatalog(identity, await turnOf(identity, input))
+    : [];
   const actions = [...running.actions];
-  for (let index = 0; index < actions.length; index += 1) {
+  const toolOf = (index: number) =>
+    catalog.find((entry) => entry.id === actions[index]!.toolId);
+  // Work that goes on after the answer needs what is left of this function's
+  // time, so it begins before the others; those run in the order planned.
+  const order = actions
+    .map((_, index) => index)
+    .sort((a, b) => Number(!toolOf(a)?.goesOn) - Number(!toolOf(b)?.goesOn));
+  for (const index of order) {
     const action = actions[index]!;
     if (action.status !== "running") continue;
-    const tool = catalog.find((entry) => entry.id === action.toolId);
+    const tool = toolOf(index);
     if (!tool) {
       actions[index] = {
         ...action,
@@ -516,6 +608,7 @@ export async function decideToolBundle(
             action.arguments,
             AbortSignal.timeout(WORK_LIMITS.callMs),
             WORK_LIMITS.resultChars,
+            action.id,
           ),
         };
       } catch (error) {

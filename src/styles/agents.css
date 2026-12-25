@@ -1996,6 +1996,9 @@ label.ac-card-action-label {
 .ac-arg textarea {
   resize: vertical;
   line-height: var(--leading-normal);
+  /* What is approved is seen whole: the field is as high as its text. */
+  field-sizing: content;
+  max-height: 45dvh;
 }
 
 .ac-arg input[type="text"]:focus-visible,
