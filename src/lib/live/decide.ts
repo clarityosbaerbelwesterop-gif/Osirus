@@ -12,6 +12,7 @@ import {
   listGatewayModels,
   modelPenalty,
   verifiedBackup,
+  verifiedLead,
   type GatewayModel,
 } from "../gateway/models";
 import {
@@ -100,6 +101,7 @@ export async function liveModels(
     : [];
   const models = [
     ...forLooking(ownModels).slice(0, 2),
+    ...verifiedLead(allowed, "top"),
     ...verifiedBackup(allowed),
     ...forLooking(allowed).slice(0, 3),
   ];

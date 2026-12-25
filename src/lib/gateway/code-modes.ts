@@ -1,6 +1,5 @@
 import { PAID_PLANS, type BillingPlan } from "@/lib/billing/config";
 import type { ModelRole } from "@/lib/models/provider";
-import { unoRouterOnly } from "@/lib/env";
 import { unoRouterMayCarry } from "@/lib/models/catalog";
 import type { ModelAccess } from "./access";
 import { automaticPick } from "./auto-pick";
@@ -176,19 +175,17 @@ function planIncludes(spec: ModeSpec, access: ModelAccess) {
 }
 
 /**
- * A balance read within the last half hour says the service can pay. No
- * reading counts as no: a customer's run must not be the one that finds
- * out (an empty account refuses every call of the mode).
+ * Whether the service can pay for a mode. OpenRouter only while a balance
+ * read within the last half hour says so. UnoRouter unless its balance reads
+ * empty: it answers its balance only for the account's access token, and its
+ * paid models answered without one (measured 2026-12-25). A refused call
+ * takes them off the lists for an hour, and the run goes on with the models
+ * after them.
  */
-function knownFunded(service: Service) {
-  if (service === "unorouter") {
-    const funded = knownUnoRouterFunding();
-    // The only source pays for everything or for nothing: unless its
-    // balance reads empty (or a call was just refused, then its models are
-    // not listed), it is asked.
-    return unoRouterOnly() ? funded !== false : funded === true;
-  }
-  return knownOpenRouterFunding() === true;
+function canPay(service: Service) {
+  return service === "unorouter"
+    ? knownUnoRouterFunding() !== false
+    : knownOpenRouterFunding() === true;
 }
 
 /**
@@ -226,7 +223,7 @@ function resolvePick(
   measured: ReadonlyMap<string, MeasuredStat>,
 ) {
   for (const service of pick.services) {
-    if (!knownFunded(service)) continue;
+    if (!canPay(service)) continue;
     const listed = pool.filter(
       (model) =>
         model.provider === service &&
@@ -265,11 +262,9 @@ function standIn(
     pool.filter((model) => {
       if (taken.has(model.ref) || failing(model.ref, measured)) return false;
       if (model.provider === "unorouter")
-        return knownFunded("unorouter") && unoRouterMayCarry(model.id);
+        return canPay("unorouter") && unoRouterMayCarry(model.id);
       return (
-        model.provider !== "openrouter" ||
-        model.free ||
-        knownFunded("openrouter")
+        model.provider !== "openrouter" || model.free || canPay("openrouter")
       );
     }),
     measured,

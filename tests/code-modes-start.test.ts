@@ -81,6 +81,8 @@ let tenant: TestIdentity;
 let asked: Array<{ host: string; model: string }>;
 /** Models whose answers fail (HTTP 503). */
 let failing: Set<string>;
+/** UnoRouter's account is empty: every paid call is refused. */
+let unoRouterEmpty: boolean;
 
 beforeAll(async () => {
   db = await createTestDatabase();
@@ -110,6 +112,7 @@ beforeEach(async () => {
   resetGatewayModelCache();
   asked = [];
   failing = new Set();
+  unoRouterEmpty = false;
   vi.stubGlobal(
     "fetch",
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -146,6 +149,16 @@ beforeEach(async () => {
       if (url.pathname.endsWith("/chat/completions")) {
         const body = JSON.parse(String(init?.body)) as { model: string };
         asked.push({ host: url.hostname, model: body.model });
+        if (unoRouterEmpty && url.hostname === "api.unorouter.com")
+          return Response.json(
+            {
+              error: {
+                code: "insufficient_user_quota",
+                message: "user quota is not enough",
+              },
+            },
+            { status: 403 },
+          );
         if (failing.has(body.model))
           return new Response('{"error":"overloaded"}', { status: 503 });
         const usage = { prompt_tokens: 40, completion_tokens: 8 };
@@ -303,20 +316,56 @@ describe("a paid plan's Code task without a chosen model", () => {
     });
   });
 
-  it("starts as before while no balance reading says UnoRouter can pay", async () => {
-    // Arrange: no access token, so no balance reading (production today)
+  it("runs in Hybrid while UnoRouter's balance cannot be read", async () => {
+    // Arrange: no access token (production until it is saved)
     await paidPlan();
     delete process.env.UNOROUTER_ACCESS_TOKEN;
 
     // Act
-    const { run, stages } = await startCodeTask();
+    const { run } = await startCodeTask();
     const picker = await pickerModes();
 
-    // Assert: one model, outside UnoRouter, no mode anywhere
-    expect(run?.mode).toBeNull();
-    expect(run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
-    expect(stages.every((stage) => stage.mode === null)).toBe(true);
+    // Assert
+    expect(run?.mode?.id).toBe("hybrid");
+    expect(run?.pinned).toBe(ASTRA);
     expect(picker.names).toEqual(["Osirus Standard"]);
+  });
+
+  it("goes on with another service when UnoRouter's account turns out empty, and the next run starts there", async () => {
+    // Arrange
+    await paidPlan();
+    delete process.env.UNOROUTER_ACCESS_TOKEN;
+    unoRouterEmpty = true;
+
+    // Act
+    const first = await startCodeTask();
+    const during = [...asked];
+    const second = await startCodeTask();
+    const after = asked.slice(during.length);
+
+    // Assert: after each refusal another service answers at once
+    const refusals = during.flatMap((call, at) =>
+      call.host === "api.unorouter.com" ? [during[at + 1]?.host] : [],
+    );
+    expect(first.run?.mode?.id).toBe("hybrid");
+    expect(refusals.length).toBeGreaterThan(0);
+    expect(new Set(refusals)).toEqual(new Set(["integrate.api.nvidia.com"]));
+    expect(second.run?.mode).toBeNull();
+    expect(second.run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.some((call) => call.host === "api.unorouter.com")).toBe(false);
+  });
+
+  it("runs Osirus Standard on one of the plan's paid top models", async () => {
+    // Arrange
+    await paidPlan();
+
+    // Act
+    const { run } = await startCodeTask(codeStandardPublicId());
+
+    // Assert
+    expect(run?.mode).toBeNull();
+    expect(run?.pinned).toBe(SOL61);
   });
 
   it("offers Osirus Standard first in the picker, and neither Hybrid nor Ultra", async () => {

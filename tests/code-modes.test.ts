@@ -177,14 +177,15 @@ describe("Hybrid on a paid plan", () => {
     expect(mode?.roles.CODING).toEqual([SOL6]);
   });
 
-  it("is none while no balance reading says UnoRouter can pay", () => {
-    // Arrange: no access token reading (today's production)
+  it("runs while UnoRouter's balance cannot be read: its paid models answer without the account's token", () => {
+    // Arrange: no balance reading (production until the token is saved)
 
     // Act
     const mode = resolveCodeMode("hybrid", HYBRID_POOL, NONE, on("pro"));
 
     // Assert
-    expect(mode).toBeNull();
+    expect(mode?.pin).toBe(ASTRA);
+    expect(mode?.roles.CODING).toEqual([SOL61]);
   });
 
   it("is none once UnoRouter's balance reads empty", async () => {

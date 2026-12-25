@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { BILLING_CONFIG } from "@/lib/billing/config";
 import { env, unoRouterOnly } from "@/lib/env";
 import { catalogModel, unoRouterMayCarry } from "@/lib/models/catalog";
 import {
@@ -895,13 +896,34 @@ function leading(models: readonly GatewayModel[], ids: readonly string[]) {
 }
 
 /**
- * The free models the runtime sync verified with a chat probe
+ * The top models a paid plan answers on. Measured 2026-12-25: UnoRouter's
+ * paid top models answer on the key in use, while the runtime sync's list of
+ * 2026-12-07 still named two free ones, which then led every paid answer.
+ * Empty for the free plan, whose list holds none of them but the ids the
+ * plan includes, and while the service cannot be paid: its paid models are
+ * off the lists then (noCredit).
+ */
+function paidPlanTop(models: readonly GatewayModel[]) {
+  const top = leading(models, UNOROUTER_TOP);
+  const included = BILLING_CONFIG.freePlanLimits.allowedModels;
+  return top.some((model) => !included.includes(model.id)) ? top : [];
+}
+
+/** Each model once, the first time it is named. */
+const once = (models: readonly GatewayModel[]) =>
+  models.filter(
+    (model, at) => models.findIndex((m) => m.ref === model.ref) === at,
+  );
+
+/**
+ * The quick models: on a paid plan the small paid one, then the free models
+ * the runtime sync verified with a chat probe
  * (OSIRUS_FREE_MODEL_PRIMARY/SECONDARY/TERTIARY), in that order, when they
  * are among the given models.
  */
 export function verifiedFastModels(models: readonly GatewayModel[]) {
   if (unoRouterOnly()) return leading(models, UNOROUTER_FAST);
-  return leading(
+  const free = leading(
     models,
     [
       env.OSIRUS_FREE_MODEL_PRIMARY,
@@ -909,12 +931,15 @@ export function verifiedFastModels(models: readonly GatewayModel[]) {
       env.OSIRUS_FREE_MODEL_TERTIARY,
     ].filter((id): id is string => Boolean(id)),
   );
+  return paidPlanTop(models).length
+    ? once([...leading(models, UNOROUTER_FAST), ...free])
+    : free;
 }
 
 /**
- * The top-class models the runtime sync verified with a real question
- * (OSIRUS_VERIFIED_TOP_MODELS), in that order, when they are among the given
- * models.
+ * The top-class models: a paid plan's own first, then those the runtime sync
+ * verified with a real question (OSIRUS_VERIFIED_TOP_MODELS), in that order,
+ * when they are among the given models.
  */
 export function verifiedTopModels(models: readonly GatewayModel[]) {
   if (unoRouterOnly()) return leading(models, UNOROUTER_TOP);
@@ -926,9 +951,12 @@ export function verifiedTopModels(models: readonly GatewayModel[]) {
     .split(",")
     .map((ref) => ref.trim())
     .filter(Boolean);
-  return refs
-    .map((ref) => models.find((model) => model.ref === ref))
-    .filter((model): model is GatewayModel => Boolean(model));
+  return once([
+    ...paidPlanTop(models),
+    ...refs
+      .map((ref) => models.find((model) => model.ref === ref))
+      .filter((model): model is GatewayModel => Boolean(model)),
+  ]);
 }
 
 /**
@@ -950,14 +978,22 @@ export function verifiedLead(
 }
 
 /**
- * Every model the runtime sync measured answering, of both classes and
- * healthy on this instance: the safety net right after a class's own lead,
- * ahead of ranked models nobody has measured.
+ * The safety net right after a class's own lead, ahead of ranked models
+ * nobody has measured: every model measured answering, of both classes and
+ * healthy on this instance. On the free plan the small paid model it
+ * includes goes first: the free ones answer once a minute for all accounts
+ * together, and a file question waited 72 s for the next one that answered
+ * (production journey 2026-12-25). It costs a fraction of a cent.
  */
 export function verifiedBackup(models: readonly GatewayModel[]) {
-  return [...verifiedTopModels(models), ...verifiedFastModels(models)].filter(
-    (model) => modelPenalty(model.ref) === 0,
-  );
+  const included = paidPlanTop(models).length
+    ? []
+    : leading(models, UNOROUTER_FAST);
+  return once([
+    ...included,
+    ...verifiedTopModels(models),
+    ...verifiedFastModels(models),
+  ]).filter((model) => modelPenalty(model.ref) === 0);
 }
 
 /** Index of the model's family in FAMILY_RANK; null for an unknown family. */

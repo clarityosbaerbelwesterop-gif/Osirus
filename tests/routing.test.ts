@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   familyRank,
   noteModelResult,
@@ -244,6 +244,68 @@ describe("measured models lead", () => {
       fast[0].ref,
       measured.ref,
     ]);
+  });
+});
+
+describe("a paid plan answers on its paid top models", () => {
+  // Production 2026-12-25: UnoRouter's paid top models answered, while two
+  // free models measured on 2026-12-07 still led every paid answer.
+  const uno = (id: string, rank: number, free = false) =>
+    model(id, rank, { ref: `unorouter:${id}`, provider: "unorouter", free });
+  const SONNET = uno("claude-sonnet-5-6", 10);
+  const SOL = uno("gpt-6.1-sol", 12);
+  const LUNA = uno("gpt-5.6-luna", 30);
+  const GROK = uno("grok-4.7", 17);
+  const FREE_GPT = uno("gpt-6:free", 12, true);
+  const NEMOTRON = model("nvidia/nemotron-3-ultra-550b-a55b", 26, {
+    ref: "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+    provider: "nvidia",
+    free: true,
+  });
+  const LISTED = [FREE_GPT, NEMOTRON, GROK, LUNA, SOL, SONNET];
+  /** What the free plan may use of the same list. */
+  const FREE_PLAN = [FREE_GPT, NEMOTRON, GROK, LUNA];
+
+  beforeEach(() => {
+    process.env.OSIRUS_VERIFIED_TOP_MODELS = `${FREE_GPT.ref},${NEMOTRON.ref}`;
+  });
+  afterEach(() => {
+    delete process.env.OSIRUS_VERIFIED_TOP_MODELS;
+    resetGatewayModelCache();
+  });
+
+  it("before the free ones the runtime sync measured, which stay behind them", () => {
+    expect(verifiedLead(LISTED, "top").map((m) => m.ref)).toEqual([
+      SONNET.ref,
+      SOL.ref,
+      GROK.ref,
+      FREE_GPT.ref,
+      NEMOTRON.ref,
+    ]);
+    expect(verifiedLead(LISTED, "fast")[0].ref).toBe(LUNA.ref);
+  });
+
+  it("while the free plan keeps the free ones first", () => {
+    expect(verifiedLead(FREE_PLAN, "top").map((m) => m.ref)).toEqual([
+      FREE_GPT.ref,
+      NEMOTRON.ref,
+    ]);
+    expect(verifiedLead(FREE_PLAN, "fast")).toEqual([]);
+  });
+
+  it("and the free plan's small paid model answers next, never the paid plans' ones", () => {
+    // Production journey 2026-12-25: 72 s for a file question.
+    expect(verifiedBackup(FREE_PLAN).map((m) => m.ref)).toEqual([
+      LUNA.ref,
+      FREE_GPT.ref,
+      NEMOTRON.ref,
+    ]);
+    expect(verifiedBackup(LISTED)[0].ref).toBe(SONNET.ref);
+  });
+
+  it("and steps back from one that just failed", () => {
+    noteModelResult(SONNET.ref, { ok: false, firstTokenMs: 0 });
+    expect(verifiedLead(LISTED, "top")[0].ref).toBe(SOL.ref);
   });
 });
 
