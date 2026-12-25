@@ -6,6 +6,7 @@ export const TEAM_SURFACES = [
   "team-task",
   "team-members",
   "team-plan",
+  "plan-chosen",
 ] as const;
 export type TeamSurface = (typeof TEAM_SURFACES)[number];
 

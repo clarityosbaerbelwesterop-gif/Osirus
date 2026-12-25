@@ -87,6 +87,26 @@ test("sign-up buttons stay disabled until both legal boxes are checked", async (
   await expect(github).toBeEnabled();
 });
 
+test("a plan chosen on the pricing page is still there at sign-up and sign-in", async ({
+  page,
+}) => {
+  for (const [button, query, line] of [
+    ["Pro wählen", "plan=pro", "Dein Plan: Pro, 20 € im Monat."],
+    [
+      "Business wählen",
+      "plan=business",
+      "Dein Plan: Business, 60 € je Platz und Monat.",
+    ],
+  ] as const) {
+    await page.goto("/preise");
+    await page.getByRole("link", { name: button }).click();
+    await expect(page).toHaveURL(new RegExp(`/auth/sign-up\\?${query}$`));
+    await expect(page.getByText(line)).toBeVisible();
+    await page.getByRole("link", { name: "Anmelden" }).click();
+    await expect(page).toHaveURL(new RegExp(`/auth/sign-in\\?${query}$`));
+  }
+});
+
 test("the former EULA address opens § 9 of the AGB", async ({ page }) => {
   await page.goto("/legal/eula");
   await expect(page).toHaveURL(/\/legal\/terms#nutzungsrechte$/);

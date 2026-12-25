@@ -6,6 +6,9 @@ import { MemberList } from "@/components/team/member-list";
 import { TaskBoard } from "@/components/team/task-board";
 import { TaskPage } from "@/components/team/task-page";
 import { TeamFrame, type TeamPageId } from "@/components/team/team-frame";
+import { ChosenPlan, PlanSection } from "@/components/settings/plan-offer";
+import { SettingsNav } from "@/components/settings/settings-nav";
+import { PageFrame } from "@/components/shell/page-frame";
 import { TeamPlanView } from "@/components/team/team-plan";
 import { TeamStart } from "@/components/team/team-start";
 import type { AbsenceView, TaskEvent, TaskView } from "@/lib/teams/task-types";
@@ -210,6 +213,16 @@ const frame = (current: TeamPageId, children: ReactNode) => (
   </TeamFrame>
 );
 
+const NO_PLAN = {
+  label: "Free",
+  status: null,
+  periodEnd: null,
+  cancelAtPeriodEnd: false,
+  trialEligible: true,
+  canManage: false,
+  teamPlansOffered: true,
+};
+
 export function TeamFixture({ surface }: { surface: TeamSurface }) {
   switch (surface) {
     case "team-start":
@@ -319,6 +332,18 @@ export function TeamFixture({ surface }: { surface: TeamSurface }) {
           />
           <MemberList team={TEAM} members={MEMBERS} absences={ABSENCES} />
         </section>,
+      );
+    case "plan-chosen":
+      return (
+        <PageFrame title="Einstellungen">
+          <div className="settings">
+            <SettingsNav />
+            <div className="settings-body">
+              <ChosenPlan id="pro" current={NO_PLAN} />
+              <PlanSection current={NO_PLAN} />
+            </div>
+          </div>
+        </PageFrame>
       );
     case "team-plan":
       return frame(

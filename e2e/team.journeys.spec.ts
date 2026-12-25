@@ -242,7 +242,7 @@ test.describe("the team hub", () => {
     ]);
   });
 
-  test("a link opened without an account explains itself and keeps the code", async ({
+  test("a link opened without an account explains itself and carries the code on", async ({
     page,
     context,
   }) => {
@@ -251,15 +251,22 @@ test.describe("the team hub", () => {
     await expect(
       page.getByRole("heading", { name: "Du bist in ein Team eingeladen" }),
     ).toBeVisible();
-    const kept = async () =>
-      (await context.cookies()).find((one) => one.name === "osirus-einladung")
-        ?.value;
-    expect(await kept()).toBeUndefined();
-
     await page.getByRole("link", { name: "Konto erstellen" }).click();
 
-    await expect(page).toHaveURL(/\/auth\/sign-up/);
-    expect(await kept()).toBe("7K2M-9QXR-4TDB-HV3N");
+    await expect(page).toHaveURL(
+      /\/auth\/sign-up\?einladung=7K2M-9QXR-4TDB-HV3N$/,
+    );
+    await expect(
+      page.getByText("Danach zeigen wir dir die Einladung in dein Team."),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Anmelden" }).click();
+    await expect(page).toHaveURL(
+      /\/auth\/sign-in\?einladung=7K2M-9QXR-4TDB-HV3N$/,
+    );
+    // Nothing waits in the browser for it.
+    expect(
+      (await context.cookies()).filter((one) => one.name.includes("einladung")),
+    ).toEqual([]);
   });
 
   test("a task is created for a colleague, and the page says who is away", async ({
