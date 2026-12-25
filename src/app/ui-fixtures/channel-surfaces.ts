@@ -2,6 +2,7 @@
 export const CHANNEL_SURFACES = [
   "team-channels",
   "team-channels-empty",
+  "team-channels-history",
   "team-channels-archived",
   "team-channels-long",
 ] as const;

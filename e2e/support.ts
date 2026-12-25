@@ -58,6 +58,7 @@ export const SURFACES = [
   "team-plan",
   "team-channels",
   "team-channels-empty",
+  "team-channels-history",
   "team-channels-archived",
   "team-channels-long",
   "cloud-agents",
@@ -345,7 +346,7 @@ export async function mockApis(
     record(route);
     return json(route, {
       teamId: "00000000-0000-4000-8000-000000000100",
-      rev: 100,
+      rev: 130,
       reset: false,
       messages: [],
       channels: [],

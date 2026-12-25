@@ -218,6 +218,21 @@ const conversation = (now: Date): MessageView[] => [
   ),
 ];
 
+/** Three pages of a busy channel, the newest at the end. */
+export const historyFixture = (now: Date): MessageView[] =>
+  Array.from({ length: 130 }, (_, index) => {
+    const n = index + 1;
+    return message(
+      n,
+      [ADAM, TARIK, LEA, MIA][Math.floor(index / 3) % 4]!,
+      (130 - n) * 35 + 3,
+      `Eintrag ${n}. ${"Das Maß stimmt, die Tür passt. ".repeat((n * 7) % 5)}`.trim(),
+      { now },
+    );
+  });
+/** So many come with a page, as from channel-store.ts. */
+const PAGE = 50;
+
 const LONG_NAME = "Maximiliane-Alexandra Sommerfeld-Hagenbuch-Wintersteiner";
 const LONG_CHANNEL = channel(
   id(510),
@@ -265,11 +280,11 @@ export function channelFixture(
     open: ChannelView,
     messages: MessageView[],
     readTo: number,
-    members = MEMBERS,
+    { members = MEMBERS, earlier = false } = {},
   ): ChannelFixtureData => ({
     team: TEAM,
     start: {
-      rev: 100,
+      rev: 130,
       channels: [...CHANNELS.filter((one) => one.id !== open.id), open],
       people: {
         members,
@@ -281,10 +296,10 @@ export function channelFixture(
     channel: open,
     room: {
       channelId: open.id,
-      rev: 100,
+      rev: 130,
       readTo,
       messages,
-      earlier: false,
+      earlier,
       later: false,
       answered: [],
       target: null,
@@ -304,13 +319,17 @@ export function channelFixture(
         100,
       );
     case "team-channels-long":
-      return made(
-        LONG_CHANNEL,
-        longTalk(now),
-        100,
-        MEMBERS.map((one) =>
+      return made(LONG_CHANNEL, longTalk(now), 100, {
+        members: MEMBERS.map((one) =>
           one.userId === MIA ? { ...one, name: LONG_NAME } : one,
         ),
+      });
+    case "team-channels-history":
+      return made(
+        { ...CHANNELS[0]!, unread: 0, mentions: 0 },
+        historyFixture(now).slice(-PAGE),
+        130,
+        { earlier: true },
       );
   }
 }

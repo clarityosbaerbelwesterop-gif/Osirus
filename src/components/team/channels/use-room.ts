@@ -242,6 +242,10 @@ export function useRoom(initial: RoomView, isReading: () => boolean) {
       ),
     [state.messages, state.thread?.messages],
   );
+  // It may have arrived although nobody heard of it: a line that broke.
+  useEffect(() => {
+    for (const one of unsent) if (keys.has(one.key)) discard(owner, one.key);
+  }, [owner, unsent, keys]);
   const waiting = useMemo(
     () =>
       unsent.filter((one) => one.channelId === channelId && !keys.has(one.key)),

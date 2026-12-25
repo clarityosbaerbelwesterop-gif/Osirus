@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import {
   channelFixture,
   GENERAL,
+  historyFixture,
   id,
   LEA,
   message,
@@ -31,7 +32,9 @@ export async function serveChannels(
   const all: MessageView[] =
     surface === "team-channels"
       ? [...room.messages, ...threadFixture(now)]
-      : [...room.messages];
+      : surface === "team-channels-history"
+        ? historyFixture(now)
+        : [...room.messages];
   const channels: ChannelView[] = start.channels.map((one) => ({ ...one }));
   const asked: Asked[] = [];
   let rev = start.rev;
@@ -99,7 +102,12 @@ export async function serveChannels(
       rev += 1;
       touched.set(channelId, rev);
     },
-    posts: () => asked.filter((one) => one.method === "POST"),
+    posts: () =>
+      asked.filter(
+        (one) => one.method === "POST" && !one.path.endsWith("/read"),
+      ),
+    /** What was marked as read, and up to where. */
+    reads: () => asked.filter((one) => one.path.endsWith("/read")),
   };
 
   const flow = (threadId: string | null) =>
