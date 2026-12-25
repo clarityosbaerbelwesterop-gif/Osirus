@@ -433,6 +433,24 @@ export const POSTS: Post[] = [
         ],
       },
       {
+        heading: "Ein Bot startet ihn für dich",
+        blocks: [
+          {
+            p: "Bittest du einen deiner [Bots](/app/bots) um etwas, wofür er nicht gemacht ist, etwa Arbeit an einem Repository oder eine lange Recherche mit Bericht, schlägt er dir einen Cloud Agent vor.",
+          },
+          {
+            steps: [
+              "Der Bot zeigt eine Karte mit dem Ziel, dem Repository und dem Branch. Du kannst alles daran ändern.",
+              "Erst mit deiner Freigabe startet der Agent. Was auf der Karte steht, ist genau das, was startet.",
+              "Der Agent arbeitet allein weiter. Ist er am Ende, schreibt dir der Bot in euren Chat, was herausgekommen ist, mit dem Link zum Agent.",
+            ],
+          },
+          {
+            p: "In einem Repository fragt der Agent vor Befehlen und vor dem Pull Request noch einmal. Soll er das nicht, steht auf der Karte **Ohne Rückfragen bis zum Pull Request**.",
+          },
+        ],
+      },
+      {
         heading: "Was vom Agent bleibt",
         blocks: [
           {
@@ -458,7 +476,7 @@ export const POSTS: Post[] = [
         ],
       },
     ],
-    related: ["code-aufgabe-bis-pull-request", "freigaben"],
+    related: ["bots-teammitglieder", "freigaben"],
   },
   {
     slug: "osirus-live",
