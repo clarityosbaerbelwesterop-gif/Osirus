@@ -149,3 +149,57 @@ test("the bot's message about a finished agent leads to it, beside its earlier a
     page.getByRole("link", { name: "Zum Cloud Agent" }),
   ).toHaveAttribute("href", `/app/cloud/${CLOUD_AGENT_IDS.report}`);
 });
+
+test("a room that stands open shows what the bot writes, without a reload", async ({
+  page,
+}) => {
+  // Arrange: an answer is on the screen, saved under its own id
+  await serve(page);
+  const answer = "00000000-0000-4000-8000-0000000000aa";
+  const saved = [
+    {
+      id: answer,
+      role: "assistant",
+      content: `Der Cloud Agent [Login im Shop](${STARTED}) arbeitet jetzt daran.`,
+    },
+  ];
+  await page.route(`**/api/chat/threads/${session}`, (route) =>
+    route.fulfill({
+      json: { sessionId: session, title: "Shop", messages: saved },
+    }),
+  );
+  await page.route("**/api/chat/stream", (route) =>
+    route.fulfill({
+      contentType: "text/event-stream",
+      body: [
+        { type: "text", text: saved[0]!.content },
+        { type: "done", messageId: answer, latencyMs: 300 },
+      ]
+        .map((frame) => `data: ${JSON.stringify(frame)}\n\n`)
+        .join(""),
+    }),
+  );
+  await openSurface(page, "agents-cloud-agent");
+  const card = page.getByRole("region", { name: "Freigabe" });
+  await card.getByRole("button", { name: "Ausführen" }).click();
+  await expect(page.getByRole("link", { name: "Login im Shop" })).toBeVisible();
+
+  // Act: the agent is done, and the person comes back to the page
+  const comeBack = () =>
+    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  saved.push({
+    id: "00000000-0000-4000-8000-0000000000ab",
+    role: "assistant",
+    content: "Der Cloud Agent ist fertig. Der Login geht wieder.",
+  });
+  const news = page.getByText("Der Login geht wieder.");
+  await expect(async () => {
+    await comeBack();
+    await expect(news).toBeVisible({ timeout: 1000 });
+  }).toPass();
+
+  // Assert: once, however often the page looks
+  await comeBack();
+  await comeBack();
+  await expect(news).toHaveCount(1);
+});

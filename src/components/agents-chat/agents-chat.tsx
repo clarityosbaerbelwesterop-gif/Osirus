@@ -61,6 +61,7 @@ import {
   type ToolStepView,
 } from "./sse";
 import type { RememberedFact } from "@/lib/agents/memories";
+import { useRoomNews } from "./room-news";
 import type { ToolDecisionInput } from "./tool-work";
 import { CHAT_SUGGESTIONS } from "@/lib/product/sample-prompts";
 
@@ -676,6 +677,15 @@ export function AgentsChat(props: {
       })
       .catch(() => undefined);
   }, [unread, router]);
+  useRoomNews<AgentsChatMessage>({
+    sessionId: room && !busy ? sessionId : null,
+    shown: messages,
+    onNews: (news) => {
+      setMessages((current) => [...current, ...news]);
+      // It has been seen: the page fetches what is unread, and clears it.
+      router.refresh();
+    },
+  });
   const toggleCall = () => {
     const next = !voiceOpen;
     voice.endCall();
