@@ -253,6 +253,14 @@ export const FALLBACK_CODES = new Set([
   "provider_error",
 ]);
 
+/** A free model with a paid one behind it: the paid one is worth hurrying to. */
+export function givesWay(
+  model: Pick<GatewayModel, "free">,
+  next: readonly Pick<GatewayModel, "free">[],
+) {
+  return model.free && next.some((other) => !other.free);
+}
+
 /**
  * How long an answer waits for a model's first word before the next one is
  * asked. The last one gets what is left of the caller's budget. A free model
@@ -265,7 +273,7 @@ export function patienceFor(
   next: readonly Pick<GatewayModel, "free">[],
 ) {
   if (!next.length) return 45_000;
-  if (model.free && next.some((other) => !other.free)) return 6_000;
+  if (givesWay(model, next)) return 6_000;
   return model.reasoning ? 20_000 : 12_000;
 }
 

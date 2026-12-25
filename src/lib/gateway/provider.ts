@@ -119,11 +119,11 @@ function logAttempt(ref: string, code: string, index: number, total: number) {
  */
 export const AUTO_ATTEMPT_BUDGET_MS = 120_000;
 /**
- * How long a free model the platform picked may be silent while others wait
- * behind it. Production 2026-12-25: one that never wrote a word held a cloud
- * agent up for two and a half minutes, step after step.
+ * How long a free model the platform picked may take to its first word while
+ * others wait behind it. Production 2026-12-25: a cloud agent stood still for
+ * up to two and a half minutes until a free model was given up.
  */
-export const FREE_SILENCE_MS = 20_000;
+export const FREE_SILENCE_MS = 45_000;
 
 type ProviderOptions = {
   /** Gateway reference used for every role without its own entry. */
@@ -420,7 +420,7 @@ export class GatewayProvider implements ModelProvider {
             maxAttemptMs:
               this.options.attemptBudgetMs ??
               (this.options.routeByHealth ? AUTO_ATTEMPT_BUDGET_MS : undefined),
-            firstByteTimeoutMs:
+            firstWordTimeoutMs:
               this.options.routeByHealth &&
               index < refs.length - 1 &&
               (await this.model(ref))?.free

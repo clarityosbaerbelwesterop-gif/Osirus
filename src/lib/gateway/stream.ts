@@ -82,6 +82,11 @@ export type StreamOptions = {
   fetchImpl?: typeof fetch;
   /** Waits for the first byte and between chunks. */
   firstByteTimeoutMs?: number;
+  /**
+   * Waits for the first text or thought. A service may keep the line open
+   * with empty chunks, which end the wait for the first byte.
+   */
+  firstWordTimeoutMs?: number;
   idleTimeoutMs?: number;
   /**
    * The whole answer, however steadily it streams: a model that keeps
@@ -489,6 +494,12 @@ export async function* streamGateway(
         controller.abort(timeoutError("total"));
       }, options.maxAttemptMs)
     : undefined;
+  const firstWord = options.firstWordTimeoutMs
+    ? setTimeout(() => {
+        watch.timedOut = "first";
+        controller.abort(timeoutError("first"));
+      }, options.firstWordTimeoutMs)
+    : undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (phase: "first" | "idle") => {
     clearTimeout(timer);
@@ -526,13 +537,15 @@ export async function* streamGateway(
         "invalid_stream",
       );
     }
-    const priced = (event: GatewayEvent): GatewayEvent =>
-      event.type === "usage"
-        ? {
-            type: "usage",
-            usage: withChannelCost(event.usage, ref.model, channel),
-          }
-        : event;
+    const priced = (event: GatewayEvent): GatewayEvent => {
+      if (event.type === "usage")
+        return {
+          type: "usage",
+          usage: withChannelCost(event.usage, ref.model, channel),
+        };
+      clearTimeout(firstWord);
+      return event;
+    };
     reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -569,6 +582,7 @@ export async function* streamGateway(
   } finally {
     clearTimeout(timer);
     clearTimeout(total);
+    clearTimeout(firstWord);
     options.signal?.removeEventListener("abort", abort);
     if (reader) {
       try {

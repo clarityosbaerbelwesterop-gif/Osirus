@@ -31,17 +31,17 @@ function frame(delta: Record<string, unknown>) {
 }
 
 /** Streams a thought every 20 ms and never finishes, until aborted. */
-function endless(signal: AbortSignal | null | undefined) {
+function endless(
+  signal: AbortSignal | null | undefined,
+  delta: Record<string, unknown> = { reasoning_content: "hmm " },
+) {
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setInterval> | undefined;
   return new Response(
     new ReadableStream<Uint8Array>({
       start(controller) {
         timer = setInterval(
-          () =>
-            controller.enqueue(
-              encoder.encode(frame({ reasoning_content: "hmm " })),
-            ),
+          () => controller.enqueue(encoder.encode(frame(delta))),
           20,
         );
         signal?.addEventListener("abort", () => {
@@ -107,33 +107,38 @@ describe("an automatically picked model that streams without finishing", () => {
 });
 
 describe("a free model that never writes a word", () => {
-  /** The pin accepts the request and stays silent until it is given up. */
-  const silent = (tried: string[]) => {
+  /** Accepts the request and says nothing. */
+  const mute = (signal: AbortSignal | null | undefined) =>
+    new Promise<Response>((_, reject) =>
+      signal?.addEventListener("abort", () => reject(signal.reason)),
+    );
+  /** Keeps the line open with chunks that hold no word. */
+  const humming = (signal: AbortSignal | null | undefined) =>
+    Promise.resolve(endless(signal, { content: "" }));
+
+  const provider = (
+    tried: string[],
+    pin: typeof mute,
+    fallbackRefs?: string[],
+  ) => {
     const answering = service(tried);
-    return (async (url: RequestInfo | URL, init?: RequestInit) => {
-      const model =
-        String(url) === OR_MODELS
-          ? null
-          : String(JSON.parse(String(init?.body)).model);
-      if (model !== PIN) return answering(url, init);
-      tried.push(model);
-      return new Promise<Response>((_, reject) =>
-        init?.signal?.addEventListener("abort", () =>
-          reject(init.signal!.reason),
-        ),
-      );
-    }) as typeof fetch;
-  };
-  const provider = (tried: string[], fallbackRefs?: string[]) =>
-    new GatewayProvider({
+    return new GatewayProvider({
       ref: `openrouter:${PIN}`,
       autoFallback: true,
       fallbackRefs,
       routeByHealth: true,
       freeSilenceMs: 150,
       attemptBudgetMs: 1_200,
-      fetchImpl: silent(tried),
+      fetchImpl: (async (url: RequestInfo | URL, init?: RequestInit) => {
+        const asksPin =
+          String(url) !== OR_MODELS &&
+          JSON.parse(String(init?.body)).model === PIN;
+        if (!asksPin) return answering(url, init);
+        tried.push(PIN);
+        return pin(init?.signal);
+      }) as typeof fetch,
     });
+  };
   const ask = (of: GatewayProvider) =>
     of.complete({
       requestId: "decision",
@@ -141,11 +146,14 @@ describe("a free model that never writes a word", () => {
       messages: [{ role: "user", content: "Nächster Schritt?" }],
     });
 
-  it("makes room for the next one long before its whole budget is over", async () => {
+  it.each([
+    ["says nothing at all", mute],
+    ["only keeps the line open", humming],
+  ])("makes room long before its budget is over when it %s", async (_, pin) => {
     const tried: string[] = [];
     const startedAt = Date.now();
 
-    const answer = await ask(provider(tried));
+    const answer = await ask(provider(tried, pin));
 
     expect(answer.text).toBe(`from ${BACKUP}`);
     expect(tried).toEqual([PIN, BACKUP]);
@@ -155,9 +163,20 @@ describe("a free model that never writes a word", () => {
   it("keeps its whole budget when nobody is behind it", async () => {
     const startedAt = Date.now();
 
-    const answer = ask(provider([], []));
+    const answer = ask(provider([], humming, []));
 
     await expect(answer).rejects.toMatchObject({ code: "timeout" });
+    expect(Date.now() - startedAt).toBeGreaterThan(1_000);
+  });
+
+  it("is waited for once it has begun to think", async () => {
+    // Thoughts from the start, and never an answer: the budget ends it.
+    const tried: string[] = [];
+    const startedAt = Date.now();
+
+    await ask(provider(tried, (signal) => Promise.resolve(endless(signal))));
+
+    expect(tried).toEqual([PIN, BACKUP]);
     expect(Date.now() - startedAt).toBeGreaterThan(1_000);
   });
 });
