@@ -298,10 +298,9 @@ test.describe("the team hub", () => {
     await expect(
       page.getByText("„Holz bestellen“ ist angelegt."),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Öffnen" })).toHaveAttribute(
-      "href",
-      `/app/team/tasks/${id(299)}`,
-    );
+    await expect(
+      page.getByRole("link", { name: "Öffnen", exact: true }),
+    ).toHaveAttribute("href", `/app/team/tasks/${id(299)}`);
     await expect(opener).toBeFocused();
     expect(asked).toEqual([
       {

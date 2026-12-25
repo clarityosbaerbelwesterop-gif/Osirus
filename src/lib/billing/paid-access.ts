@@ -2,9 +2,10 @@ import "server-only";
 
 /**
  * Whether a person is on a paid plan (an entitled subscription of their own,
- * or a seat in a team that is paid for) or is an owner. What costs the operator real money per use -- phone calls on the
- * platform's Twilio account, a bot computer with the whole internet -- is
- * for them; the free plan keeps the bounded version.
+ * or a seat in a team that is paid for) or is an owner. What costs the
+ * operator real money per use -- phone calls on the platform's Twilio
+ * account, a bot computer with the whole internet -- is for them; the free
+ * plan keeps the bounded version.
  */
 export async function hasPaidAccess(userId: string): Promise<boolean> {
   const { isOwnerUser } = await import("../gateway/owners");

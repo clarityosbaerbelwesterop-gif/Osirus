@@ -55,9 +55,9 @@ export async function notify(
     recipient.userId,
     `insert into osirus.notifications
        (organization_id, workspace_id, user_id, kind, title, body, run_id,
-        automation_id, approval_id, dedupe_key, team_task_id)
+        automation_id, approval_id, team_task_id, dedupe_key)
      values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid,
-             $9::uuid, $10, $11::uuid)
+             $9::uuid, $10::uuid, $11)
      on conflict (user_id, dedupe_key) do nothing
      returning id`,
     [
@@ -70,8 +70,8 @@ export async function notify(
       input.runId ?? null,
       input.automationId ?? null,
       input.approvalId ?? null,
-      input.dedupeKey.slice(0, 200),
       input.teamTaskId ?? null,
+      input.dedupeKey.slice(0, 200),
     ],
   ).catch(() => [] as { id: string }[]);
   return rows.length > 0;
