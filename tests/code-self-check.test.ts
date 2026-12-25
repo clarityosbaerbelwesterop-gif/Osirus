@@ -482,8 +482,62 @@ describe("an autonomous Code run that says it is done", () => {
     expect(github.opened[0]).toMatchObject({ draft: true });
   });
 
-  it("opens no pull request for a question it only answered", async () => {
-    const run = await codeRun({ turns: [respond("add liegt in src/add.js.")] });
+  it("holds the red checks out to an agent that stopped before it changed anything", async () => {
+    // Arrange: it saw the test fail and called that its answer.
+    const run = await codeRun({
+      turns: [
+        respond("Der Test schlägt fehl."),
+        replace("a - b", "a + b"),
+        respond("Die Addition stimmt jetzt."),
+      ],
+    });
+
+    // Act
+    const answered = await run.work();
+    await run.finish();
+
+    // Assert
+    expect(answered).toBe("completed");
+    const [rules, data] = run.prompts[1]!.split("Objective:\n");
+    expect(rules).toContain("Du hast noch keine Datei geändert");
+    expect(rules).toContain("Tests (`npm run test`)");
+    expect(rules).not.toContain("Reparatur");
+    expect(data).toContain("-1 !== 5");
+    expect(github.opened).toHaveLength(1);
+    expect(github.opened[0]!.draft).toBeUndefined();
+    expect((await run.messages())[0]).toContain("Die Addition stimmt jetzt.");
+    expect(await run.activities()).toEqual(
+      expect.arrayContaining([
+        "Selbstprüfung: noch nichts geändert, Tests nicht bestanden",
+        "Selbstprüfung: Tests bestanden",
+      ]),
+    );
+  });
+
+  it("asks once about a question, and leaves its answer as it is", async () => {
+    const run = await codeRun({
+      turns: [
+        respond("In src/add.js."),
+        respond("add liegt in src/add.js. Der Test dazu ist rot."),
+      ],
+    });
+
+    await run.work();
+    await run.finish();
+
+    expect(run.prompts).toHaveLength(2);
+    expect(await run.testRuns()).toBe(1);
+    expect(github.opened).toEqual([]);
+    expect(await run.messages()).toEqual([
+      "add liegt in src/add.js. Der Test dazu ist rot.",
+    ]);
+  });
+
+  it("asks nothing about a question while the checks are green", async () => {
+    const run = await codeRun({
+      turns: [respond("add liegt in src/add.js.")],
+      test: "node --version",
+    });
 
     await run.work();
     await run.finish();
