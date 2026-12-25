@@ -40,6 +40,11 @@ export type SelfCheck = {
   /** The name of its jobs in the workspace. */
   job: string;
   runs: CheckRun[];
+  /**
+   * The agent said it was done and had changed nothing: the checks run once
+   * to see whether that can be, and red ones are held out to it, once.
+   */
+  idle?: "checking" | "asked";
 };
 
 export function readSelfCheck(value: unknown): SelfCheck | null {
@@ -71,8 +76,17 @@ export type Repair = {
 
 /** The task while a repair is asked for; null at any other time. */
 export function repairTask(check: SelfCheck | null) {
-  if (check?.status !== "open" || check.repairs === 0) return null;
+  if (check?.status !== "open") return null;
   const red = check.runs.filter((run) => run.exitCode !== 0);
+  if (check.repairs === 0)
+    return check.idle === "asked" && red.length
+      ? [
+          `Du hast noch keine Datei geändert, und die Prüfungen dieses Repositorys sind nicht bestanden: ${red.map((run) => `${checkPhaseLabel(run.phase)} (\`${run.command}\`)`).join(", ")}.`,
+          "Verlangt die Aufgabe eine Änderung, dann mach sie jetzt, prüfe sie und beende die Aufgabe danach mit deiner Zusammenfassung.",
+          "Schwäche, überspringe oder lösche keine Tests und schalte keine Prüfung ab.",
+          "Verlangt sie nur eine Auskunft, dann ändere nichts und beende sie mit deiner vollständigen Antwort.",
+        ].join(" ")
+      : null;
   return [
     `Osirus hat deine Änderungen mit den Prüfungen dieses Repositorys geprüft. Nicht bestanden: ${red.map((run) => `${checkPhaseLabel(run.phase)} (\`${run.command}\`)`).join(", ")}. Das ist Reparatur ${check.repairs} von ${MAX_REPAIRS}.`,
     "Behebe die Ursache und beende die Aufgabe danach wieder mit deiner Zusammenfassung.",
@@ -125,15 +139,26 @@ export async function selfCheck(input: {
     state.selfCheck = { ...check, ...more, status } satisfies SelfCheck;
     return null;
   };
+  const ask = (more: Partial<SelfCheck> & { runs: CheckRun[] }): Repair => {
+    settle("open", more);
+    return {
+      task: repairTask(readSelfCheck(state.selfCheck)) ?? "",
+      output: outputOf(more.runs),
+    };
+  };
 
   if (check.status !== "running") {
     // Asked again after its last word (a delivery that was cut, or waited
     // for the person): it stands while the files are the same.
     const over = check.status !== "open";
     await session.refresh();
-    if (!deliverable(session.record.diff ?? "", input.edits))
-      return settle("no_changes");
-    if (!checkSequence(session.commands).length) return settle("no_checks");
+    const changed = deliverable(session.record.diff ?? "", input.edits);
+    const checks = checkSequence(session.commands).length > 0;
+    // Production 2026-12-25: asked to fix a failing test, the agent ran it,
+    // saw it fail and called that its answer.
+    if (!changed && (check.idle || !checks)) return settle("no_changes");
+    if (!checks) return settle("no_checks");
+    if (!changed) check.idle = "checking";
     const files = await session.workspace.filesId();
     // Asked to repair, the agent changed nothing: it sees no way, or the
     // failure is not this task's. Asking again would only cost.
@@ -149,24 +174,28 @@ export async function selfCheck(input: {
     styleTogether: true,
   });
   const red = redCheck(runs);
+  const beyondRepair = runs.every(
+    (run) => run.exitCode === 0 || run.analysis?.repairable === false,
+  );
+  const timeLeft = (input.workUntil ?? Number.POSITIVE_INFINITY) - Date.now();
+  if (check.idle === "checking") {
+    check.idle = "asked";
+    if (beyondRepair || timeLeft < REPAIR_ROOM_MS)
+      return settle("no_changes", { runs });
+    await input.report(
+      "workspace.checks_failed",
+      `Selbstprüfung: noch nichts geändert, ${outcomeText(runs)}`,
+    );
+    return ask({ runs });
+  }
   await input.report(
     red ? "workspace.checks_failed" : "workspace.checks_passed",
     `Selbstprüfung: ${outcomeText(runs)}`,
   );
   if (!red) return settle("passed", { runs });
-  if (
-    runs.every(
-      (run) => run.exitCode === 0 || run.analysis?.repairable === false,
-    )
-  )
-    return settle("blocked", { runs });
-  const timeLeft = (input.workUntil ?? Number.POSITIVE_INFINITY) - Date.now();
+  if (beyondRepair) return settle("blocked", { runs });
   if (check.repairs >= MAX_REPAIRS || timeLeft < REPAIR_ROOM_MS)
     return settle("failed", { runs });
 
-  settle("open", { runs, repairs: check.repairs + 1 });
-  return {
-    task: repairTask(readSelfCheck(state.selfCheck)) ?? "",
-    output: outputOf(runs),
-  };
+  return ask({ runs, repairs: check.repairs + 1 });
 }

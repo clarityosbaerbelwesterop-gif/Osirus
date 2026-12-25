@@ -389,6 +389,47 @@ describe("a cloud agent on a computer of its own", () => {
     expect(removed).toHaveLength(1);
   });
 
+  it("is asked for the file it names when its folder is empty", async () => {
+    // Arrange: it wrote the file elsewhere, or only said so.
+    const run = await atWork(await start("Schreib die Quadrate auf."), [
+      say("Die Datei quadrate.csv ist fertig."),
+      write("quadrate.csv", "20,400\n"),
+      say("Die Quadrate stehen in quadrate.csv."),
+    ]);
+
+    // Act
+    const completion = await run.finish();
+    await release(run.runId);
+
+    // Assert
+    expect(completion.status).toBe("completed");
+    expect(run.prompts[1]).toContain(
+      "Du hast quadrate.csv genannt, aber im aktuellen Ordner liegt keine Datei",
+    );
+    const agent = await shown(run.cloudAgentId);
+    expect(agent.files.map((file) => file.path)).toEqual(["quadrate.csv"]);
+    expect(agent.messages.at(-1)?.content).toBe(
+      "Die Quadrate stehen in quadrate.csv.",
+    );
+  });
+
+  it("is asked for it once, and never for an answer that names none", async () => {
+    const promised = await atWork(await start("Schreib etwas auf."), [
+      say("Es steht in notiz.md."),
+      say("Es gibt keine Datei; hier ist die Antwort."),
+    ]);
+    await promised.finish();
+    await release(promised.runId);
+    const answered = await atWork(await start("Was ist ein Quadrat?"), [
+      say("Eine Zahl mal sich selbst, siehe https://example.com/quadrat.html."),
+    ]);
+    await answered.finish();
+
+    expect(promised.prompts).toHaveLength(2);
+    expect(answered.prompts).toHaveLength(1);
+    expect((await shown(answered.cloudAgentId)).status).toBe("done");
+  });
+
   it("finds its files again when the person writes to it", async () => {
     // Arrange: the first run is over, its computer gone
     const first = await atWork(await start("Schreib einen Bericht."), [
@@ -519,6 +560,61 @@ describe("a cloud agent in a repository", () => {
     expect(await next.activities()).toContain(
       "Die bisherigen Änderungen sind wieder da",
     );
+  });
+
+  it("is told where its earlier changes and a colleague's touched the same line", async () => {
+    // Arrange
+    const first = await atWork(
+      await start("Behebe die Addition.", SHOP, "accept-edits"),
+      [replace("a - b", "a + b"), say("Soll ich einen Pull Request öffnen?")],
+    );
+    await first.finish();
+    await release(first.runId);
+    writeFileSync(
+      join(seeded.work, "src/add.js"),
+      "export const add = (a, b) => b - a;\n",
+    );
+    git(
+      seeded.work,
+      "-c",
+      "user.name=Bea",
+      "-c",
+      "user.email=bea@example.test",
+      "commit",
+      "-qam",
+      "add",
+    );
+    git(seeded.work, "push", "-q", remote, "main");
+
+    // Act
+    const next = await atWork(await goOn(first.cloudAgentId, "Ja, bitte."), [
+      say("Ich löse den Konflikt."),
+    ]);
+    await next.finish();
+
+    // Assert
+    expect(next.prompts[0]).toContain("gab es Konflikte in: src/add.js");
+  });
+
+  it("keeps nothing of earlier changes a follow-up has taken back", async () => {
+    // Arrange
+    const first = await atWork(
+      await start("Behebe die Addition.", SHOP, "accept-edits"),
+      [replace("a - b", "a + b"), say("Erledigt.")],
+    );
+    await first.finish();
+    await release(first.runId);
+
+    // Act
+    const next = await atWork(
+      await goOn(first.cloudAgentId, "Mach das wieder rückgängig."),
+      [replace("a + b", "a - b"), say("Es ist wieder wie vorher.")],
+    );
+    await next.finish();
+    await release(next.runId);
+
+    // Assert
+    expect((await shown(first.cloudAgentId)).files).toEqual([]);
   });
 
   it("opens a pull request on its own, and a follow-up goes onto the same one", async () => {

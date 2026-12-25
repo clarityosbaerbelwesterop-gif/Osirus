@@ -20,8 +20,8 @@ import {
 // Ultra 200 the picker also offers Ultra: Claude Fable 5.2 and GPT-6.2 Astra
 // plan and review, the newest Claude Opus codes, Grok and GPT-6.1 Sol answer
 // the other steps. Every stage (resumed ones too) keeps the run's mode.
-// Until the services' balances are known to pay, and on the free plan, a
-// Code task starts exactly as before.
+// The free plan has no mode: its task runs on the small paid model the plan
+// includes, with the free models behind it.
 // Owner's decision 2026-12-15: the picker offers Auto (which runs Hybrid
 // where it can) and Osirus Standard, one model for the whole run; Hybrid has
 // no entry of its own.
@@ -65,6 +65,8 @@ const ASTRA = "unorouter:gpt-6-astra";
 const SOL61 = "unorouter:gpt-6.1-sol";
 const ASTRA62 = "unorouter:gpt-6.2-astra";
 const GROK47 = "unorouter:grok-4.7";
+const LUNA = "unorouter:gpt-5.6-luna";
+const NEMOTRON = "nvidia:nvidia/nemotron-3-ultra-550b-a55b";
 const FABLE = "openrouter:anthropic/claude-fable-5.2";
 const OPUS55 = "openrouter:anthropic/claude-opus-5.5";
 const ENV = [
@@ -126,6 +128,7 @@ beforeEach(async () => {
                   { id: "gpt-6.1-sol" },
                   { id: "gpt-6.2-astra" },
                   { id: "grok-4.7" },
+                  { id: "gpt-5.6-luna" },
                 ]
               : url.hostname === "openrouter.ai"
                 ? [
@@ -351,7 +354,7 @@ describe("a paid plan's Code task without a chosen model", () => {
     expect(refusals.length).toBeGreaterThan(0);
     expect(new Set(refusals)).toEqual(new Set(["integrate.api.nvidia.com"]));
     expect(second.run?.mode).toBeNull();
-    expect(second.run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
+    expect(second.run?.pinned).toBe(NEMOTRON);
     expect(after.length).toBeGreaterThan(0);
     expect(after.some((call) => call.host === "api.unorouter.com")).toBe(false);
   });
@@ -550,6 +553,44 @@ describe("a free plan's Code task", () => {
     // Assert
     expect(picker.names).toEqual(["Osirus Standard"]);
     expect(run?.mode).toBeNull();
-    expect(run?.pinned).toBe("nvidia:nvidia/nemotron-3-ultra-550b-a55b");
+    expect(run?.pinned).toBe(LUNA);
+  });
+
+  it("runs on the small paid model the plan includes, not on a free one that may not answer", async () => {
+    // Act
+    const { run, calls } = await startCodeTask();
+
+    // Assert: never one of the larger paid ones
+    expect(run?.pinned).toBe(LUNA);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(new Set(calls.map((call) => call.model))).toEqual(new Set([LUNA]));
+  });
+
+  it("goes on with the free models when that one cannot be paid, and the next run starts there", async () => {
+    // Arrange
+    unoRouterEmpty = true;
+
+    // Act
+    const first = await startCodeTask();
+    const during = [...asked];
+    const second = await startCodeTask();
+    const after = asked.slice(during.length);
+
+    // Assert
+    // Off the list by then, the pin is still one the plan includes.
+    const refused = await db.raw(
+      `select id from osirus.run_attempts
+        where failure_class = 'provider_model_not_in_plan'`,
+    );
+    expect(first.run?.pinned).toBe(LUNA);
+    // After each refusal a free model answers at once.
+    const next = during.flatMap((call, at) =>
+      call.host === "api.unorouter.com" ? [during[at + 1]?.host] : [],
+    );
+    expect(new Set(next)).toEqual(new Set(["integrate.api.nvidia.com"]));
+    expect(refused).toEqual([]);
+    expect(second.run?.pinned).toBe(NEMOTRON);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.some((call) => call.host === "api.unorouter.com")).toBe(false);
   });
 });

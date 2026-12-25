@@ -8,6 +8,7 @@ import { ownKeyModels, ownProviderSpecs } from "../byok/store";
 import { modelAllowed, type ModelAccess } from "../gateway/access";
 import { completeBot } from "../gateway/bot-request";
 import {
+  freePlanPaid,
   hideModel,
   listGatewayModels,
   modelPenalty,
@@ -42,6 +43,10 @@ import { briefing, type Briefing } from "./prompt";
 const TYPICAL = { inputTokens: 4_500, outputTokens: 120 };
 /** A session on the plan's budget must last this many steps. */
 const STEPS_IN_BUDGET = 25;
+/** Models of the plan given time for one step. */
+const TURNS = 4;
+/** A refusal comes back within this and takes no model's turn. */
+const REFUSED_WITHIN_MS = 3_000;
 
 export type LiveModels = {
   own: ProviderSpec[];
@@ -101,9 +106,10 @@ export async function liveModels(
     : [];
   const models = [
     ...forLooking(ownModels).slice(0, 2),
+    ...freePlanPaid(allowed),
     ...verifiedLead(allowed, "top"),
     ...verifiedBackup(allowed),
-    ...forLooking(allowed).slice(0, 3),
+    ...forLooking(allowed),
   ];
   return {
     own,
@@ -196,6 +202,9 @@ export function decider(
     let costUsd = 0;
     let last = "unavailable";
     let refused: string | null = null;
+    let turns = 0;
+    /** What each model said no with: for the log, never for the screen. */
+    const tried: { ref: string; code: string; ms: number }[] = [];
     const mark = randomBytes(6).toString("hex");
     const messages = briefing(input, mark, new Date());
     const validate = (value: unknown) => {
@@ -207,6 +216,8 @@ export function decider(
 
     for (const model of models) {
       if (useless.has(model.ref) || skipped.has(model.provider)) continue;
+      if (turns >= TURNS) break;
+      const begun = Date.now();
       const mine = isOwnProviderId(model.provider);
       const ask = async (turns: GatewayMessage[]) => {
         signal.throwIfAborted();
@@ -263,11 +274,18 @@ export function decider(
           };
         useless.add(model.ref);
         last = "unusable";
+        turns += 1;
+        tried.push({ ref: model.ref, code: last, ms: Date.now() - begun });
       } catch (error) {
         if (signal.aborted) throw error;
         if (error instanceof QuotaError)
           return { ok: false, code: "quota", message: null, costUsd };
         last = codeOf(error);
+        const ms = Date.now() - begun;
+        tried.push({ ref: model.ref, code: last, ms });
+        // A free model answers once a minute for all accounts together: its
+        // quick no must not end the step while others could still answer.
+        if (ms > REFUSED_WITHIN_MS) turns += 1;
         if (mine) refused ??= ownKeyErrorMessage(last);
         if (last === "model_not_configured") hideModel(model.ref);
         if (failsWholeService(last, model.ref)) skipped.add(model.provider);
@@ -275,7 +293,9 @@ export function decider(
         if (!FALLBACK_CODES.has(last)) break;
       }
     }
-    console.warn(JSON.stringify({ event: "live.decide", outcome: last }));
+    console.warn(
+      JSON.stringify({ event: "live.decide", outcome: last, tried }),
+    );
     // The next try, asked for by the person, starts with every model again.
     useless.clear();
     skipped.clear();

@@ -978,6 +978,18 @@ export function verifiedLead(
 }
 
 /**
+ * The small paid model the free plan includes, while it answers; empty for
+ * a paid plan, which leads with its own top models.
+ */
+export function freePlanPaid(models: readonly GatewayModel[]) {
+  return paidPlanTop(models).length
+    ? []
+    : leading(models, UNOROUTER_FAST).filter(
+        (model) => modelPenalty(model.ref) === 0,
+      );
+}
+
+/**
  * The safety net right after a class's own lead, ahead of ranked models
  * nobody has measured: every model measured answering, of both classes and
  * healthy on this instance. On the free plan the small paid model it
@@ -986,11 +998,8 @@ export function verifiedLead(
  * (production journey 2026-12-25). It costs a fraction of a cent.
  */
 export function verifiedBackup(models: readonly GatewayModel[]) {
-  const included = paidPlanTop(models).length
-    ? []
-    : leading(models, UNOROUTER_FAST);
   return once([
-    ...included,
+    ...freePlanPaid(models),
     ...verifiedTopModels(models),
     ...verifiedFastModels(models),
   ]).filter((model) => modelPenalty(model.ref) === 0);

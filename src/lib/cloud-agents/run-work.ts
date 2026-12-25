@@ -9,6 +9,7 @@ import type { SandboxDriver, SandboxFile } from "../sandbox/driver";
 import type { ToolDefinition } from "../tools/registry";
 import { counted } from "../ui/labels";
 import { loadKeptChanges, loadKeptFiles, saveWork } from "./kept";
+import { namedFiles } from "./outcome";
 import {
   changedWork,
   folderWork,
@@ -166,6 +167,11 @@ export async function cloudAgentWork(
       const restored = state.cloudAgentRestored as Restored | undefined;
       return [
         ...(computer ? [COMPUTER_TASK] : []),
+        ...(typeof state.cloudAgentMissing === "string"
+          ? [
+              `Du hast ${state.cloudAgentMissing} genannt, aber im aktuellen Ordner liegt keine Datei. Alles außerhalb dieses Ordners wird mit dem Computer gelöscht. Lege jede Datei, die die Person bekommen soll, jetzt mit relativem Pfad hier ab, prüfe mit einem Befehl, dass sie da ist, und schließe dann mit deinem vollständigen Bericht. Soll die Person keine Datei bekommen, dann schließe mit demselben Bericht, ohne eine zu versprechen.`,
+            ]
+          : []),
         ...(restored?.outcome === "conflicts"
           ? [
               `Beim Zurückholen deiner bisherigen Änderungen gab es Konflikte in: ${restored.files.join(", ")}. Löse dort zuerst die Konfliktmarken auf.`,
@@ -184,6 +190,22 @@ export async function cloudAgentWork(
       ];
     },
 
+    /**
+     * True when the answer names a file while the folder is empty: it lies
+     * elsewhere on the computer or was never made, and the person would get
+     * a promise instead of it (production 2026-12-25). Asked once.
+     */
+    async forgot(session: WorkspaceSession, answer: string) {
+      if (!computer || state.cloudAgentMissing) return false;
+      const [name] = namedFiles(answer);
+      if (!name) return false;
+      const work = await folderWork(session.workspace).catch(() => null);
+      if (!work || work.files.length || work.skipped.length) return false;
+      state.cloudAgentMissing = name;
+      logWork("cloud_agent.file_missing", context.work.runId);
+      return true;
+    },
+
     /** Copy what the run leaves behind. Never the reason a run fails. */
     async keep(session: WorkspaceSession) {
       try {
@@ -194,6 +216,10 @@ export async function cloudAgentWork(
           workspace: session.workspace,
           repository: session.record.repository,
           state,
+        });
+        logWork("cloud_agent.kept", context.work.runId, {
+          files: work.files.length,
+          skipped: work.skipped.length,
         });
         const text = keptText(work);
         if (text)
@@ -215,6 +241,13 @@ export async function cloudAgentWork(
     },
   };
 }
+
+/** Counts only: never a name or a word of the person. */
+const logWork = (
+  event: string,
+  runId: string,
+  facts: Record<string, string | number> = {},
+) => console.info(JSON.stringify({ event, runId, ...facts }));
 
 /** The agent's pull request, while it is still open. */
 async function openPull(context: ArmStageContext, agent: AgentRow) {

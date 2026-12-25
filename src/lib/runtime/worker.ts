@@ -186,6 +186,10 @@ export const DURABLE_STATE_KEYS: ReadonlySet<string> = new Set([
   "delivery",
   "deliveryProblem",
   "unfinished",
+  // What a cloud agent has to be told, and what of its earlier work is in
+  // this workspace (cloud-agents/run-work.ts).
+  "cloudAgentRestored",
+  "cloudAgentMissing",
   // How often in a row the model provider refused (runtime/provider-wait.ts).
   "providerWait",
 ]);

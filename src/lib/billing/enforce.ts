@@ -157,8 +157,15 @@ async function freeGatewayModel(id: string, limits: FreePlanLimits) {
   if (!isGatewayRef(id)) return false;
   const { resolveGatewayModel } = await import("../gateway/models");
   const model = await resolveGatewayModel(id).catch(() => null);
+  if (model) return model.free || limits.allowedModels.includes(model.id);
+  // A run pinned to a model the plan includes keeps its pin when the list
+  // loses that model (its service cannot be paid just now): the next models
+  // of its chain answer, and the run does not end as "not in your plan".
+  const pin = parseModelRef(id);
   return Boolean(
-    model && (model.free || limits.allowedModels.includes(model.id)),
+    pin &&
+    !isOwnProviderId(pin.provider) &&
+    limits.allowedModels.includes(pin.model),
   );
 }
 

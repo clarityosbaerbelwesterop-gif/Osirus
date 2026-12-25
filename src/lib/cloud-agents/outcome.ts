@@ -84,3 +84,12 @@ export function outcomeText(run: EndedRun): string {
     "Die Aufgabe ist erledigt."
   );
 }
+
+const FILE_NAME =
+  /(?<![\p{L}\p{N}@/._-])[\p{L}\p{N}_][\p{L}\p{N}_./-]*\.(?:csv|tsv|xlsx?|json|md|txt|pdf|docx?|pptx?|html?|css|js|ts|py|sh|sql|xml|ya?ml|ipynb|svg|png|jpe?g|gif|webp|zip)(?![\p{L}\p{N}])/giu;
+
+/** The files a text names; an address on the web names none. */
+export function namedFiles(text: string): string[] {
+  const plain = text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ");
+  return [...new Set(plain.match(FILE_NAME) ?? [])];
+}

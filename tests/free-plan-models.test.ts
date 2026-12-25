@@ -121,6 +121,17 @@ describe("the free plan's run lock", () => {
     }
   });
 
+  it("lets a run go on whose included model is off the list just now", async () => {
+    const { quotaGuardedProvider } = await import("../src/lib/billing/enforce");
+    const { provider } = pinned("unorouter:gpt-5.6-luna");
+
+    const answer = quotaGuardedProvider(provider, "free-user").complete(
+      input("STRONG"),
+    );
+
+    await expect(answer).resolves.toMatchObject({ text: "ok" });
+  });
+
   it("does not restrict a paid plan", async () => {
     store.subscription = { plan: "pro", status: "active" };
     const { quotaGuardedProvider } = await import("../src/lib/billing/enforce");
