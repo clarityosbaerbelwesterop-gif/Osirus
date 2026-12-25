@@ -371,10 +371,27 @@ describe("which failures leave a whole service", () => {
     ).toBe(true);
   });
 
-  it("lets a refused key or missing credit fail the service, free model or not", () => {
-    for (const code of ["credential_rejected", "insufficient_credit"])
-      expect(failsWholeService(code, "unorouter:gpt-6:free")).toBe(true);
+  it("lets a refused key fail the service, free model or not", () => {
+    expect(
+      failsWholeService("credential_rejected", "unorouter:gpt-6:free"),
+    ).toBe(true);
     expect(failsWholeService("timeout", "unorouter:gpt-6:free")).toBe(false);
+  });
+});
+
+describe("missing credit", () => {
+  it("behind a UnoRouter free model leaves the service's others", () => {
+    expect(
+      failsWholeService("insufficient_credit", "unorouter:gpt-6:free"),
+    ).toBe(false);
+  });
+
+  it("for a paid model, or on an account several models share, ends the service", () => {
+    for (const ref of [
+      "unorouter:gpt-5.6-luna",
+      "openrouter:acme/gratis-70b:free",
+    ])
+      expect(failsWholeService("insufficient_credit", ref)).toBe(true);
   });
 });
 

@@ -209,6 +209,8 @@ export const PROVIDER_WIDE_CODES = new Set([
   "provider_not_configured",
 ]);
 
+const UNOROUTER_FREE = /^unorouter:.+:free$/;
+
 /**
  * Whether a failure of `ref` holds for its service's other models too. A
  * UnoRouter free model is capped on its own: one request a minute per free
@@ -216,9 +218,12 @@ export const PROVIDER_WIDE_CODES = new Set([
  * then retry or switch models". Production 2026-12-14: three of its free
  * models answered within seconds of each other's 429, but the chain had
  * already dropped the whole service after the first one and failed.
+ * Missing credit behind one of them is its own as well: on 2026-12-25 one
+ * was refused for it while the service's paid model kept answering.
  */
 export function failsWholeService(code: string, ref: string) {
   if (!PROVIDER_WIDE_CODES.has(code)) return false;
+  if (code === "insufficient_credit") return !UNOROUTER_FREE.test(ref);
   return !(code === "rate_limited" && capsEachModel(ref));
 }
 
@@ -229,7 +234,7 @@ export function failsWholeService(code: string, ref: string) {
  */
 export function capsEachModel(ref: string) {
   return (
-    /^unorouter:.+:free$/.test(ref) ||
+    UNOROUTER_FREE.test(ref) ||
     (ref.startsWith("unorouter:") && unoRouterOnly())
   );
 }
