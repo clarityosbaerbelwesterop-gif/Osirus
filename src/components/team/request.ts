@@ -15,10 +15,12 @@ export type TeamAnswer<T> =
 /** Ask a team route. The route's own sentence wins over a general one. */
 export async function teamRequest<T = Record<string, unknown>>(
   path: string,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  options: Pick<RequestInit, "keepalive" | "signal"> = {},
 ): Promise<TeamAnswer<T>> {
   const response = await fetch(path, {
+    ...options,
     method,
     headers:
       body === undefined ? undefined : { "content-type": "application/json" },
@@ -35,7 +37,8 @@ export async function teamRequest<T = Record<string, unknown>>(
     error?: string;
     message?: string;
   } | null;
-  if (response.ok) return { ok: true, body: (answer ?? {}) as T };
+  // Every team route answers with something: without it the line broke.
+  if (response.ok && answer) return { ok: true, body: answer as T };
   const error = answer?.error ?? "unknown";
   return {
     ok: false,

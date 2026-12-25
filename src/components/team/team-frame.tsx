@@ -9,6 +9,7 @@ import { PageFrame } from "../shell/page-frame";
 
 const PAGES = [
   { id: "tasks", href: "/app/team", label: "Aufgaben" },
+  { id: "channels", href: "/app/team/channels", label: "Kanäle" },
   { id: "members", href: "/app/team/members", label: "Mitglieder" },
   { id: "plan", href: "/app/team/plan", label: "Plan" },
 ] as const;
@@ -19,17 +20,20 @@ export type TeamPageId = (typeof PAGES)[number]["id"];
 export function TeamFrame({
   team,
   current,
+  fill,
   children,
 }: {
   team: TeamView;
   /** The part this page is; none for a page below one. */
   current?: TeamPageId;
+  fill?: boolean;
   children: ReactNode;
 }) {
   const notice = teamNotice(team);
   return (
     <PageFrame
       title={team.name}
+      fill={fill}
       lede={
         team.plan && team.state === "active"
           ? `${TEAM_PLAN_LABEL[team.plan]} · ${seatUse(team.members, team.seats)}`

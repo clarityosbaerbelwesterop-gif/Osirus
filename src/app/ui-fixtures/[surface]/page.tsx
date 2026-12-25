@@ -50,6 +50,9 @@ import {
 } from "../fixtures";
 import { LiveFixture } from "../live";
 import { LiveRunsFixture } from "../live-runs";
+import { channelFixture } from "../channel-data";
+import { ChannelFixture } from "../channel-surface";
+import { isChannelSurface } from "../channel-surfaces";
 import { TeamFixture } from "../team-surface";
 import { isTeamSurface } from "../team-surfaces";
 
@@ -940,6 +943,12 @@ export default async function FixturePage({
         return (
           <AppShell data={shell}>
             <TeamFixture surface={surface} />
+          </AppShell>
+        );
+      if (isChannelSurface(surface))
+        return (
+          <AppShell data={shell}>
+            <ChannelFixture data={channelFixture(surface)} />
           </AppShell>
         );
       notFound();

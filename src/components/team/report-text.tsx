@@ -11,7 +11,8 @@ const outside = {
   rel: "noopener noreferrer nofollow",
 } as const;
 
-const components: Components = {
+/** Also for the messages in a channel (channels/message-text.tsx). */
+export const textParts: Components = {
   // The page has its own headings above; a report's are all below them.
   h1: ({ children }) => <h4>{children}</h4>,
   h2: ({ children }) => <h4>{children}</h4>,
@@ -44,7 +45,7 @@ const components: Components = {
 export function ReportText({ text }: { text: string }) {
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={textParts}>
         {text}
       </ReactMarkdown>
     </div>

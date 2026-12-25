@@ -417,6 +417,33 @@ describe("reading", () => {
     expect(gone.later).toBe(false);
   });
 
+  it("points out a mention in a thread until that thread was open", async () => {
+    const team = await talkingTeam("ThreadCall");
+    const above = await say(team.member, team.general, "Wer macht das?");
+    await say(team.admin, team.general, "Ich nicht", above.id);
+    const call = await say(
+      team.member,
+      team.general,
+      "@LeaThreadCall du?",
+      above.id,
+    );
+
+    as(team.lead);
+    await api.read(team.general, call.position);
+    // Read to its end, but nobody looked into the thread.
+    expect(
+      (await api.open(team.general)).answered.map((one) => one.id),
+    ).toEqual([above.id]);
+    expect(await summary(team.lead, team.general)).toEqual({
+      unread: 0,
+      mentions: 1,
+    });
+
+    await api.read(team.general, call.position, above.id);
+    expect((await api.open(team.general)).answered).toEqual([]);
+    expect((await summary(team.lead, team.general)).mentions).toBe(0);
+  });
+
   it("names older messages with news in their threads", async () => {
     const team = await talkingTeam("Answered");
     const old = await say(team.member, team.general, "Lange her");
@@ -478,6 +505,7 @@ describe("what is new", () => {
 
     expect(answer).toEqual({
       status: 200,
+      teamId: team.teamId,
       rev,
       reset: false,
       messages: [],

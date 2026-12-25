@@ -6,6 +6,7 @@ import {
   UNREAD_COUNTED,
   type AnswerState,
   type ChangesView,
+  type ChannelsView,
   type ChannelView,
   type MessageView,
   type PageView,
@@ -31,8 +32,8 @@ const PAGE = 50;
 const BEFORE_TARGET = 15;
 /** More changes than this since the last look, and the page starts again. */
 const MOST_CHANGES = 200;
-/** Threads with news that are named above the channel. */
-const MOST_ANSWERED = 10;
+/** Threads with news that are pointed out when a channel opens. */
+const MOST_ANSWERED = 20;
 const HITS = 20;
 
 export type Clock = { teamId: string; rev: number; people: number };
@@ -73,11 +74,24 @@ export async function loadPeople(
 
 // Channels --------------------------------------------------------------------
 
+/** What stands around every channel: the list, the people, and since when. */
+export async function openChannels(
+  userId: string,
+  teamId: string,
+): Promise<ChannelsView> {
+  const clock = await channelClock(userId);
+  const [channels, people] = await Promise.all([
+    listChannels(userId, teamId),
+    loadPeople(userId, teamId),
+  ]);
+  return { rev: clock?.rev ?? 0, channels, people };
+}
+
 /** The team's channels, the general one first; all, or only a few of them. */
 export async function listChannels(
   userId: string,
   teamId: string,
-  only: { ids?: string[]; changedSince?: number } = {},
+  only: { ids?: string[]; general?: true; changedSince?: number } = {},
 ): Promise<ChannelView[]> {
   const rows = await queryAs<{
     id: string;
@@ -116,8 +130,15 @@ export async function listChannels(
         and ($4::bigint is null or c.changed > $4::bigint or c.id in (
               select m.channel_id from osirus.team_messages m
                where m.team_id = $2::uuid and m.changed > $4::bigint))
+        and ($5::boolean is null or c.general)
       order by c.general desc, lower(c.name), c.id`,
-    [userId, teamId, only.ids ?? null, only.changedSince ?? null],
+    [
+      userId,
+      teamId,
+      only.ids ?? null,
+      only.changedSince ?? null,
+      only.general ?? null,
+    ],
   );
   return rows.map((row) => ({
     id: row.id,
@@ -137,6 +158,12 @@ export async function channelOf(
   channelId: string,
 ): Promise<ChannelView | null> {
   const [channel] = await listChannels(userId, teamId, { ids: [channelId] });
+  return channel ?? null;
+}
+
+/** The channel every team has, the first one to see. */
+export async function generalChannel(userId: string, teamId: string) {
+  const [channel] = await listChannels(userId, teamId, { general: true });
   return channel ?? null;
 }
 
@@ -230,6 +257,7 @@ type MessageRow = {
   last: string | number | null;
   last_at: string | Date | null;
   working: boolean | null;
+  unanswered: boolean | null;
   task_id: string | null;
   task_title: string | null;
   task_state: TaskState | null;
@@ -251,12 +279,13 @@ const view = (row: MessageRow): MessageView => ({
   edited: row.edited,
   deleted: row.deleted,
   thread:
-    row.answers || row.working
+    row.answers || row.working || row.unanswered
       ? {
           answers: row.answers ?? 0,
           last: Number(row.last ?? 0),
           lastAt: row.last_at ? iso(row.last_at) : null,
           working: Boolean(row.working),
+          unanswered: Boolean(row.unanswered),
         }
       : null,
   task: row.task_id
@@ -291,6 +320,7 @@ async function messagesWhere(
             m.edited_at is not null as edited,
             m.deleted_at is not null as deleted,
             below.answers, below.last, below.last_at, below.working,
+            below.unanswered,
             task.id as task_id, task.title as task_title,
             task.state as task_state, task.assignee_id as task_assignee
        from picked
@@ -299,11 +329,15 @@ async function messagesWhere(
          select count(*) filter (where given.readable)::int as answers,
                 max(given.position) filter (where given.readable) as last,
                 max(given.created_at) filter (where given.readable) as last_at,
-                bool_or(given.answer_state = 'working') as working
+                bool_or(given.answer_state = 'working') as working,
+                bool_or(given.answer_state in ('refused', 'failed')
+                        and given.position = given.newest) as unanswered
            from (
              select a.position, a.created_at, a.answer_state,
                     a.deleted_at is null
-                      and coalesce(a.answer_state, 'done') = 'done' as readable
+                      and coalesce(a.answer_state, 'done') = 'done' as readable,
+                    max(a.position) filter (where a.deleted_at is null) over ()
+                      as newest
                from osirus.team_messages a
               where a.thread_id = m.id
            ) given
@@ -397,13 +431,12 @@ export async function openRoom(
       : loadPage(userId, { channelId }),
     threadsWithNews(userId, channelId, readTo),
   ]);
-  const shown = new Set(page.messages.map((one) => one.id));
   return {
     channelId,
     rev: clock?.rev ?? 0,
     readTo,
     ...page,
-    answered: answered.filter((one) => !shown.has(one.id)),
+    answered,
     target: known
       ? { id: known.id, threadId: known.threadId }
       : targetId
@@ -433,22 +466,33 @@ async function roomAround(
   };
 }
 
-/** The messages whose threads have answers this person has not read. */
+/**
+ * The messages whose threads have something for this person: answers they
+ * have not read, or a mention they have not seen there. Reading a channel to
+ * its end does not open its threads, so a mention stays until one does.
+ */
 const threadsWithNews = (userId: string, channelId: string, readTo: number) =>
   messagesWhere(
     userId,
     `select news.thread_id as id
        from (
+         (select a.thread_id, a.position
+            from osirus.team_messages a
+           where a.channel_id = $2::uuid and a.position > $3::bigint
+             and a.thread_id is not null and a.deleted_at is null
+             and case a.author_kind
+                   when 'ai' then a.answer_state = 'done'
+                   else a.author_id is distinct from $1::uuid
+                 end
+           order by a.position desc
+           limit 300)
+         union all
          select a.thread_id, a.position
-           from osirus.team_messages a
-          where a.channel_id = $2::uuid and a.position > $3::bigint
-            and a.thread_id is not null and a.deleted_at is null
-            and case a.author_kind
-                  when 'ai' then a.answer_state = 'done'
-                  else a.author_id is distinct from $1::uuid
-                end
-          order by a.position desc
-          limit 300
+           from osirus.notifications n
+           join osirus.team_messages a on a.id = n.team_message_id
+          where n.user_id = $1::uuid and n.kind = 'team_mention'
+            and n.read_at is null and a.channel_id = $2::uuid
+            and a.thread_id is not null
        ) news
       group by news.thread_id
       order by max(news.position) desc
@@ -478,6 +522,7 @@ export async function changesSince(
   if (!clock) return null;
   const { teamId, rev } = clock;
   const nothing: ChangesView = {
+    teamId,
     rev,
     reset: false,
     messages: [],
@@ -507,7 +552,14 @@ export async function changesSince(
     lost || clock.people > asked.since ? loadPeople(userId, teamId) : null,
   ]);
   const reset = lost || messages.length > MOST_CHANGES;
-  return { rev, reset, messages: reset ? [] : messages, channels, people };
+  return {
+    teamId,
+    rev,
+    reset,
+    messages: reset ? [] : messages,
+    channels,
+    people,
+  };
 }
 
 // Writing --------------------------------------------------------------------------

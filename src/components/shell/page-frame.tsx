@@ -8,16 +8,19 @@ export function PageFrame({
   lede,
   actions,
   narrow = false,
+  fill = false,
   children,
 }: {
   title: string;
   lede?: ReactNode;
   actions?: ReactNode;
   narrow?: boolean;
+  /** As high as the window: the body scrolls within itself. */
+  fill?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="page">
+    <div className={cx("page", fill && "page-fill")}>
       <TopBar title="Osirus" titleAs="p" />
       <div className="page-scroll">
         <div className={cx("page-inner", narrow && "page-narrow")}>

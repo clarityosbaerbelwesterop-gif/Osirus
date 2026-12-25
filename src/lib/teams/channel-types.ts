@@ -91,10 +91,20 @@ export type ThreadView = {
   lastAt: string | null;
   /** The AI is writing one right now. */
   working: boolean;
+  /** The newest entry is an answer of the AI that did not come. */
+  unanswered: boolean;
 };
 
 /** Everyone in the team and who of them is away. */
 export type PeopleView = { members: MemberView[]; absences: AbsenceView[] };
+
+/** What stands around every channel. */
+export type ChannelsView = {
+  /** The team's clock when this was read. */
+  rev: number;
+  channels: ChannelView[];
+  people: PeopleView;
+};
 
 /** Part of a channel or a thread, oldest first. */
 export type PageView = {
@@ -111,7 +121,7 @@ export type RoomView = PageView & {
   rev: number;
   /** Up to here this person had read the channel. */
   readTo: number;
-  /** Older messages, not on this page, with answers they have not read. */
+  /** Messages with something new for them in the thread, on this page or not. */
   answered: MessageView[];
   /** The message a link leads to; "gone" when there is none. */
   target: { id: string; threadId: string | null } | "gone" | null;
@@ -119,6 +129,8 @@ export type RoomView = PageView & {
 
 /** What is new since a number. */
 export type ChangesView = {
+  /** The team the number belongs to. */
+  teamId: string;
   rev: number;
   /** Too much happened, or the page is older than its team: start again. */
   reset: boolean;

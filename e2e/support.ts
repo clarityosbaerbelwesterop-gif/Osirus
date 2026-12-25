@@ -56,6 +56,10 @@ export const SURFACES = [
   "team-task",
   "team-members",
   "team-plan",
+  "team-channels",
+  "team-channels-empty",
+  "team-channels-archived",
+  "team-channels-long",
   "cloud-agents",
   "cloud-agents-empty",
   "cloud-agent-live",
@@ -335,6 +339,18 @@ export async function mockApis(
       },
       201,
     );
+  });
+  // An open channel keeps asking what is new: here, nothing ever is.
+  await page.route("**/api/teams/channels/**", (route) => {
+    record(route);
+    return json(route, {
+      teamId: "00000000-0000-4000-8000-000000000100",
+      rev: 100,
+      reset: false,
+      messages: [],
+      channels: [],
+      people: null,
+    });
   });
   for (const pattern of [
     "**/api/mcp/**",
