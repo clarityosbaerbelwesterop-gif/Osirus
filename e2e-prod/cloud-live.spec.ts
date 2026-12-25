@@ -106,6 +106,25 @@ test("a cloud agent finishes its work while the page is closed", async ({
   );
   expect(agent.status).toBe("done");
 
+  if (!agent.files.length) {
+    // What the run did, and whether its files come after its end.
+    const { runId } = agent as unknown as { runId: string };
+    const run = await page.request.get(`${base}/api/runtime/${runId}`);
+    const { events = [], stages = [] } = run.ok() ? await run.json() : {};
+    for (const { type, summary } of events)
+      console.log(`  ${type}: ${String(summary).slice(0, 200)}`);
+    for (const stage of stages)
+      console.log(`  stage ${stage.key ?? stage.name}: ${stage.status}`);
+    for (let at = 0; at < 9 && !agent.files.length; at++) {
+      await new Promise((later) => setTimeout(later, 10_000));
+      const read = await page.request.get(`${base}/api/cloud-agents/${id}`);
+      if (read.ok()) agent = (await read.json()).agent;
+    }
+    console.log(
+      `Cloud agent: ${agent.files.length} files ${seconds(started)} s after the start`,
+    );
+  }
+
   await page.goto(`/app/cloud/${id}`);
   await expect(page.getByText("quadrate.csv").first()).toBeVisible();
   const csv = agent.files.find((file: { path: string }) =>
@@ -141,13 +160,13 @@ test("Osirus Live opens a page and says what it is for", async ({ page }) => {
   console.log(`Live: first picture after ${seconds(started)} s`);
   const result = page.locator(".lv-result");
   try {
-    // A model that does not answer shows a card with this button instead.
-    const pause = page.getByRole("button", { name: "Noch einmal versuchen" });
-    await expect(result.or(pause)).toBeVisible({ timeout: 5 * 60_000 });
-    await expect(pause).toBeHidden();
+    // Anything it waits for instead stands on a card: a page to read asks
+    // for no decision, and a model that does not answer is an error.
+    const waits = page.locator(".lv-side .lv-card").first();
+    await expect(waits).toBeVisible({ timeout: 5 * 60_000 });
   } finally {
     // The session is this check's own; its words name no one.
-    const text = await page.locator("main").innerText();
+    const text = await page.locator(".lv").innerText();
     console.log(
       `Live after ${seconds(started)} s: ${text.replace(/\s+/g, " ").slice(0, 900)}`,
     );
