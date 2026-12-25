@@ -105,10 +105,10 @@ describe("before a person is in a team", () => {
     expect(text).toContain("Einladungslink oder Code");
   });
 
-  it("says plainly that the plans cannot be booked yet, joining stays", () => {
+  it("says plainly when the plans cannot be booked, joining stays", () => {
     const text = render(createElement(TeamStart, { offered: false }));
 
-    expect(text).toContain("Team und Business sind noch nicht buchbar.");
+    expect(text).toContain("Team und Business sind gerade nicht buchbar.");
     expect(text).not.toContain("30 €");
     expect(text).not.toContain("Name des Teams");
     expect(text).toContain("Einladung ansehen");
@@ -515,12 +515,12 @@ describe("the plan of a team", () => {
     expect(text).not.toContain("auflösen");
   });
 
-  it("does not let anyone book before the release", () => {
+  it("does not let anyone book while the plans are not offered", () => {
     const text = plan(
       team({ plan: null, seats: 0, state: "new", subscriptionLive: false }),
       { offered: false },
     );
-    expect(text).toContain("Team und Business sind noch nicht buchbar.");
+    expect(text).toContain("Team und Business sind gerade nicht buchbar.");
     expect(text).not.toContain("Weiter zur Zahlung");
   });
 });

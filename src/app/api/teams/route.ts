@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     return refuse(
       403,
       "team_plans_closed",
-      "Team und Business sind noch nicht buchbar. Mit einem Einladungscode kannst du schon einem Team beitreten.",
+      "Team und Business sind gerade nicht buchbar. Mit einem Einladungscode kannst du schon einem Team beitreten.",
     );
   const team = await createTeam(userId, guard.body.name);
   if (!team)
