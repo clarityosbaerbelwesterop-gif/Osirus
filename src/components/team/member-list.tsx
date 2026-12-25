@@ -147,13 +147,13 @@ function MemberRow({
                   ? {
                       label: "Team verlassen",
                       title: `„${team.name}“ verlassen?`,
-                      text: "Du verlierst den Zugang zum Team und den Plan, den dein Platz mitbringt. Deine Aufgaben bleiben im Team und haben dann keine zuständige Person mehr. Deine eigenen Chats, Bots und Projekte behältst du.",
+                      text: "Du verlierst den Zugang zum Team und den Plan, den dein Platz mitbringt. Deine Aufgaben und Kunden bleiben im Team und haben dann keine zuständige Person mehr. Deine eigenen Chats, Bots und Projekte behältst du.",
                     }
                   : admin
                     ? {
                         label: "Aus dem Team entfernen",
                         title: `${member.name} entfernen?`,
-                        text: "Der Platz wird frei. Die Person verliert den Zugang zum Team und den Plan, den der Platz mitbringt; ihre eigenen Chats, Bots und Projekte behält sie. Ihre Aufgaben bleiben im Team und haben dann keine zuständige Person mehr.",
+                        text: "Der Platz wird frei. Die Person verliert den Zugang zum Team und den Plan, den der Platz mitbringt; ihre eigenen Chats, Bots und Projekte behält sie. Ihre Aufgaben und Kunden bleiben im Team und haben dann keine zuständige Person mehr.",
                       }
                     : null
             }

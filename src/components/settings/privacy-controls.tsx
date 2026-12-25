@@ -72,7 +72,9 @@ export function PrivacyControls() {
           Löscht dein Konto, deine Anmeldung und alle Inhalte sofort und
           endgültig (Art. 17 DSGVO). Aufbewahrt bleiben nur, was das Gesetz
           verlangt: eine eingegangene Kündigungserklärung als Nachweis und
-          Rechnungen bei Stripe.
+          Rechnungen bei Stripe. Ein Team, das du leitest, wird mitgelöscht,
+          samt Aufgaben und Kunden. Hat jemand anderes die Leitung, behält das
+          Team, was du dort geschrieben hast, ohne deinen Namen.
         </p>
         <label className="field">
           <span className="field-label">Zum Bestätigen LÖSCHEN eingeben</span>

@@ -38,6 +38,8 @@ const EXPORT_TABLES: Array<{
   order?: string;
   /** Extra condition on the table's own columns (constant SQL). */
   filter?: string;
+  /** Nothing but these columns: the rest of the row is about others. */
+  only?: string[];
 }> = [
   { key: "profile", table: "users", scope: "self" },
   {
@@ -258,6 +260,33 @@ const EXPORT_TABLES: Array<{
     scope: "user",
     order: "started_at",
   },
+  // What they did for the team's customers: when and what, not whom it was
+  // about. A customer is somebody else's data and the team's to take along
+  // (teams/customer-export.ts), which is up to its lead and admins.
+  {
+    key: "teamCustomerEntries",
+    table: "team_customer_events",
+    scope: "user",
+    column: "actor_id",
+    order: "position",
+    only: ["customer_id", "kind", "happened_on", "created_at"],
+  },
+  {
+    key: "teamCustomersAssigned",
+    table: "team_customers",
+    scope: "user",
+    column: "owner_id",
+    order: "created_at",
+    only: ["id"],
+  },
+  {
+    key: "teamDealsAssigned",
+    table: "team_deals",
+    scope: "user",
+    column: "owner_id",
+    order: "created_at",
+    only: ["id", "customer_id"],
+  },
 ];
 
 /** Columns that hold sealed secrets or vectors, never part of the copy. */
@@ -298,9 +327,11 @@ export function exportStatement(entry: (typeof EXPORT_TABLES)[number]) {
             ? "t.id in (select m.team_id from osirus.team_members m where m.user_id = $1::uuid)"
             : "t.workspace_id = $1::uuid";
   const where = entry.filter ? `${scoped} and ${entry.filter}` : scoped;
-  const strip = WITHHELD.map((column) => ` - '${column}'`).join("");
+  const row = entry.only
+    ? `jsonb_build_object(${entry.only.map((column) => `'${column}', t.${column}`).join(", ")})`
+    : `to_jsonb(t)${WITHHELD.map((column) => ` - '${column}'`).join("")}`;
   return `select coalesce(jsonb_agg(row_json), '[]'::jsonb) as rows
-            from (select to_jsonb(t)${strip} as row_json
+            from (select ${row} as row_json
                     from osirus.${entry.table} t
                    where ${where}
                    ${entry.order ? `order by t.${entry.order}` : ""}
@@ -353,7 +384,7 @@ export async function exportAccountData(identity: ProductIdentity) {
     exportedAt: new Date().toISOString(),
     legalBasis:
       "Auskunft und Datenübertragbarkeit nach Art. 15 und Art. 20 DSGVO.",
-    note: "Gespeicherte Zugangsdaten (Tokens) liegen nur verschlüsselt vor und sind nicht enthalten. Rechnungen stellt Stripe aus und bewahrt sie auf. Die Dateien deiner Cloud Agents sind mit Namen aufgeführt; den Inhalt lädst du beim jeweiligen Agent herunter.",
+    note: "Gespeicherte Zugangsdaten (Tokens) liegen nur verschlüsselt vor und sind nicht enthalten. Rechnungen stellt Stripe aus und bewahrt sie auf. Die Dateien deiner Cloud Agents sind mit Namen aufgeführt; den Inhalt lädst du beim jeweiligen Agent herunter. Von deiner Arbeit an den Kunden eines Teams steht hier, wann du was getan hast. Die Angaben zu den Kunden selbst gehören dem Team; seine Leitung und Verwaltung laden sie unter „Kunden“ herunter.",
     ...(skipped.length ? { notAvailable: skipped } : {}),
     data,
   };
