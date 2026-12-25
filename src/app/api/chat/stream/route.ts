@@ -82,6 +82,8 @@ import {
   FALLBACK_CODES,
   higherTier,
   failsWholeService,
+  givesWay,
+  patienceFor,
   tierOf,
   wantsReasoning,
 } from "@/lib/gateway/routing";
@@ -902,10 +904,10 @@ async function answerChat({
           let produced = false;
           const attemptStarted = Date.now();
           let firstTokenMs = 0;
-          const last = queue.length === 0;
-          // A slow model gives way to the next one quickly; the last
-          // candidate gets what is left of the budget.
-          const patience = last ? 45_000 : model.reasoning ? 20_000 : 12_000;
+          const patience = Math.max(
+            3_000,
+            Math.min(patienceFor(model, queue), deadline - attemptStarted),
+          );
           try {
             const answerStream = bot
               ? streamBot.bind(null, identity.userId)
@@ -916,10 +918,8 @@ async function answerChat({
               signal: work.signal,
               // People often answer after more than five minutes.
               promptCacheTtl: "1h",
-              firstByteTimeoutMs: Math.max(
-                3_000,
-                Math.min(patience, deadline - attemptStarted),
-              ),
+              firstByteTimeoutMs: patience,
+              firstWordTimeoutMs: givesWay(model, queue) ? patience : undefined,
             })) {
               if (!firstTokenMs && event.type !== "usage")
                 firstTokenMs = Date.now() - attemptStarted;

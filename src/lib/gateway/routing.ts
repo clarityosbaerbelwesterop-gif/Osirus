@@ -209,6 +209,8 @@ export const PROVIDER_WIDE_CODES = new Set([
   "provider_not_configured",
 ]);
 
+const UNOROUTER_FREE = /^unorouter:.+:free$/;
+
 /**
  * Whether a failure of `ref` holds for its service's other models too. A
  * UnoRouter free model is capped on its own: one request a minute per free
@@ -216,9 +218,12 @@ export const PROVIDER_WIDE_CODES = new Set([
  * then retry or switch models". Production 2026-12-14: three of its free
  * models answered within seconds of each other's 429, but the chain had
  * already dropped the whole service after the first one and failed.
+ * Missing credit behind one of them is its own as well: on 2026-12-25 one
+ * was refused for it while the service's paid model kept answering.
  */
 export function failsWholeService(code: string, ref: string) {
   if (!PROVIDER_WIDE_CODES.has(code)) return false;
+  if (code === "insufficient_credit") return !UNOROUTER_FREE.test(ref);
   return !(code === "rate_limited" && capsEachModel(ref));
 }
 
@@ -229,7 +234,7 @@ export function failsWholeService(code: string, ref: string) {
  */
 export function capsEachModel(ref: string) {
   return (
-    /^unorouter:.+:free$/.test(ref) ||
+    UNOROUTER_FREE.test(ref) ||
     (ref.startsWith("unorouter:") && unoRouterOnly())
   );
 }
@@ -247,6 +252,30 @@ export const FALLBACK_CODES = new Set([
   "invalid_stream",
   "provider_error",
 ]);
+
+/** A free model with a paid one behind it: the paid one is worth hurrying to. */
+export function givesWay(
+  model: Pick<GatewayModel, "free">,
+  next: readonly Pick<GatewayModel, "free">[],
+) {
+  return model.free && next.some((other) => !other.free);
+}
+
+/**
+ * How long an answer waits for a model's first word before the next one is
+ * asked. The last one gets what is left of the caller's budget. A free model
+ * with a paid one behind it gets a moment only: in production on 2026-12-25
+ * the small paid model wrote its first word after 2 to 4 s, while a free one
+ * took 18 s for "Hallo".
+ */
+export function patienceFor(
+  model: Pick<GatewayModel, "free" | "reasoning">,
+  next: readonly Pick<GatewayModel, "free">[],
+) {
+  if (!next.length) return 45_000;
+  if (givesWay(model, next)) return 6_000;
+  return model.reasoning ? 20_000 : 12_000;
+}
 
 const REASONING_TASK =
   /(beweis|prove|proof|mathe|\bmath|gleichung|equation|integral|ableitung|derivative|wahrscheinlich|probabilit|logik|logic|rätsel|puzzle|optimier|optimi[sz]e|algorithm)/i;

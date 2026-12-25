@@ -118,6 +118,12 @@ function logAttempt(ref: string, code: string, index: number, total: number) {
  * K3.1 Pro) took 36 s on average, 57 s at most.
  */
 export const AUTO_ATTEMPT_BUDGET_MS = 120_000;
+/**
+ * How long a free model the platform picked may take to its first word while
+ * others wait behind it. Production 2026-12-25: a cloud agent stood still for
+ * up to two and a half minutes until a free model was given up.
+ */
+export const FREE_SILENCE_MS = 45_000;
 
 type ProviderOptions = {
   /** Gateway reference used for every role without its own entry. */
@@ -146,6 +152,8 @@ type ProviderOptions = {
    * (a model the person chose is waited for).
    */
   attemptBudgetMs?: number;
+  /** For tests: FREE_SILENCE_MS in short. */
+  freeSilenceMs?: number;
   fetchImpl?: typeof fetch;
 };
 
@@ -412,6 +420,12 @@ export class GatewayProvider implements ModelProvider {
             maxAttemptMs:
               this.options.attemptBudgetMs ??
               (this.options.routeByHealth ? AUTO_ATTEMPT_BUDGET_MS : undefined),
+            firstWordTimeoutMs:
+              this.options.routeByHealth &&
+              index < refs.length - 1 &&
+              (await this.model(ref))?.free
+                ? (this.options.freeSilenceMs ?? FREE_SILENCE_MS)
+                : undefined,
           });
           if (!result.text.trim()) {
             throw new ProviderError(
