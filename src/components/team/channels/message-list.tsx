@@ -47,7 +47,6 @@ export function MessageList({
   later,
   paging,
   news,
-  newsNote,
   onPage,
   onEnd,
   onPlace,
@@ -68,8 +67,6 @@ export function MessageList({
   paging: Paging;
   /** Something new stands further down. */
   news: boolean;
-  /** Beside the line "Neu". */
-  newsNote?: ReactNode;
   onPage: (side: Side) => void;
   /** To the newest message; it may have to be loaded first. */
   onEnd: () => void;
@@ -159,7 +156,6 @@ export function MessageList({
             ) : row.kind === "new" ? (
               <li key={row.key} className="channel-news">
                 <span className="channel-news-word">Neu</span>
-                {newsNote}
               </li>
             ) : (
               <Fragment key={row.key}>{render(row.message, row.head)}</Fragment>

@@ -51,6 +51,24 @@ export const MESSAGE_REFUSED = {
     ),
 } as const;
 
+/** There is no summary, and why. */
+export const RECAP_REFUSED = {
+  nothing: () =>
+    refuse(409, "nothing_new", "Hier steht nichts mehr, was neu für dich ist."),
+  refused: () =>
+    refuse(
+      429,
+      "quota_exhausted",
+      "Dein Kontingent ist aufgebraucht. Es füllt sich von selbst wieder auf, dann kannst du es noch einmal versuchen.",
+    ),
+  failed: () =>
+    refuse(
+      503,
+      "no_answer",
+      "Das hat gerade nicht geklappt. Versuch es gleich noch einmal.",
+    ),
+} as const;
+
 /** A text with what follows from it: whom it is for, and what they read. */
 export function wordsOf(
   body: string,

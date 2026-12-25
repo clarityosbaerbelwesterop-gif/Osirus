@@ -13,6 +13,8 @@ export type Said = {
   byAi: boolean;
   body: string;
   createdAt: string;
+  /** The beginning of the message it answers; empty when that is deleted. */
+  answers?: string;
 };
 
 const MESSAGE_CHARS = 1_500;
@@ -28,12 +30,18 @@ function shown(said: Said, members: PeopleView["members"]) {
     said.body.length > MESSAGE_CHARS
       ? `${said.body.slice(0, MESSAGE_CHARS)} […]`
       : said.body;
-  return `${name}, ${momentLabel(said.createdAt)}:\n${quoted(body)}`;
+  const to =
+    said.answers === undefined
+      ? ""
+      : said.answers
+        ? `, Antwort auf „${said.answers}“`
+        : ", Antwort auf eine gelöschte Nachricht";
+  return `${name}, ${momentLabel(said.createdAt)}${to}:\n${quoted(body)}`;
 }
 
 /**
- * The latest messages that fit, oldest first. The first one can be kept in
- * any case: it is what a thread is about.
+ * The latest messages that fit, oldest first, and how many these are. The
+ * first one can be kept in any case: it is what a thread is about.
  */
 export function transcript(
   said: readonly Said[],
@@ -49,5 +57,18 @@ export function transcript(
     if (used > input.chars) break;
     latest.unshift(text);
   }
-  return [...first, ...latest].join("\n\n");
+  const kept = [...first, ...latest];
+  return { text: kept.join("\n\n"), count: kept.length };
 }
+
+/** Freitag, 25. Dezember 2026 um 14:05 */
+export const rightNow = (now: Date) =>
+  now.toLocaleString("de-DE", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Berlin",
+  });

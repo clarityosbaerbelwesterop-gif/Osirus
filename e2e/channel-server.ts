@@ -12,6 +12,7 @@ import type { ChannelSurface } from "../src/app/ui-fixtures/channel-surfaces";
 import type {
   ChannelView,
   MessageView,
+  RecapView,
   SearchHit,
 } from "../src/lib/teams/channel-types";
 
@@ -48,6 +49,8 @@ export async function serveChannels(
     failing: new Map<string, { status: number; json: unknown } | "offline">(),
     /** Hold back what is posted until this is resolved. */
     hold: Promise.resolve(),
+    /** What the AI has to say about the new messages. */
+    recap: { text: "", read: 0, more: false } as RecapView,
     found: [] as SearchHit[],
 
     /** Somebody writes, or a message changes. */
@@ -168,6 +171,8 @@ export async function serveChannels(
       server.number(first!, { unread: 0, mentions: 0 });
       return { json: { read: true } };
     }
+    if (kind === "channels" && second === "recap")
+      return { json: server.recap };
     if (kind === "channels" && second === "threads") {
       const above = all.find((one) => one.id === third);
       return above
@@ -252,7 +257,7 @@ export async function serveChannels(
     if (failure === "offline") return route.abort("internetdisconnected");
     if (failure)
       return route.fulfill({ status: failure.status, json: failure.json });
-    if (method === "POST" && url.pathname.endsWith("/messages"))
+    if (method === "POST" && /\/(messages|recap)$/.test(url.pathname))
       await server.hold;
     const given = answer(method, url.pathname, url.searchParams, body);
     return route.fulfill({ status: given.status ?? 200, json: given.json });

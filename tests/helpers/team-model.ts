@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import type { TestDatabase, TestIdentity } from "./pglite";
 
 // The model providers for tests of what the AI writes in the team hub,
@@ -82,6 +82,17 @@ export function stubModels(text: string) {
     },
   );
   return models;
+}
+
+/** What the AI was told: the rules, and what stands between the two marks. */
+export function told(call: ModelCall) {
+  const text = call.body.messages.at(-1)!.content;
+  const mark = /=== [0-9a-f]{12} ===/.exec(text)![0];
+  const [rules, material, after] = text.split(`\n${mark}\n`);
+  // The second mark ends the text.
+  expect(after).toBeUndefined();
+  expect(material!.endsWith(`\n${mark}`)).toBe(true);
+  return { rules: rules!, material: material!.slice(0, -mark.length - 1) };
 }
 
 /** Uses this much of the person's budget, just now. */

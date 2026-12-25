@@ -39,6 +39,8 @@ export type RoomState = Stretch & {
   rev: number;
   /** What stands behind this position is new to the reader. */
   mark: number;
+  /** They were away when some of it was written. */
+  wasAway: boolean;
   /** Others wrote something since the channel was last marked as read. */
   unread: boolean;
   /** Threads with something new, also those of messages further up. */
@@ -163,6 +165,21 @@ export const firstNew = (
 export const newFurtherUp = (state: Stretch & { mark: number }) =>
   state.earlier && (edge(state, "earlier") ?? 0) > state.mark;
 
+/** So many new messages are a lot to read. */
+const A_LOT = 5;
+
+/** A summary helps: after an absence, or when a lot is new. */
+export function worthTelling(state: RoomState, me: string) {
+  if (newFurtherUp(state)) return true;
+  const fresh = state.messages.filter(
+    (one) => one.position > state.mark && fromOthers(one, me),
+  ).length;
+  const answers = state.answered.some(
+    ({ above }) => (above.thread?.last ?? 0) > state.mark,
+  );
+  return fresh >= A_LOT || (state.wasAway && (fresh > 0 || answers));
+}
+
 export function opened({
   room,
   me,
@@ -170,13 +187,15 @@ export function opened({
   room: RoomView;
   me: string;
 }): RoomState {
-  const { channelId, messages, earlier, later, rev, readTo: mark } = room;
+  const { channelId, messages, earlier, later, rev, wasAway } = room;
+  const mark = room.readTo;
   const stretch = { messages, earlier, later, loose: [] };
   return {
     ...stretch,
     channelId,
     rev,
     mark,
+    wasAway,
     unread:
       firstNew(messages, mark, me) !== undefined ||
       room.answered.length > 0 ||

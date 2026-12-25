@@ -252,6 +252,17 @@ describe("around the messages", () => {
     expect(words(page)).toContain("Abwesend bis 6. Januar 2099");
   });
 
+  it("offers a summary after an absence, and only with a seat", () => {
+    const back = channelFixture("team-channels");
+    const offer = "Was war los?";
+
+    expect(words(html(back))).toContain(offer);
+    expect(words(html(as(back, { seated: false })))).not.toContain(offer);
+    expect(words(html(talk(message(1, ADAM, 5, "Gelesen"))))).not.toContain(
+      offer,
+    );
+  });
+
   it("explains an empty channel and offers one thing to do", () => {
     const page = html(channelFixture("team-channels-empty"));
     const place = /<li class="channel-empty">.*?<\/li>/s.exec(page)?.[0] ?? "";

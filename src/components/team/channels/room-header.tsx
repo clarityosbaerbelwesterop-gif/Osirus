@@ -1,7 +1,7 @@
 "use client";
 
 import { Hash, Menu, PencilLine } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { mayChangeChannel, type ChannelView } from "@/lib/teams/channel-types";
 import { canWork } from "@/lib/teams/types";
 import { Badge } from "../../ui/badge";
@@ -14,10 +14,13 @@ import { useHub } from "./hub";
 export function RoomHeader({
   id,
   channel,
+  children,
 }: {
   /** Of the heading: the channel is named by it. */
   id: string;
   channel: ChannelView;
+  /** What else can be done here. */
+  children?: ReactNode;
 }) {
   const { team, channels } = useHub();
   const showList = useShowList();
@@ -51,6 +54,7 @@ export function RoomHeader({
           </p>
         ) : null}
       </div>
+      {children}
       {!channel.archived &&
       canWork(team) &&
       mayChangeChannel(channel, team.me) ? (

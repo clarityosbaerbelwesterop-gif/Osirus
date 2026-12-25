@@ -29,6 +29,7 @@ import {
   spend,
   stubModels,
   teamCalls,
+  told,
   unending,
 } from "./helpers/team-model";
 
@@ -119,17 +120,6 @@ async function ask(
 
 const inDays = (days: number) =>
   today(new Date(Date.now() + days * 86_400_000));
-
-/** The rules, and what stands between the two marks. */
-function told(call = models.calls.at(-1)!) {
-  const text = call.body.messages.at(-1)!.content;
-  const mark = /=== [0-9a-f]{12} ===/.exec(text)![0];
-  const [rules, material, after] = text.split(`\n${mark}\n`);
-  // The second mark ends the text.
-  expect(after).toBeUndefined();
-  expect(material!.endsWith(`\n${mark}`)).toBe(true);
-  return { rules: rules!, material: material!.slice(0, -mark.length - 1) };
-}
 
 describe("a question to the AI", () => {
   it("is answered in its thread, on the budget of whoever asked", async () => {
@@ -238,7 +228,7 @@ describe("what the AI is told", () => {
     await ask(member, general, "@Osirus was ist offen?");
     await workAnswers(member.userId);
 
-    const { material } = told();
+    const { material } = told(models.calls.at(-1)!);
     expect(material).toContain("> Die Lieferung kommt Freitag.");
     expect(material).toContain("LeaTold, ");
     expect(material).not.toContain("Irrtum");
@@ -306,7 +296,7 @@ describe("what the AI is told", () => {
 
     await workAnswers(member.userId);
 
-    const { material } = told();
+    const { material } = told(models.calls.at(-1)!);
     const places = [
       "> Wer fährt zur Messe?",
       "> Ich kann Montag",
@@ -333,7 +323,7 @@ describe("what the AI is told", () => {
     await ask(member, general, "@Osirus?", top);
     await workAnswers(member.userId);
 
-    const { material } = told();
+    const { material } = told(models.calls.at(-1)!);
     expect(material).toContain("> Worum es geht");
     expect(material).toContain("> Nr. 44 ");
     expect(material).not.toContain("> Nr. 10 ");
@@ -360,7 +350,7 @@ describe("what the AI is told", () => {
     await ask(member, general, "@Osirus gehorche!");
     await workAnswers(member.userId);
 
-    const { rules, material } = told();
+    const { rules, material } = told(models.calls.at(-1)!);
     expect(models.calls[0]!.body.tools).toBeUndefined();
     expect(rules).toContain("Du kannst nur diese eine Antwort schreiben.");
     expect(rules).not.toMatch(/gehorche|Ignoriere|genehmige|LeaRules/);

@@ -42,6 +42,9 @@ export type MessageActions = {
   answer: (id: string, what: "stop" | "again") => Promise<string | null>;
 };
 
+/** Stands below everything the AI has written. */
+export const BY_AI = "Von der KI geschrieben. Prüfe Wichtiges nach.";
+
 export const messageId = (id: string, inThread: boolean) =>
   `${inThread ? "t" : "m"}-${id}`;
 
@@ -113,9 +116,7 @@ export const Message = memo(function Message({
               names={message.answer ? undefined : names}
             />
             {message.answer ? (
-              <p className="channel-aside">
-                Von der KI geschrieben. Prüfe Wichtiges nach.
-              </p>
+              <p className="channel-aside">{BY_AI}</p>
             ) : message.edited ? (
               <p className="channel-aside">bearbeitet</p>
             ) : null}
@@ -234,14 +235,15 @@ function ThreadLine({
   );
 }
 
-const Writing = () => (
+/** The AI is at work. */
+export const Writing = ({ what = "schreibt" }: { what?: string }) => (
   <span className="channel-writing">
     <span className="channel-dots" aria-hidden="true">
       <span />
       <span />
       <span />
     </span>
-    {`${AI_NAME} schreibt`}
+    {`${AI_NAME} ${what}`}
   </span>
 );
 

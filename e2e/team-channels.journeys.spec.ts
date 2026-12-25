@@ -434,6 +434,67 @@ test.describe("a task from a message", () => {
   });
 });
 
+test.describe("what was going on", () => {
+  test("is summed up for whoever asks, and can be called off", async ({
+    page,
+  }) => {
+    const server = await openChannel(page);
+    server.recap = {
+      text: "- **Tarik** fragt dich nach der Küchenfront.",
+      read: 150,
+      more: true,
+    };
+    let release = () => {};
+    server.hold = new Promise((resolve) => (release = resolve));
+    const button = page.getByRole("button", { name: "Was war los?" });
+    const dialog = page.getByRole("dialog", { name: "Was war los?" });
+
+    await button.click();
+    await expect(dialog).toContainText("Osirus liest nach");
+    await Promise.all([
+      page.waitForEvent("requestfailed", (one) => one.url().endsWith("/recap")),
+      dialog.getByRole("button", { name: "Abbrechen" }).click(),
+    ]);
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+
+    release();
+    await button.click();
+    const text = dialog.getByRole("region", { name: "Zusammenfassung" });
+    await expect(text).toContainText("Tarik fragt dich nach der Küchenfront.");
+    await expect(text).toContainText("die neuesten 150 Nachrichten");
+    await expect(text).toContainText("Von der KI geschrieben.");
+    // Behind the last message Lea had read.
+    expect(server.posts().at(-1)).toEqual({
+      method: "POST",
+      path: `/api/teams/channels/${GENERAL}/recap`,
+      body: { after: 55 },
+    });
+  });
+
+  test("says why there is none, and can be tried again", async ({ page }) => {
+    const server = await openChannel(page);
+    server.recap = { text: "- Nichts Wichtiges.", read: 3, more: false };
+    server.failing.set(`POST /api/teams/channels/${GENERAL}/recap`, {
+      status: 429,
+      json: {
+        error: "quota_exhausted",
+        message: "Dein Kontingent ist aufgebraucht.",
+      },
+    });
+    await page.getByRole("button", { name: "Was war los?" }).click();
+    const dialog = page.getByRole("dialog", { name: "Was war los?" });
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Dein Kontingent ist aufgebraucht.",
+    );
+
+    server.failing.clear();
+    await dialog.getByRole("button", { name: "Noch einmal versuchen" }).click();
+
+    await expect(dialog).toContainText("Nichts Wichtiges.");
+  });
+});
+
 test.describe("channels", () => {
   test("a new one says who reads along, and leads into it", async ({
     page,

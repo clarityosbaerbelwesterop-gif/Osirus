@@ -411,16 +411,10 @@ export async function openRoom(
   targetId?: string | null,
 ): Promise<RoomView> {
   const clock = await channelClock(userId);
-  const [[mark], [target]] = await Promise.all([
-    queryAs<{ read_to: string | number }>(
-      userId,
-      `select read_to from osirus.team_channel_reads
-        where channel_id = $1::uuid and user_id = $2::uuid`,
-      [channelId, userId],
-    ),
+  const [{ readTo, wasAway }, [target]] = await Promise.all([
+    lastRead(userId, channelId),
     targetId ? messagesById(userId, [targetId]) : [],
   ]);
-  const readTo = Number(mark?.read_to ?? 0);
   const known = target?.channelId === channelId ? target : null;
   const above = known?.threadId
     ? (await messagesById(userId, [known.threadId]))[0]
@@ -435,6 +429,7 @@ export async function openRoom(
     channelId,
     rev: clock?.rev ?? 0,
     readTo,
+    wasAway,
     ...page,
     answered,
     target: known
@@ -442,6 +437,46 @@ export async function openRoom(
       : targetId
         ? "gone"
         : null,
+  };
+}
+
+/** How far a person has read, and whether they were away after that. */
+async function lastRead(userId: string, channelId: string) {
+  const [row] = await queryAs<{
+    read_to: string | number;
+    was_away: boolean;
+  }>(
+    userId,
+    `select coalesce(r.read_to, 0) as read_to,
+            exists (
+              select 1 from osirus.team_absences a
+               where a.team_id = c.team_id and a.user_id = $2::uuid
+                 -- Without a word it ends with its last day.
+                 and coalesce(a.ended_at,
+                              (a.until + 1)::timestamp
+                                at time zone 'Europe/Berlin')
+                     > news.created_at
+            ) as was_away
+       from osirus.team_channels c
+       left join osirus.team_channel_reads r
+              on r.channel_id = c.id and r.user_id = $2::uuid
+       left join lateral (
+         select m.created_at from osirus.team_messages m
+          where m.channel_id = c.id and m.position > coalesce(r.read_to, 0)
+            and m.deleted_at is null
+            and case m.author_kind
+                  when 'ai' then m.answer_state = 'done'
+                  else m.author_id is distinct from $2::uuid
+                end
+          order by m.position
+          limit 1
+       ) news on true
+      where c.id = $1::uuid`,
+    [channelId, userId],
+  );
+  return {
+    readTo: Number(row?.read_to ?? 0),
+    wasAway: Boolean(row?.was_away),
   };
 }
 

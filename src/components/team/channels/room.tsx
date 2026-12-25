@@ -19,7 +19,13 @@ import { canWork } from "@/lib/teams/types";
 import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty-state";
 import { Composer } from "./composer";
-import { firstNew, fromOthers, newFurtherUp, rowsOf } from "./flow";
+import {
+  firstNew,
+  fromOthers,
+  newFurtherUp,
+  rowsOf,
+  worthTelling,
+} from "./flow";
 import { useHub, usePeople } from "./hub";
 import { MakeTask } from "./make-task";
 import type { FieldHandle } from "./mention-field";
@@ -32,6 +38,7 @@ import {
 import { MessageList, type ListHandle } from "./message-list";
 import { DeleteMessage, MessageMenu } from "./message-menu";
 import type { May, Offer } from "./offers";
+import { Recap } from "./recap";
 import { RoomHeader } from "./room-header";
 import { ReadOnly, RoomBar } from "./room-notes";
 import { Thread } from "./thread";
@@ -198,7 +205,13 @@ export function ChannelRoom({
         className="channel-room"
         aria-labelledby={headingId}
       >
-        <RoomHeader id={headingId} channel={channel} />
+        <RoomHeader id={headingId} channel={channel}>
+          <Recap
+            channel={channel}
+            after={state.mark}
+            offered={work && worthTelling(state, me.userId)}
+          />
+        </RoomHeader>
         {writable ? (
           <button
             type="button"

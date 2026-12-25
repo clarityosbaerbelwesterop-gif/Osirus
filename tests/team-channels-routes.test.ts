@@ -87,6 +87,8 @@ const { claimAnswer, finishAnswer } =
   await import("../src/lib/teams/answer-store");
 const { listNotifications } = await import("../src/lib/product/notifications");
 const { changeTask, loadTask } = await import("../src/lib/teams/tasks");
+const { comeBack, goAway } = await import("../src/lib/teams/absence");
+const { today } = await import("../src/lib/teams/words");
 
 let db: TestDatabase;
 
@@ -368,6 +370,49 @@ describe("reading", () => {
 
     expect((await summary(team.lead, team.general)).unread).toBe(0);
     expect((await summary(team.member, team.general)).unread).toBe(1);
+  });
+
+  it("knows whether somebody was away while others wrote", async () => {
+    const team = await talkingTeam("Away");
+    const { member, lead, general } = team;
+    const wasAway = async () => {
+      as(member);
+      return (await api.open(general)).wasAway;
+    };
+    const readAll = async () => {
+      as(member);
+      await api.read(general, (await clockOf(db, team.teamId)).rev);
+    };
+    const until = today(new Date(Date.now() + 3 * 86_400_000));
+    await say(lead, general, "Vorher");
+    expect(await wasAway()).toBe(false);
+    await readAll();
+
+    await goAway(member.userId, { until, cover: "none", colleagueId: null });
+    await say(member, general, "Bin dann mal weg");
+    expect(await wasAway()).toBe(false);
+    const missed = await say(lead, general, "Währenddessen");
+    await comeBack(member.userId);
+    expect(await wasAway()).toBe(true);
+    await readAll();
+    await say(lead, general, "Danach");
+    expect(await wasAway()).toBe(false);
+
+    // Nobody said that they are back: it ended with its last day.
+    await db.raw(
+      `update osirus.team_absences
+          set ended_at = null, started_at = now() - interval '9 days',
+              until = (now() at time zone 'Europe/Berlin')::date - 3
+        where user_id = $1`,
+      [member.userId],
+    );
+    expect(await wasAway()).toBe(false);
+    await db.raw(
+      `update osirus.team_messages set created_at = now() - interval '5 days'
+        where channel_id = $1 and position > $2`,
+      [general, missed.position],
+    );
+    expect(await wasAway()).toBe(true);
   });
 
   it("opens a channel at its end and goes back page by page, missing none", async () => {

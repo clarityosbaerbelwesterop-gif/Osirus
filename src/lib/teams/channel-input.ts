@@ -49,6 +49,9 @@ export const readSchema = z.object({
   threadId: z.uuid().nullable().default(null),
 });
 
+/** What came after this place is to be summed up. */
+export const recapSchema = z.object({ after: position });
+
 // Out of an address: every value is text there.
 const positionText = z
   .string()

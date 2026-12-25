@@ -121,6 +121,8 @@ export type RoomView = PageView & {
   rev: number;
   /** Up to here this person had read the channel. */
   readTo: number;
+  /** They were away when some of what is new to them was written. */
+  wasAway: boolean;
   /** Messages with something new for them in the thread, on this page or not. */
   answered: MessageView[];
   /** The message a link leads to; "gone" when there is none. */
@@ -140,6 +142,14 @@ export type ChangesView = {
   channels: ChannelView[];
   /** Only when somebody came, went or is away. */
   people: PeopleView | null;
+};
+
+/** What somebody has missed in a channel, as the AI tells it. */
+export type RecapView = {
+  text: string;
+  /** So many messages it has read, and that there were more. */
+  read: number;
+  more: boolean;
 };
 
 export type SearchHit = {

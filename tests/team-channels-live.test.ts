@@ -4,6 +4,7 @@ import {
   opened,
   rowsOf,
   step,
+  worthTelling,
   type RoomState,
 } from "../src/components/team/channels/flow";
 import {
@@ -53,6 +54,7 @@ const room = (patch: Partial<RoomView> = {}): RoomView => ({
   channelId: "c",
   rev: 20,
   readTo: 20,
+  wasAway: false,
   messages: upTo(11, 20),
   earlier: true,
   later: false,
@@ -215,6 +217,48 @@ describe("the line for new messages", () => {
     expect(newFurtherUp(start({ readTo: 3 }))).toBe(true);
     expect(newFurtherUp(start({ readTo: 15 }))).toBe(false);
     expect(newFurtherUp(start({ readTo: 3, earlier: false }))).toBe(false);
+  });
+});
+
+describe("whether a summary is offered", () => {
+  const offered = (patch: Partial<RoomView>) => worthTelling(start(patch), ME);
+
+  it("is so when a lot is new, also further up than what is loaded", () => {
+    expect(offered({ readTo: 15 })).toBe(true);
+    expect(offered({ readTo: 16 })).toBe(false);
+    expect(offered({ readTo: 3 })).toBe(true);
+  });
+
+  it("is so for anything new after an absence, and not without news", () => {
+    expect(offered({ readTo: 19, wasAway: true })).toBe(true);
+    expect(offered({ wasAway: true })).toBe(false);
+    const mine = [...upTo(11, 20), message(21, { authorId: ME })];
+    expect(offered({ messages: mine, wasAway: true })).toBe(false);
+  });
+
+  it("counts an answer in a thread as something new", () => {
+    const above = message(5, {
+      thread: {
+        answers: 1,
+        last: 21,
+        lastAt: "2026-12-23T09:00:00.000Z",
+        working: false,
+        unanswered: false,
+      },
+    });
+
+    expect(offered({ answered: [above], wasAway: true })).toBe(true);
+    // A mention in a thread that was read, but not opened: nothing to tell.
+    expect(offered({ answered: [above], readTo: 21, wasAway: true })).toBe(
+      false,
+    );
+  });
+
+  it("ends once everything was seen", () => {
+    const state = start({ readTo: 12 });
+
+    expect(worthTelling(state, ME)).toBe(true);
+    expect(worthTelling(step(state, { type: "seen" }), ME)).toBe(false);
   });
 });
 

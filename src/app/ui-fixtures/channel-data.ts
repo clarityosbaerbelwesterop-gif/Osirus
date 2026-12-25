@@ -280,7 +280,7 @@ export function channelFixture(
     open: ChannelView,
     messages: MessageView[],
     readTo: number,
-    { members = MEMBERS, earlier = false } = {},
+    { members = MEMBERS, earlier = false, wasAway = false } = {},
   ): ChannelFixtureData => ({
     team: TEAM,
     start: {
@@ -298,6 +298,7 @@ export function channelFixture(
       channelId: open.id,
       rev: 130,
       readTo,
+      wasAway,
       messages,
       earlier,
       later: false,
@@ -307,7 +308,7 @@ export function channelFixture(
   });
   switch (surface) {
     case "team-channels":
-      return made(CHANNELS[0]!, conversation(now), 55);
+      return made(CHANNELS[0]!, conversation(now), 55, { wasAway: true });
     case "team-channels-empty":
       return made({ ...CHANNELS[0]!, unread: 0, mentions: 0 }, [], 0);
     case "team-channels-archived":
@@ -319,7 +320,8 @@ export function channelFixture(
         100,
       );
     case "team-channels-long":
-      return made(LONG_CHANNEL, longTalk(now), 100, {
+      return made(LONG_CHANNEL, longTalk(now), 11, {
+        wasAway: true,
         members: MEMBERS.map((one) =>
           one.userId === MIA ? { ...one, name: LONG_NAME } : one,
         ),
