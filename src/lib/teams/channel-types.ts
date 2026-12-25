@@ -1,5 +1,6 @@
 import type { AbsenceView, TaskState } from "./task-types";
-import type { MemberView } from "./types";
+import type { MemberView, TeamView } from "./types";
+import { canManage } from "./types";
 
 // A team's channels and what is written in them, for the server and the
 // browser. No server imports.
@@ -34,6 +35,13 @@ export type ChannelView = {
   mentions: number;
 };
 
+/** Who may rename a channel, archive it and open it again. */
+export const mayChangeChannel = (
+  channel: Pick<ChannelView, "general" | "createdBy">,
+  me: TeamView["me"],
+) =>
+  !channel.general && (channel.createdBy === me.userId || canManage(me.role));
+
 export type AnswerState =
   | "working"
   | "done"
@@ -64,7 +72,7 @@ export type MessageView = {
   createdAt: string;
   edited: boolean;
   deleted: boolean;
-  /** What stands in its thread; null without answers. */
+  /** What stands in its thread; null while nobody has answered. */
   thread: ThreadView | null;
   /** The task that was made from it. */
   task: {
@@ -76,8 +84,9 @@ export type MessageView = {
 };
 
 export type ThreadView = {
+  /** Answers that can be read; deleted ones and those on the way are not. */
   answers: number;
-  /** The newest answer's position; 0 while there is none. */
+  /** The newest one's position; 0 while there is none. */
   last: number;
   lastAt: string | null;
   /** The AI is writing one right now. */
@@ -86,3 +95,49 @@ export type ThreadView = {
 
 /** Everyone in the team and who of them is away. */
 export type PeopleView = { members: MemberView[]; absences: AbsenceView[] };
+
+/** Part of a channel or a thread, oldest first. */
+export type PageView = {
+  messages: MessageView[];
+  /** There is more before the first one, or after the last. */
+  earlier: boolean;
+  later: boolean;
+};
+
+/** A channel as it opens. */
+export type RoomView = PageView & {
+  channelId: string;
+  /** The team's clock when this was read; changes are asked for from here. */
+  rev: number;
+  /** Up to here this person had read the channel. */
+  readTo: number;
+  /** Older messages, not on this page, with answers they have not read. */
+  answered: MessageView[];
+  /** The message a link leads to; "gone" when there is none. */
+  target: { id: string; threadId: string | null } | "gone" | null;
+};
+
+/** What is new since a number. */
+export type ChangesView = {
+  rev: number;
+  /** Too much happened, or the page is older than its team: start again. */
+  reset: boolean;
+  /** Of the channel that is open. */
+  messages: MessageView[];
+  /** The channels something happened in, with fresh numbers. */
+  channels: ChannelView[];
+  /** Only when somebody came, went or is away. */
+  people: PeopleView | null;
+};
+
+export type SearchHit = {
+  id: string;
+  channelId: string;
+  threadId: string | null;
+  position: number;
+  authorId: string | null;
+  byAi: boolean;
+  createdAt: string;
+  /** A piece of the message around the found words. */
+  excerpt: { text: string; found: boolean }[];
+};
