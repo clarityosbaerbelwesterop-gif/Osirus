@@ -211,7 +211,7 @@ export default async function HomePage() {
                 seinem eigenen Computer in der Cloud weiter und legt dir
                 Bericht, Dateien oder einen Pull Request hin.{" "}
                 <Link href={"/hilfe/blog/cloud-agents" as Route}>
-                  So geht es
+                  So&nbsp;geht&nbsp;es
                 </Link>
               </p>
             </li>
@@ -225,7 +225,7 @@ export default async function HomePage() {
                 Bevor etwas Folgen hat, fragt Osirus dich, und die Maus nimmst
                 du, wann du willst.{" "}
                 <Link href={"/hilfe/blog/osirus-live" as Route}>
-                  So geht es
+                  So&nbsp;geht&nbsp;es
                 </Link>
               </p>
             </li>
@@ -238,7 +238,9 @@ export default async function HomePage() {
                 Der gemeinsame Arbeitsplatz für deine Firma. Ist jemand weg,
                 arbeitet die KI an den offenen Aufgaben weiter und hinterlässt
                 Berichte.{" "}
-                <Link href={"/hilfe/blog/team" as Route}>So geht es</Link>
+                <Link href={"/hilfe/blog/team" as Route}>
+                  So&nbsp;geht&nbsp;es
+                </Link>
               </p>
             </li>
           </ol>

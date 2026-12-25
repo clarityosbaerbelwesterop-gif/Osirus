@@ -642,7 +642,7 @@ export const POSTS: Post[] = [
             ],
           },
           {
-            p: "Ein Bericht sagt, was vorbereitet ist, was offen bleibt und was der nächste Schritt ist. Oft liegt ein fertiger Entwurf dabei, etwa für eine E-Mail. Kommst du zurück, siehst du auf einen Blick, zu welchen Aufgaben es Berichte gibt.",
+            p: "Ein Bericht sagt, was vorbereitet ist, was offen bleibt und was der nächste Schritt ist. Wo es nützt, liegt ein fertiger Entwurf dabei, etwa für eine E-Mail. Kommst du zurück, siehst du auf einen Blick, zu welchen Aufgaben es Berichte gibt.",
           },
           {
             note: "Die KI bereitet nur vor. Sie verschickt nichts, sagt niemandem etwas zu und erledigt keine Aufgabe für dich. Fehlt ihr eine Angabe, schreibt sie das unter „Noch offen“.",
@@ -653,7 +653,7 @@ export const POSTS: Post[] = [
         heading: "Was dein Team sieht und was nicht",
         blocks: [
           {
-            p: "Dein Team sieht deinen Namen, deine Funktion, was du an Aufgaben einträgst und ob du abwesend bist; Leitung und Verwaltung sehen auch deine E-Mail-Adresse. Deine Chats, Bots, Projekte, Verbindungen und Schlüssel sieht niemand.",
+            p: "Dein Team sieht deinen Namen, deine Funktion, was du an Aufgaben einträgst und ob du abwesend bist; Leitung und Verwaltung sehen auch deine E-Mail-Adresse. Deine Chats, Bots, Projekte, Verbindungen und Schlüssel sieht dort niemand.",
           },
         ],
       },
