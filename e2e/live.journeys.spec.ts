@@ -434,7 +434,10 @@ test("live: on a phone the picture is on top and the controls are in reach", asy
   const stop = button(page, "Stopp");
   for (const control of [answer, stop]) {
     await expect(control).toBeInViewport({ ratio: 1 });
-    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The card pops in: its size counts once it has come to rest.
+    await expect
+      .poll(async () => (await control.boundingBox())!.height)
+      .toBeGreaterThanOrEqual(44);
   }
   const view = (await picture(page, "Stadtbibliothek Lindenau").boundingBox())!;
   expect(view.y + view.height).toBeLessThan((await answer.boundingBox())!.y);
