@@ -5,6 +5,7 @@ import {
   BROWSER,
   LiveMachines,
   openSites,
+  wakeBrowser,
   type Answer,
   type Visit,
 } from "./helpers/live-machine";
@@ -216,13 +217,14 @@ describe.skipIf(!BROWSER)("a live session in a real browser", () => {
   let word = 0;
 
   beforeAll(async () => {
+    await wakeBrowser();
     sites = await openSites(answer);
     machines = new LiveMachines(sites.port);
     machine = await startMachine(machines, "live-test", {
       size: { width: 1024, height: 640 },
       lifetimeMs: 60_000,
     });
-  }, 60_000);
+  }, 120_000);
   afterAll(async () => {
     await machines?.close();
     await sites?.close();

@@ -27,6 +27,24 @@ export const BROWSER =
     "/usr/bin/google-chrome",
   ].find((path) => path && existsSync(path)) ?? null;
 
+/**
+ * The first start of a browser on a computer reads all of it from the disk,
+ * which took over 16 seconds on a busy build machine; every later one takes
+ * one to four. A cloud computer is given 16 seconds, so the first start here
+ * happens before the tests that measure themselves against that.
+ */
+export async function wakeBrowser() {
+  if (!BROWSER) return;
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({
+    executablePath: BROWSER,
+    args: ["--no-sandbox"],
+    timeout: 110_000,
+  });
+  await (await browser.newPage()).goto("about:blank");
+  await browser.close();
+}
+
 export type Visit = {
   method: string;
   host: string;
