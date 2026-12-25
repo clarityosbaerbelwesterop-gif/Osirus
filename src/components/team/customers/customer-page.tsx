@@ -21,6 +21,7 @@ import { TaskNotes } from "../task-notes";
 import { ContactList } from "./contact-list";
 import { CustomerDetails } from "./customer-details";
 import { CustomerFields } from "./customer-fields";
+import { CustomerHelp } from "./customer-help";
 import { CustomerHistory } from "./customer-history";
 import { DealList } from "./deal-list";
 import { EntryForm } from "./entry-form";
@@ -154,6 +155,9 @@ export function CustomerPage({
                 />
               ) : null}
             </section>
+            {mayWork ? (
+              <CustomerHelp customerId={customer.id} contacts={contacts} />
+            ) : null}
             <section
               className="card settings-group"
               aria-labelledby="history-heading"

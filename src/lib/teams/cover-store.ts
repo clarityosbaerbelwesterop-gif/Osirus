@@ -1,6 +1,7 @@
 import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import { querySystem } from "../db/client";
+import { coverCustomer, type CoverCustomer } from "./cover-customer";
 import { taskHistory } from "./tasks";
 import type { TaskEvent, TaskPriority, TaskState } from "./task-types";
 
@@ -55,13 +56,15 @@ export type CoverWork = {
     dueOn: string | null;
   };
   history: TaskEvent[];
+  /** Whom the task is about, if it is about a customer. */
+  customer?: CoverCustomer | null;
 };
 
 export async function loadCoverWork(
   absenceId: string,
   taskId: string,
 ): Promise<CoverWork | null> {
-  const [[row], history] = await Promise.all([
+  const [[row], history, customer] = await Promise.all([
     querySystem<{
       user_id: string;
       organization_id: string;
@@ -99,6 +102,7 @@ export async function loadCoverWork(
       [absenceId, taskId],
     ),
     taskHistory(querySystem, taskId),
+    coverCustomer(taskId),
   ]);
   if (!row) return null;
   return {
@@ -123,6 +127,7 @@ export async function loadCoverWork(
       dueOn: row.due_on,
     },
     history,
+    customer,
   };
 }
 

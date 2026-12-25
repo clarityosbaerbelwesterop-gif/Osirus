@@ -518,6 +518,138 @@ test.describe("the team's customers", () => {
     });
   });
 
+  test("the AI's summary is only kept when somebody says so", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await mockApis(page);
+    const help = `/api/teams/customers/${HANSEN}/help`;
+    const asked = await serveTeam(page, {
+      [`POST ${help}`]: { json: { text: "Stand\nEin Angebot ist offen." } },
+    });
+    await openSurface(page, "customer");
+    const card = page.getByRole("region", { name: "Hilfe der KI" });
+
+    await card.getByRole("button", { name: "Zusammenfassen" }).click();
+    const text = card.getByLabel("Zusammenfassung");
+    await expect(text).toHaveValue("Stand\nEin Angebot ist offen.");
+    await expect(text).toBeFocused();
+    await expect(card.getByText(/Prüf die Angaben/)).toBeVisible();
+    expect(asked).toEqual([
+      { method: "POST", path: help, body: { kind: "summary" } },
+    ]);
+
+    await text.fill("Ein Angebot ist offen. Geprüft.");
+    await card.getByRole("button", { name: "Kopieren" }).click();
+    await expect(card.getByText("Kopiert.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "Ein Angebot ist offen. Geprüft.",
+    );
+    expect(asked).toHaveLength(1);
+
+    await card.getByRole("button", { name: "Als Notiz ablegen" }).click();
+    await expect(card.getByText("Steht als Notiz im Verlauf.")).toBeVisible();
+    expect(asked.at(-1)).toMatchObject({
+      method: "POST",
+      path: `/api/teams/customers/${HANSEN}/entries`,
+      body: {
+        kind: "note",
+        body: "Ein Angebot ist offen. Geprüft.",
+        fromAi: true,
+      },
+    });
+    await expect(
+      card.getByRole("heading", { name: "Hilfe der KI" }),
+    ).toBeFocused();
+  });
+
+  test("the AI drafts an e-mail about what it is told, and sends nothing", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const help = `/api/teams/customers/${HANSEN}/help`;
+    let refuse = true;
+    const asked = await serveTeam(page, {
+      [`POST ${help}`]: () =>
+        refuse
+          ? {
+              status: 429,
+              json: {
+                error: "quota_exhausted",
+                message: "Dein Wochenkontingent ist aufgebraucht.",
+              },
+            }
+          : { json: { text: "Betreff: Maße\n\nGuten Tag Birte Hansen," } },
+    });
+    await openSurface(page, "customer");
+    const card = page.getByRole("region", { name: "Hilfe der KI" });
+    const opener = card.getByRole("button", { name: "E-Mail entwerfen" });
+
+    await opener.click();
+    const topic = card.getByLabel("Worum geht es?");
+    await expect(topic).toBeFocused();
+    await card.getByRole("button", { name: "Entwurf schreiben" }).click();
+    await expect(card.getByText("Schreib einen Satz dazu.")).toBeVisible();
+    await expect(topic).toBeFocused();
+    expect(asked).toEqual([]);
+    await card.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(opener).toBeFocused();
+
+    // What was typed is still there when it did not work.
+    await opener.click();
+    await topic.fill("Wir brauchen noch die Maße.");
+    await card.getByLabel("An wen (freiwillig)").selectOption({ value: BIRTE });
+    await topic.press("Enter");
+    await expect(
+      card.getByText("Dein Wochenkontingent ist aufgebraucht."),
+    ).toBeVisible();
+    await expect(topic).toHaveValue("Wir brauchen noch die Maße.");
+    await expect(
+      card.getByRole("heading", { name: "Hilfe der KI" }),
+    ).toBeFocused();
+
+    refuse = false;
+    await card.getByRole("button", { name: "Entwurf schreiben" }).click();
+    await expect(card.getByLabel("Entwurf der E-Mail")).toHaveValue(
+      /^Betreff: Maße/,
+    );
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual({
+      method: "POST",
+      path: help,
+      body: {
+        kind: "email",
+        topic: "Wir brauchen noch die Maße.",
+        contactId: BIRTE,
+      },
+    });
+    await card.getByRole("button", { name: "Verwerfen" }).click();
+    await expect(opener).toBeVisible();
+    expect(asked).toHaveLength(2);
+  });
+
+  test("nobody has to wait for the AI", async ({ page }) => {
+    await mockApis(page);
+    await page.route("**/api/teams/**/help", () => undefined);
+    await openSurface(page, "customer");
+    const card = page.getByRole("region", { name: "Hilfe der KI" });
+
+    await card.getByRole("button", { name: "Zusammenfassen" }).click();
+    await expect(card.getByText(/Die KI schreibt/)).toBeVisible();
+    const stop = card.getByRole("button", { name: "Anhalten" });
+    await expect(stop).toBeFocused();
+    const ended = page.waitForEvent("requestfailed", (request) =>
+      request.url().endsWith("/help"),
+    );
+    await stop.press("Enter");
+    await ended;
+    await expect(
+      card.getByRole("button", { name: "Zusammenfassen" }),
+    ).toBeVisible();
+    await expect(card.getByRole("alert")).toHaveCount(0);
+  });
+
   test("a resting team is read, and nothing offers to change it", async ({
     page,
   }) => {
@@ -535,6 +667,8 @@ test.describe("the team's customers", () => {
       /Neuer Vorgang/,
       /hinzufügen/,
       /^Phase von/,
+      /Zusammenfassen/,
+      /entwerfen/,
     ])
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Stand" })).toBeDisabled();

@@ -17,9 +17,11 @@ export async function teamRequest<T = Record<string, unknown>>(
   path: string,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<TeamAnswer<T>> {
   const response = await fetch(path, {
     method,
+    signal,
     headers:
       body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),

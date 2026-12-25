@@ -41,7 +41,9 @@ export function EntryForm({
   const [body, setBody] = useState("");
   // Null stands for today, also when the page stays open past midnight.
   const [day, setDay] = useState<string | null>(null);
-  const [contactId, setContactId] = useState("");
+  const [chosen, setChosen] = useState("");
+  // Whoever was deleted in the meantime cannot be named any more.
+  const contactId = contacts.some((one) => one.id === chosen) ? chosen : "";
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wrongDay, setWrongDay] = useState<string | null>(null);
@@ -70,6 +72,7 @@ export function EntryForm({
     refresh(() => {
       setBody("");
       setDay(null);
+      setChosen("");
       setNote("Steht im Verlauf.");
     });
   };
@@ -139,7 +142,7 @@ export function EntryForm({
                   {...props}
                   className="select"
                   value={contactId}
-                  onChange={(event) => setContactId(event.target.value)}
+                  onChange={(event) => setChosen(event.target.value)}
                 >
                   <option value="">Ohne Angabe</option>
                   {contacts.map((one) => (

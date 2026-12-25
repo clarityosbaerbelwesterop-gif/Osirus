@@ -4,6 +4,7 @@ import {
   CUSTOMER_STATES,
   DEAL_PHASES,
   ENTRY_KINDS,
+  HELP_TOPIC,
 } from "./customer-types";
 import { mailAddress, webAddress } from "./customer-values";
 import { manyLines, oneLine } from "./input";
@@ -178,3 +179,13 @@ export const entrySchema = z
     fromAi: z.boolean().default(false),
   })
   .refine((entry) => !entry.fromAi || entry.kind === "note");
+
+/** What the AI should write: a summary, or an e-mail about one thing. */
+export const helpSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("summary") }),
+  z.object({
+    kind: z.literal("email"),
+    topic: oneLine(1, HELP_TOPIC),
+    contactId: z.uuid().nullable().default(null),
+  }),
+]);

@@ -62,6 +62,9 @@ export const CUSTOMER_LIMITS = {
   amountCents: 100_000_000_000,
 } as const;
 
+/** The sentence that says what the AI's e-mail is about. */
+export const HELP_TOPIC = 300;
+
 /** How many customers one page of the list has. */
 export const LISTED_CUSTOMERS = 50;
 /** How many deals of a phase are shown at once. */
