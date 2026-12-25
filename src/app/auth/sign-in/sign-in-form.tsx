@@ -11,11 +11,14 @@ export function SignInForm({
   oauthError,
   notice,
   email,
+  way,
 }: {
   oauthError: string | null;
   notice?: string | null;
   /** Prefilled from a sign-up that found an existing account. */
   email?: string | null;
+  /** What the person came for, as it stands in the address. */
+  way?: string;
 }) {
   const [state, action, pending] = useActionState(signInWithEmail, null);
 
@@ -27,6 +30,7 @@ export function SignInForm({
           Osirus
         </p>
         <h1>Anmelden</h1>
+        {way ? <input type="hidden" name="way" value={way} /> : null}
         <p className="auth-lede">Weiter in deinen Osirus-Workspace.</p>
         {notice ? (
           <p className="form-notice" role="status">
@@ -74,9 +78,12 @@ export function SignInForm({
             Passwort vergessen?
           </Link>
         </p>
-        <GitHubSignInButton />
+        <GitHubSignInButton way={way} />
         <p className="auth-footer">
-          Neu bei Osirus? <Link href="/auth/sign-up">Konto erstellen</Link>
+          Neu bei Osirus?{" "}
+          <Link href={`/auth/sign-up${way ? `?${way}` : ""}` as Route}>
+            Konto erstellen
+          </Link>
         </p>
       </form>
     </main>

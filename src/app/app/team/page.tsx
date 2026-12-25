@@ -1,9 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
+import { redirect } from "next/navigation";
 import { AcceptInvitation } from "@/components/team/accept-invitation";
 import { AwayStatus } from "@/components/team/away-status";
 import { boardView, TaskBoard } from "@/components/team/task-board";
 import { TeamFrame } from "@/components/team/team-frame";
 import { TeamStart } from "@/components/team/team-start";
+import { isTeamPlan } from "@/lib/billing/config";
 import { requireProductSession } from "@/lib/product/session";
 import { coveredTasks, listAbsences } from "@/lib/teams/absence";
 import { teamPlansOffered } from "@/lib/teams/order";
@@ -23,6 +25,7 @@ export default async function TeamPage({
 }: {
   searchParams: Promise<{
     code?: string | string[];
+    plan?: string | string[];
     wer?: string | string[];
     stand?: string | string[];
   }>;
@@ -39,14 +42,19 @@ export default async function TeamPage({
     code !== null && preview ? (
       <AcceptInvitation code={code} preview={preview} />
     ) : null;
+  // Chosen on the pricing page: booked once there is a team, by its lead.
+  const plan = isTeamPlan(query.plan) ? query.plan : null;
   if (!team)
     return (
       <TeamStart
         offered={await teamPlansOffered(userId)}
         invitation={invitation}
+        plan={plan}
       />
     );
   if (invitation) return <TeamFrame team={team}>{invitation}</TeamFrame>;
+  if (plan && team.me.role === "owner")
+    redirect(`/app/team/plan?plan=${plan}` as Route);
 
   const view = boardView(query);
   const [members, absences, covered, counts, tasks] = await Promise.all([

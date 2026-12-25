@@ -1,6 +1,11 @@
 import type { Route } from "next";
 import Link from "next/link";
-import { PLANS, PRICE_TAX_NOTE } from "@/components/marketing/plans";
+import {
+  planById,
+  PLANS,
+  PRICE_TAX_NOTE,
+  type PlanId,
+} from "@/components/marketing/plans";
 import { QuotaBarsLive } from "@/components/motion/quota-bars";
 import {
   MIN_TEAM_SEATS,
@@ -139,6 +144,55 @@ export function CurrentPlan({ current }: { current: CurrentPlanInfo }) {
         </Link>
       </div>
     </div>
+  );
+}
+
+/**
+ * The plan someone chose before signing in, first on the page: one click
+ * from the payment. With a running subscription it says where plans change.
+ */
+export function ChosenPlan({
+  id,
+  current,
+}: {
+  id: PlanId;
+  current: CurrentPlanInfo;
+}) {
+  const plan = planById(id)!;
+  const running = current.status !== null && LIVE_STATUSES.has(current.status);
+  if (running && current.label === plan.name) return null;
+  const trial = id === "pro" && current.trialEligible;
+  return (
+    <section
+      className="card settings-group plan-chosen"
+      aria-labelledby="chosen-heading"
+    >
+      <h2 id="chosen-heading">Dein gewählter Plan: {plan.name}</h2>
+      {running ? (
+        <>
+          <p>
+            Du hast schon ein Abo
+            {current.label ? ` (${current.label})` : ""}. Zu {plan.name}{" "}
+            wechselst du im Kundenportal; so läuft nie ein zweites daneben.
+          </p>
+          <div>
+            <ManageSubscriptionButton />
+          </div>
+        </>
+      ) : (
+        <>
+          <p>
+            {trial
+              ? `Die ersten 7 Tage sind kostenlos, danach ${plan.price} im Monat. Monatlich kündbar.`
+              : `${plan.price} im Monat, monatlich kündbar.`}
+          </p>
+          <div>
+            <PlanCheckoutButton planId={id} planName={plan.name} chosen />
+          </div>
+          <p className="plan-tax">Bezahlt wird über Stripe. {PRICE_TAX_NOTE}</p>
+        </>
+      )}
+    </section>
   );
 }
 

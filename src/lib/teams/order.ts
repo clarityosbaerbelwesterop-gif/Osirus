@@ -9,7 +9,7 @@ import { teamOf } from "./store";
 
 // Who may start a team and book seats for it.
 
-/** Whether this person is offered the team plans: everyone, or owner accounts until the release. */
+/** Whether this person is offered the team plans: everyone, or owner accounts while they are switched off. */
 export async function teamPlansOffered(userId: string): Promise<boolean> {
   return TEAM_PLANS_PUBLIC || (await isOwnerUser(userId));
 }
@@ -37,7 +37,7 @@ export async function seatOrderRefusal(
     return {
       status: 403,
       error: "team_plans_closed",
-      message: "Team und Business sind noch nicht buchbar.",
+      message: "Team und Business sind gerade nicht buchbar.",
     };
   if (team?.me.role !== "owner")
     return {

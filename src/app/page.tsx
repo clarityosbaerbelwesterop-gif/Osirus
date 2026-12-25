@@ -201,6 +201,46 @@ export default async function HomePage() {
                 Request zur Prüfung.
               </p>
             </li>
+            <li id="cloud-agents">
+              <span className="ln-num" aria-hidden="true">
+                04
+              </span>
+              <h3>Cloud Agents</h3>
+              <p>
+                Gib ein Ziel ab und schließ die Seite. Jeder Agent arbeitet auf
+                seinem eigenen Computer in der Cloud weiter und legt dir
+                Bericht, Dateien oder einen Pull Request hin.{" "}
+                <Link href={"/hilfe/blog/cloud-agents" as Route}>
+                  So geht es
+                </Link>
+              </p>
+            </li>
+            <li id="live">
+              <span className="ln-num" aria-hidden="true">
+                05
+              </span>
+              <h3>Live</h3>
+              <p>
+                Sag, was im Browser erledigt werden soll, und sieh dabei zu.
+                Bevor etwas Folgen hat, fragt Osirus dich, und die Maus nimmst
+                du, wann du willst.{" "}
+                <Link href={"/hilfe/blog/osirus-live" as Route}>
+                  So geht es
+                </Link>
+              </p>
+            </li>
+            <li id="team">
+              <span className="ln-num" aria-hidden="true">
+                06
+              </span>
+              <h3>Team</h3>
+              <p>
+                Der gemeinsame Arbeitsplatz für deine Firma. Ist jemand weg,
+                arbeitet die KI an den offenen Aufgaben weiter und hinterlässt
+                Berichte.{" "}
+                <Link href={"/hilfe/blog/team" as Route}>So geht es</Link>
+              </p>
+            </li>
           </ol>
         </section>
 

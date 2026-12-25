@@ -29,6 +29,11 @@ export type CloudAgentAllowance = {
   demo: boolean;
 };
 
+/** How many agents work at the same time in a plan, for the pages that sell it. */
+export function cloudAgentsAtOnce(plan: string) {
+  return Object.hasOwn(AT_ONCE, plan) ? AT_ONCE[plan]! : DEFAULT_AT_ONCE;
+}
+
 /** What a person may start, from what the gateway knows about their plan. */
 export function cloudAgentAllowance(access: {
   freeOnly: boolean;
@@ -38,12 +43,7 @@ export function cloudAgentAllowance(access: {
   const plan = access.quota ? (access.quota.plan ?? "free") : null;
   return {
     plan,
-    atOnce:
-      plan === null
-        ? UNMETERED_AT_ONCE
-        : Object.hasOwn(AT_ONCE, plan)
-          ? AT_ONCE[plan]!
-          : DEFAULT_AT_ONCE,
+    atOnce: plan === null ? UNMETERED_AT_ONCE : cloudAgentsAtOnce(plan),
     demo: access.freeOnly,
   };
 }

@@ -9,7 +9,15 @@ import { OsirusMark } from "@/components/shell/osirus-mark";
 import { latestAdultBirthDate } from "@/lib/legal/age";
 import { assertSignupLegal, signUpWithEmail } from "./actions";
 
-export function SignUpForm() {
+export function SignUpForm({
+  way,
+  note,
+}: {
+  /** What the person came for, as it stands in the address. */
+  way?: string;
+  /** The same in a sentence. */
+  note?: string | null;
+}) {
   const [state, action, pending] = useActionState(signUpWithEmail, null);
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -26,6 +34,8 @@ export function SignUpForm() {
         <p className="auth-lede">
           Dein persönlicher Workspace ist nach der ersten Anmeldung bereit.
         </p>
+        {note ? <p className="form-notice">{note}</p> : null}
+        {way ? <input type="hidden" name="way" value={way} /> : null}
         <label>
           Name
           <input
@@ -107,7 +117,7 @@ export function SignUpForm() {
               <p className="form-error-actions">
                 <Link
                   href={
-                    `/auth/sign-in?email=${encodeURIComponent(state.values?.email ?? "")}` as Route
+                    `/auth/sign-in?email=${encodeURIComponent(state.values?.email ?? "")}${way ? `&${way}` : ""}` as Route
                   }
                 >
                   Zur Anmeldung
@@ -131,6 +141,7 @@ export function SignUpForm() {
           {pending ? "Wird erstellt…" : "Konto erstellen"}
         </button>
         <GitHubSignInButton
+          way={way}
           disabled={!accepted}
           beforeStart={async () => {
             const gate = await assertSignupLegal({ terms, privacy });
@@ -138,7 +149,10 @@ export function SignUpForm() {
           }}
         />
         <p className="auth-footer">
-          Schon registriert? <Link href="/auth/sign-in">Anmelden</Link>
+          Schon registriert?{" "}
+          <Link href={`/auth/sign-in${way ? `?${way}` : ""}` as Route}>
+            Anmelden
+          </Link>
         </p>
       </form>
     </main>

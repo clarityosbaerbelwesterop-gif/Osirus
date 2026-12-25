@@ -1,11 +1,9 @@
-import type { Route } from "next";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AgentsChat } from "@/components/agents-chat/agents-chat";
 import { listAgents } from "@/lib/agents/store";
 import { isUuid, loadChatThread } from "@/lib/gateway/threads";
 import { firstName, requireProductSession } from "@/lib/product/session";
-import { INVITE_COOKIE } from "@/lib/teams/invite-cookie";
+import { destination, wayOn } from "@/lib/product/way-on";
 
 export const dynamic = "force-dynamic";
 
@@ -16,15 +14,20 @@ export const dynamic = "force-dynamic";
 export default async function AgentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session?: string; bot?: string; prompt?: string }>;
+  searchParams: Promise<{
+    session?: string;
+    bot?: string;
+    prompt?: string;
+    plan?: string;
+    einladung?: string;
+  }>;
 }) {
   const session = await requireProductSession();
   const params = await searchParams;
-  // Every sign-in ends here. Whoever came through a team's invitation is
-  // taken on to it; the page that shows it removes the cookie.
-  const invited = (await cookies()).get(INVITE_COOKIE)?.value;
-  if (invited && !params.session && !params.bot && !params.prompt)
-    redirect(`/app/team?code=${encodeURIComponent(invited)}` as Route);
+  // Every sign-in ends here. Whoever chose a plan or came through a team's
+  // invitation is taken on to it.
+  const way = wayOn(params);
+  if (way) redirect(destination(way));
   const [thread, bots] = await Promise.all([
     isUuid(params.session)
       ? loadChatThread(session.identity, params.session).catch(() => null)

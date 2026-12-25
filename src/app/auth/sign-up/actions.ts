@@ -2,6 +2,7 @@
 
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
+import { carry, wayOn } from "@/lib/product/way-on";
 import { LEGAL_ERROR } from "@/app/legal/operator";
 import { authAttemptAllowed } from "../rate";
 import type { AuthActionState } from "../sign-in/actions";
@@ -151,5 +152,6 @@ export async function signUpWithEmail(
     }
   }
 
-  redirect("/app");
+  const way = new URLSearchParams(String(formData.get("way") ?? ""));
+  redirect(carry("/app", wayOn(way)));
 }

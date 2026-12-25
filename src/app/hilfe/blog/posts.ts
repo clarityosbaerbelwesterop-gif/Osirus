@@ -27,6 +27,7 @@ export type Post = {
     | "Cloud Agents"
     | "Live"
     | "Bots"
+    | "Team"
     | "Sicherheit";
   /** Who can use it, in the words of the pricing page. */
   plans: string;
@@ -76,6 +77,18 @@ export const POSTS: Post[] = [
         blocks: [
           {
             p: "Ein Bot ist ein Teammitglied mit einer festen Rolle, etwa für Recherche, Texte oder Auswertungen. Er hat einen eigenen Raum und einen eigenen Arbeitsbereich, in dem er rechnet, Programme startet und Dateien ablegt. Auf Wunsch meldet er sich zu festen Zeiten von selbst. Mehr dazu: [Bots: Teammitglieder mit fester Rolle](/hilfe/blog/bots-teammitglieder).",
+          },
+        ],
+      },
+      {
+        heading: "Und wenn die Arbeit größer wird",
+        blocks: [
+          {
+            list: [
+              "[Cloud Agents](/hilfe/blog/cloud-agents) arbeiten an einem Ziel weiter, auch wenn du die Seite schließt.",
+              "[Live](/hilfe/blog/osirus-live) bedient vor deinen Augen einen Browser in der Cloud.",
+              "[Team](/hilfe/blog/team) ist der gemeinsame Arbeitsplatz für eine Firma, mit Vertretung durch die KI.",
+            ],
           },
         ],
       },
@@ -469,6 +482,7 @@ export const POSTS: Post[] = [
               "**Developer**: bis zu 5 gleichzeitig.",
               "**Ultra 100**: bis zu 10 gleichzeitig.",
               "**Ultra 200**: bis zu 20 gleichzeitig.",
+              "**Team** und **Business**: bis zu 4 und bis zu 6 gleichzeitig, für jedes Mitglied.",
             ],
           },
           {
@@ -559,6 +573,7 @@ export const POSTS: Post[] = [
               "**Developer**: bis zu 100 Schritte in 20 Minuten.",
               "**Ultra 100**: bis zu 160 Schritte in 30 Minuten.",
               "**Ultra 200**: bis zu 240 Schritte in 40 Minuten.",
+              "**Team** und **Business**, für jedes Mitglied: bis zu 80 Schritte in 15 Minuten und bis zu 120 Schritte in 25 Minuten.",
             ],
           },
           {
@@ -571,6 +586,96 @@ export const POSTS: Post[] = [
       },
     ],
     related: ["freigaben", "cloud-agents"],
+  },
+  {
+    slug: "team",
+    title: "Team: gemeinsame Aufgaben, auch wenn jemand fehlt",
+    summary:
+      "Alle, die bei euch arbeiten, an einem Ort, mit Aufgaben, die jeder sieht. Ist jemand weg, arbeitet die KI an den offenen Aufgaben weiter und hinterlässt Berichte.",
+    date: "2026-12-25",
+    topic: "Team",
+    plans: "In Team und Business, ab 2 Plätzen",
+    intro:
+      "In jeder Firma bleibt Arbeit liegen, wenn jemand krank wird oder in den Urlaub geht. Der Bereich Team hält fest, wer woran arbeitet, und die KI bringt die offenen Aufgaben einer abwesenden Person so weit voran, dass nach der Rückkehr niemand bei null anfängt.",
+    sections: [
+      {
+        heading: "So legst du ein Team an",
+        blocks: [
+          {
+            steps: [
+              "Öffne [Team](/app/team) und gib deinem Team einen Namen.",
+              "Wähle **Team** oder **Business** und die Zahl der Plätze: einer je Mitglied, du eingeschlossen. Bezahlt wird bei Stripe.",
+              "Lade unter **Mitglieder** alle ein, die mitarbeiten. Jede Einladung ist ein Link für eine Person und gilt 7 Tage.",
+            ],
+          },
+          {
+            p: "Wer den Link öffnet, meldet sich an oder legt ein Konto an, sieht, welches Team einlädt, und entscheidet dann, ob er beitritt.",
+          },
+        ],
+      },
+      {
+        heading: "Aufgaben, die alle sehen",
+        blocks: [
+          {
+            list: [
+              "Jede Aufgabe hat einen Titel, eine Person, die sie erledigt, eine Priorität und, wenn du willst, ein Fälligkeitsdatum.",
+              "Der Status ist **Offen**, **In Arbeit**, **Blockiert** oder **Erledigt**.",
+              "Kommentare und Verlauf stehen bei der Aufgabe: Man sieht, wer wann was geändert hat.",
+            ],
+          },
+          {
+            p: "Die Leitung bucht die Plätze. Wer die Rolle **Verwaltung** hat, lädt ein, entfernt Mitglieder und vergibt Rollen. Alle anderen arbeiten einfach mit.",
+          },
+        ],
+      },
+      {
+        heading: "Wenn jemand weg ist",
+        blocks: [
+          {
+            p: "Melde dich im Team abwesend und sag, bis wann. Dann wählst du, was mit deinen Aufgaben geschieht:",
+          },
+          {
+            list: [
+              "**Die KI arbeitet an meinen Aufgaben**: Sie nimmt sich jede offene Aufgabe einmal vor und hinterlässt dort einen Bericht.",
+              "**Die KI bereitet vor, jemand übernimmt**: Jede Aufgabe bekommt einen Bericht und geht dann an die Person, die du wählst.",
+              "**Niemand vertritt mich**: Deine Aufgaben warten, bis du zurück bist.",
+            ],
+          },
+          {
+            p: "Ein Bericht sagt, was vorbereitet ist, was offen bleibt und was der nächste Schritt ist. Oft liegt ein fertiger Entwurf dabei, etwa für eine E-Mail. Kommst du zurück, siehst du auf einen Blick, zu welchen Aufgaben es Berichte gibt.",
+          },
+          {
+            note: "Die KI bereitet nur vor. Sie verschickt nichts, sagt niemandem etwas zu und erledigt keine Aufgabe für dich. Fehlt ihr eine Angabe, schreibt sie das unter „Noch offen“.",
+          },
+        ],
+      },
+      {
+        heading: "Was dein Team sieht und was nicht",
+        blocks: [
+          {
+            p: "Dein Team sieht deinen Namen, deine Funktion, was du an Aufgaben einträgst und ob du abwesend bist; Leitung und Verwaltung sehen auch deine E-Mail-Adresse. Deine Chats, Bots, Projekte, Verbindungen und Schlüssel sieht niemand.",
+          },
+        ],
+      },
+      {
+        heading: "Was ein Platz enthält",
+        blocks: [
+          {
+            list: [
+              "**Team**, 30 € je Platz und Monat: bis zu 4 [Cloud Agents](/hilfe/blog/cloud-agents) gleichzeitig, [Live](/hilfe/blog/osirus-live) bis 15 Minuten je Sitzung.",
+              "**Business**, 60 € je Platz und Monat: bis zu 6 Cloud Agents gleichzeitig, Live bis 25 Minuten je Sitzung.",
+            ],
+          },
+          {
+            p: "Jedes Mitglied hat ein eigenes Kontingent in Agents, Bots und Code und kann einen [eigenen Schlüssel](/hilfe/blog/eigene-schluessel) hinterlegen. Auch die Vertretung läuft über Kontingent oder Schlüssel der Person, die weg ist.",
+          },
+          {
+            p: "Mehr Plätze zahlst du anteilig sofort, bei weniger wird der Rest des Monats mit der nächsten Rechnung verrechnet. Stripe zeigt den Betrag, bevor du bestätigst. Gekündigt wird monatlich. Alle Pläne stehen unter [Preise](/preise).",
+          },
+        ],
+      },
+    ],
+    related: ["eigene-schluessel", "cloud-agents"],
   },
 ];
 

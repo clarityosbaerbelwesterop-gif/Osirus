@@ -83,6 +83,10 @@ export default async function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", policy);
+  // For the product layout, which cannot read the address: what a person
+  // came for has to survive the consent page (lib/product/way-on.ts). Always
+  // set, so that a caller cannot send one.
+  headers.set("x-osirus-search", request.nextUrl.search);
 
   let response: NextResponse | Response;
   if (isProtected(request.nextUrl.pathname)) {

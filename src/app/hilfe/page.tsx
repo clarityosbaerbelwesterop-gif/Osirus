@@ -146,6 +146,20 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
         a: "Ja, ab Pro (auch in der Testwoche): unter Einstellungen → Eigene Schlüssel für OpenRouter, Anthropic, OpenAI, xAI oder Google. Osirus prüft den Schlüssel, speichert ihn verschlüsselt und antwortet dann zuerst über ihn. Der Anbieter rechnet direkt mit dir ab; diese Antworten zählen nicht gegen dein Osirus-Kontingent.",
       },
       {
+        id: "team",
+        q: "Gibt es Osirus für Firmen?",
+        text: "Ja: Team für 30 € und Business für 60 € je Platz und Monat, ab 2 Plätzen, monatlich kündbar. Jedes Mitglied hat ein eigenes Kontingent und einen eigenen, privaten Bereich; Aufgaben teilt sich das Team, und ist jemand weg, arbeitet die KI daran weiter.",
+        a: (
+          <>
+            Ja: Team für 30 € und Business für 60 € je Platz und Monat, ab 2
+            Plätzen, monatlich kündbar. Jedes Mitglied hat ein eigenes
+            Kontingent und einen eigenen, privaten Bereich; Aufgaben teilt sich
+            das Team, und ist jemand weg, arbeitet die KI daran weiter.{" "}
+            <Link href={"/hilfe/blog/team" as Route}>So funktioniert es</Link>.
+          </>
+        ),
+      },
+      {
         id: "zahlung",
         q: "Wie bezahle ich, und wann ist mein Plan freigeschaltet?",
         text: "Über Stripe. Der Plan ist freigeschaltet, sobald Stripe die Zahlung bestätigt, in der Regel in Sekunden. Osirus sieht keine Zahlungsdaten.",
@@ -231,6 +245,42 @@ const SECTIONS: Array<{ title: string; entries: Entry[] }> = [
         q: "Wie arbeitet Code mit meinem Repository?",
         text: "Du verbindest GitHub, wählst Repository und Branch und beschreibst die Aufgabe. Code arbeitet in einer abgeschotteten Sandbox und schreibt erst nach deiner Freigabe zurück.",
         a: "Du verbindest GitHub, wählst Repository und Branch und beschreibst die Aufgabe. Code arbeitet in einer abgeschotteten Sandbox, führt Tests aus und schreibt erst nach deiner Freigabe zurück, als Branch mit Pull Request.",
+      },
+      {
+        id: "cloud-agents",
+        q: "Was ist ein Cloud Agent?",
+        text: "Ein Agent mit eigenem Computer in der Cloud. Du gibst ihm ein Ziel und kannst die Seite schließen; er arbeitet weiter und legt dir Bericht, Dateien oder einen Pull Request hin. In den bezahlten Plänen laufen mehrere gleichzeitig, im Free-Plan gibt es eine Demo am Tag.",
+        a: (
+          <>
+            Ein Agent mit eigenem Computer in der Cloud. Du gibst ihm ein Ziel
+            und kannst die Seite schließen; er arbeitet weiter und legt dir
+            Bericht, Dateien oder einen Pull Request hin. In den bezahlten
+            Plänen laufen mehrere gleichzeitig, im Free-Plan gibt es eine Demo
+            am Tag.{" "}
+            <Link href={"/hilfe/blog/cloud-agents" as Route}>
+              Mehr über Cloud Agents
+            </Link>
+            .
+          </>
+        ),
+      },
+      {
+        id: "live",
+        q: "Was ist Osirus Live?",
+        text: "Osirus bedient vor deinen Augen einen Browser in der Cloud, gesteuert mit Text oder Sprache. Du kannst jederzeit übernehmen, und vor allem, was Folgen hat, fragt es dich. Manche Seiten lassen einen automatisch bedienten Browser nicht herein; solche Sperren umgeht Osirus nicht.",
+        a: (
+          <>
+            Osirus bedient vor deinen Augen einen Browser in der Cloud,
+            gesteuert mit Text oder Sprache. Du kannst jederzeit übernehmen, und
+            vor allem, was Folgen hat, fragt es dich. Manche Seiten lassen einen
+            automatisch bedienten Browser nicht herein; solche Sperren umgeht
+            Osirus nicht.{" "}
+            <Link href={"/hilfe/blog/osirus-live" as Route}>
+              Mehr über Osirus Live
+            </Link>
+            .
+          </>
+        ),
       },
       {
         id: "mcp",

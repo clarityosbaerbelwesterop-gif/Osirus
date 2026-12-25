@@ -32,6 +32,7 @@ export function TeamPlanView({
   canOpenPortal,
   ownPlan,
   changed,
+  chosen,
   points,
 }: {
   team: TeamView;
@@ -46,6 +47,8 @@ export function TeamPlanView({
   ownPlan: string | null;
   /** Back from Stripe after changing seats. */
   changed: boolean;
+  /** The plan this person chose on the pricing page. */
+  chosen?: TeamPlan | null;
   points: Record<TeamPlan, string[]>;
 }) {
   const lead = team.me.role === "owner";
@@ -111,6 +114,7 @@ export function TeamPlanView({
                 // The form starts from what is booked now.
                 key={`${team.plan}:${team.seats}:${team.members}`}
                 plan={team.plan}
+                chosen={chosen}
                 seats={team.seats}
                 members={team.members}
                 running={team.subscriptionLive}
@@ -126,7 +130,7 @@ export function TeamPlanView({
           ) : (
             <p className="subtle">
               {canPay
-                ? "Team und Business sind noch nicht buchbar."
+                ? "Team und Business sind gerade nicht buchbar."
                 : "Die Buchung ist gerade nicht verfügbar. Bitte versuch es später noch einmal."}
             </p>
           )}

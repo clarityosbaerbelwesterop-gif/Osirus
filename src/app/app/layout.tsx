@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { BillingReturn } from "@/components/billing/billing-return";
@@ -7,6 +7,7 @@ import { ensureOsirusUser } from "@/lib/auth/bootstrap";
 import { consentIsCurrent } from "@/lib/legal/store";
 import { RuntimeRepository } from "@/lib/runtime/repository";
 import { tourSeen } from "@/lib/product/onboarding";
+import { carry, wayOn } from "@/lib/product/way-on";
 import { loadAuthUser, requireProductSession } from "@/lib/product/session";
 import { isOrganizationAdmin, shellCounts } from "@/lib/product/shell";
 import {
@@ -32,11 +33,13 @@ export default async function ProductLayout({
   // and privacy versions and the age confirmation are stored. The OAuth request itself is unchanged.
   const authUser = await loadAuthUser();
   if (!authUser) redirect("/auth/sign-in");
-  const [, consented] = await Promise.all([
+  const [, consented, sent] = await Promise.all([
     ensureOsirusUser(authUser),
     consentIsCurrent(authUser.id),
+    headers(),
   ]);
-  if (!consented) redirect("/consent");
+  const way = wayOn(new URLSearchParams(sent.get("x-osirus-search") ?? ""));
+  if (!consented) redirect(carry("/consent", way));
   const { user, identity } = await requireProductSession();
   const repository = new RuntimeRepository(identity.userId);
   const [sessions, counts, isAdmin, jar, seen] = await Promise.all([
@@ -57,7 +60,9 @@ export default async function ProductLayout({
         isAdmin,
         sidebar: parseSidebar(jar.get(SIDEBAR_COOKIE)?.value),
         theme: parseTheme(jar.get(THEME_COOKIE)?.value),
-        tour: { open: !seen },
+        // Someone on the way to a plan or a team is not held up by the tour;
+        // it opens on their next visit.
+        tour: { open: !seen && !way },
       }}
     >
       <Suspense fallback={null}>
