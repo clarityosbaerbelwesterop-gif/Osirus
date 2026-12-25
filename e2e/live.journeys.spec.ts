@@ -38,14 +38,17 @@ async function playServer(page: Page) {
   };
   await page.route("**/api/live", take);
   await page.route("**/api/live/**", take);
+  /** The page has asked for the next part and waits for it. */
+  const listening = () => expect.poll(() => held !== null).toBe(true);
   return {
     calls,
     answers,
+    listening,
     bodies: (path: string) =>
       calls.filter((call) => call.path === path).map(({ body }) => body),
     /** The next part of the stream; the page then asks for what follows. */
     async tell(...events: LiveEvent[]) {
-      await expect.poll(() => held !== null).toBe(true);
+      await listening();
       const route = held!;
       held = null;
       const again: LiveEvent = { type: "end", again: true };
@@ -404,19 +407,26 @@ test("live: a broken line comes back by itself", async ({ page }) => {
   const server = await playServer(page);
   await openSurface(page, "live-start");
   await begin(page, server);
-  let broken = 0;
-  await page.route(`**/api/live/${LIVE_SESSION}/stream`, (route) =>
-    ++broken <= 2 ? route.abort("connectionreset") : route.fallback(),
-  );
+  // The page is on the line again before it is cut, and the line stays cut
+  // until the page has said so.
+  await server.listening();
+  let cut = true;
+  let refused = 0;
+  await page.route(`**/api/live/${LIVE_SESSION}/stream`, (route) => {
+    if (!cut) return route.fallback();
+    refused += 1;
+    return route.abort("connectionreset");
+  });
 
   // The open request still belongs to the old line; this part ends it.
   await server.tell({ type: "thinking" });
   await expect(page.getByText("Die Verbindung ist kurz weg.")).toBeVisible();
+  await expect.poll(() => refused).toBeGreaterThan(1);
+  cut = false;
   await server.tell(now({ state: "waiting", pending: LIVE_APPROVAL }));
 
   await expect(button(page, "Freigeben")).toBeVisible();
   await expect(page.getByText("Die Verbindung ist kurz weg.")).toHaveCount(0);
-  expect(broken).toBeGreaterThan(2);
 });
 
 test("live: on a phone the picture is on top and the controls are in reach", async ({
