@@ -16,6 +16,7 @@ import { CUSTOMER_LIMITS } from "./customer-types";
 import { loadCustomer } from "./customers";
 import { customerDeals } from "./deals";
 import { plainText } from "./plain-text";
+import { firstOf } from "./prompt-text";
 import { listMembers } from "./store";
 import { listTasks } from "./tasks";
 import type { TeamView } from "./types";
@@ -86,7 +87,7 @@ export async function helpWithCustomer(input: {
     if ("error" in answer) return answer;
     const text = plainText(withoutMarkup(answer.text));
     return text
-      ? { text: text.slice(0, CUSTOMER_LIMITS.entry) }
+      ? { text: firstOf(text, CUSTOMER_LIMITS.entry) }
       : { error: "empty_response" };
   } catch (error) {
     // The code, never the message: it could quote what is written there.

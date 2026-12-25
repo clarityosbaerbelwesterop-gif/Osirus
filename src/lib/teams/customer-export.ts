@@ -40,9 +40,11 @@ export async function* exportCsv(
   // with the first lines: if those cannot be read, there is no file at all.
   let head = `\uFEFF${csvLine(COLUMNS[list])}`;
   for await (const lines of WRITERS[list](userId, teamId, owner)) {
-    yield head + lines.map(csvLine).join("");
+    const piece = head + lines.map(csvLine).join("");
     head = "";
+    if (piece) yield piece;
   }
+  // Nobody there: the names of the columns alone.
   if (head) yield head;
 }
 

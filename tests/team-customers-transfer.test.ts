@@ -434,6 +434,19 @@ describe("the customers as a file", () => {
     ]);
   });
 
+  it("of a team without any still names its columns", async () => {
+    const { lead } = await fullTeam(db, "None");
+    for (const [list, first] of [
+      ["customers", "Firma"],
+      ["deals", "Vorgang"],
+      ["history", "Kunde"],
+    ] as const) {
+      const [columns, ...rows] = cellsOf((await download(lead, list)).text);
+      expect(columns![0]).toBe(first);
+      expect(rows).toEqual([]);
+    }
+  });
+
   it("leaves nothing out of a long history", async () => {
     const { lead, member, teamId, customerId } = await hansen("Long");
     await db.raw(

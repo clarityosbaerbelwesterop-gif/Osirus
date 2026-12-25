@@ -7,10 +7,13 @@ import { useEffect, useRef, useState } from "react";
  * After a refused attempt the first wrong one has the focus, wherever on a
  * long form it is.
  */
-export function useTexts<T extends Record<string, string>>(initial: T) {
+export function useTexts<T extends Record<string, string>>(given: T) {
   type Errors = Partial<Record<keyof T, string>>;
   const form = useRef<HTMLFormElement>(null);
   const refused = useRef(false);
+  // The page may bring a colleague's change while the form is open. It is
+  // not taken for one made here, which would undo it.
+  const [initial] = useState(given);
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   useEffect(() => {

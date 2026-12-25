@@ -1,6 +1,6 @@
 import { Globe, Mail, MapPin, Phone, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { phoneLink, webLabel } from "@/lib/teams/customer-values";
+import { mailLink, phoneLink, webLabel } from "@/lib/teams/customer-values";
 
 /** How to reach somebody. The links open what the reader's own device uses. */
 export function Ways({
@@ -25,7 +25,7 @@ export function Ways({
       ) : null}
       {email ? (
         <Way icon={Mail} label="E-Mail">
-          <a href={`mailto:${email}`}>{email}</a>
+          <a href={mailLink(email)}>{email}</a>
         </Way>
       ) : null}
       {website ? (

@@ -82,9 +82,10 @@ export function parseCsv(text: string): {
 }
 
 // A cell that begins like this is a formula to a spreadsheet, and formulas
-// can fetch and send things. An apostrophe in front makes it a text; one more
-// where there is one already, so that reading it back returns what it was.
-const FORMULA = /^'*[=+\-@\t\r]/;
+// can fetch and send things; the wide signs are those of East Asian keyboards.
+// An apostrophe in front makes it a text; one more where there is one
+// already, so that reading it back returns what it was.
+const FORMULA = /^'*[=+\-@＝＋－＠\t\r\n]/;
 
 /** One line of a file, with its line break. */
 export const csvLine = (cells: readonly string[]) =>
@@ -99,4 +100,4 @@ function cellText(value: string) {
 
 /** What stood in a cell before it was made safe for a spreadsheet. */
 export const cellValue = (cell: string) =>
-  /^'+[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
+  cell.startsWith("'") && FORMULA.test(cell) ? cell.slice(1) : cell;

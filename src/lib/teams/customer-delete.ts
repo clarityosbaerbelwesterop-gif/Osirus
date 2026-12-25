@@ -20,18 +20,14 @@ export async function deleteCustomerData(
   what: keyof typeof TABLE,
   id: string,
 ): Promise<"deleted" | "missing" | "not_yours"> {
-  const [row] = await queryAs<{ deleted: boolean; known: boolean }>(
-    userId,
-    `with gone as (
-       delete from osirus.${TABLE[what]}
-        where id = $1::uuid and team_id = $2::uuid returning id
-     )
-     select exists (select 1 from gone) as deleted,
-            -- As it was before this statement.
-            exists (select 1 from osirus.${TABLE[what]}
-                     where id = $1::uuid and team_id = $2::uuid) as known`,
-    [id, teamId],
-  );
-  if (row?.deleted) return "deleted";
-  return row?.known ? "not_yours" : "missing";
+  const it = `from osirus.${TABLE[what]}
+               where id = $1::uuid and team_id = $2::uuid`;
+  const [gone] = await queryAs(userId, `delete ${it} returning id`, [
+    id,
+    teamId,
+  ]);
+  if (gone) return "deleted";
+  // Asked afterwards: somebody else may have deleted it at the same moment.
+  const [left] = await queryAs(userId, `select id ${it}`, [id, teamId]);
+  return left ? "not_yours" : "missing";
 }

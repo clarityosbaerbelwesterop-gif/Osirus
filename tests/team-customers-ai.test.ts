@@ -67,6 +67,7 @@ const route =
   await import("../src/app/api/teams/customers/[customerId]/help/route");
 const { helpPrompt, withoutMarkup } =
   await import("../src/lib/teams/customer-help-prompt");
+const { cut } = await import("../src/lib/teams/prompt-text");
 const { coverPrompt } = await import("../src/lib/teams/cover-prompt");
 const { loadCoverWork } = await import("../src/lib/teams/cover-store");
 const { goAway } = await import("../src/lib/teams/absence");
@@ -351,6 +352,13 @@ describe("what the AI is told on a customer's page", () => {
       text.indexOf("Eintrag 30 "),
     );
     expect(text).not.toContain("Eintrag 2 ");
+  });
+
+  it("is told no half of a character where a text is cut", () => {
+    // An emoji is two units long, and half of one is refused on the way.
+    expect(cut("Bis bald 😀", 10)).toBe("Bis bald  […]");
+    expect(cut("Bis bald 😀", 11)).toBe("Bis bald 😀");
+    expect(cut("Bis bald 😀!", 11)).toBe("Bis bald 😀 […]");
   });
 
   it("answers in plain text, also when it does not", () => {

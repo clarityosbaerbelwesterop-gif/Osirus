@@ -97,6 +97,9 @@ describe("a file for a spreadsheet", () => {
     "@SUM(A1)",
     "\t=1",
     "\r=1",
+    "\n=1",
+    "＝1+1",
+    "＠SUM(A1)",
     "'=1",
     "''-x",
   ];

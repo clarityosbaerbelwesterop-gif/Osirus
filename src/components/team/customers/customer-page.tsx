@@ -151,7 +151,11 @@ export function CustomerPage({
                   members={members}
                   absences={absences}
                   forMe
-                  about={{ customerId: customer.id, deals }}
+                  about={{
+                    customerId: customer.id,
+                    // The work goes on when a deal is won, not when it is lost.
+                    deals: deals.filter((deal) => deal.phase !== "lost"),
+                  }}
                 />
               ) : null}
             </section>
@@ -207,7 +211,7 @@ function goesAlong(
       ? `Mitgelöscht wird alles, was dazu gehört: ${along.join(", ")} und der ganze Verlauf.`
       : "Der Verlauf wird mitgelöscht.",
     tasks
-      ? `${tasks === 1 ? "Eine Aufgabe bleibt" : `${tasks} Aufgaben bleiben`} erhalten, nur ohne den Kunden.`
+      ? `${tasks === 1 ? "Eine Aufgabe bleibt" : `${tasks} Aufgaben bleiben`} erhalten, nur ohne den Kunden. Steht der Name in ihrem Text, lösch ihn dort selbst.`
       : "",
     "Das lässt sich nicht rückgängig machen.",
   ]

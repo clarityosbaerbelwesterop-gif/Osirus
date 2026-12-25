@@ -9,7 +9,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { isUuid } from "@/lib/gateway/threads";
 import { requireProductSession } from "@/lib/product/session";
 import { listAbsences } from "@/lib/teams/absence";
-import { isClosed } from "@/lib/teams/customer-types";
 import { customerDeals } from "@/lib/teams/deals";
 import { listMembers, teamOf } from "@/lib/teams/store";
 import { loadTask } from "@/lib/teams/tasks";
@@ -71,9 +70,10 @@ export default async function TeamTaskPage({ params }: Props) {
         members={members}
         absences={absences}
         task={found.task}
-        // Settled ones are no longer offered, unless the task is about one.
+        // The work goes on when a deal is won. A lost one is not offered,
+        // unless the task is about it.
         deals={deals
-          .filter((deal) => !isClosed(deal.phase) || deal.id === about?.dealId)
+          .filter((deal) => deal.phase !== "lost" || deal.id === about?.dealId)
           .map(({ id, title }) => ({ id, title }))}
         history={found.history}
       />

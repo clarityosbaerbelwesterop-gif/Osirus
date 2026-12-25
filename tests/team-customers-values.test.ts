@@ -15,6 +15,7 @@ import {
   centsOf,
   euroLabel,
   mailAddress,
+  mailLink,
   phoneLink,
   webAddress,
   webLabel,
@@ -72,6 +73,17 @@ describe("an e-mail address", () => {
     "a@b.de; c@d.de",
   ])("%s is none", (typed) => {
     expect(mailAddress(typed)).toBeNull();
+  });
+});
+
+describe("the link that writes to somebody", () => {
+  it.each([
+    ["anna.weber@muster.de", "mailto:anna.weber@muster.de"],
+    ["anna+rechnung@muster.de", "mailto:anna%2Brechnung@muster.de"],
+    // Not one receiver more than the address has.
+    ["info?bcc=x&cc=y@muster.de", "mailto:info%3Fbcc%3Dx%26cc%3Dy@muster.de"],
+  ])("%s is %s", (address, link) => {
+    expect(mailLink(address)).toBe(link);
   });
 });
 

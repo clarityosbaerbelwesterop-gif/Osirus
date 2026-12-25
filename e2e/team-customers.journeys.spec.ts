@@ -494,9 +494,15 @@ test.describe("the team's customers", () => {
     const form = page.getByRole("form", { name: "Neue Aufgabe" });
     await form.getByLabel("Titel").fill("Aufmaß nehmen");
     await form.getByLabel("Zuständig").selectOption({ label: "Adam Wegener" });
-    await form
-      .getByLabel("Vorgang (freiwillig)")
-      .selectOption({ label: "Empfang für die Praxis Lindenweg" });
+    const deal = form.getByLabel("Vorgang (freiwillig)");
+    // Winning a deal begins the work on it; a lost one brings no more.
+    await expect(deal.getByRole("option")).toHaveText([
+      "Keiner",
+      "Empfang für die Praxis Lindenweg",
+      "Besprechungstisch",
+      "Teeküche im Erdgeschoss",
+    ]);
+    await deal.selectOption({ label: "Empfang für die Praxis Lindenweg" });
     await form.getByRole("button", { name: "Aufgabe anlegen" }).click();
     await expect(page.getByText("„Aufmaß nehmen“ ist angelegt.")).toBeVisible();
     expect(asked.at(-1)!.body).toMatchObject({

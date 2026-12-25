@@ -35,7 +35,7 @@ export function DealForm({
   team,
   customerId,
   contacts,
-  deal,
+  deal: given,
   before,
   after,
   onDone,
@@ -54,6 +54,8 @@ export function DealForm({
 }) {
   const note = useTaskNote();
   const { refreshing, refresh } = useRefresh();
+  // As the form began with it: see useTexts.
+  const [deal] = useState(given);
   const { form, values, accept, changed, field } = useTexts({
     title: deal?.title ?? "",
     amount: amountText(deal?.amountCents ?? null),

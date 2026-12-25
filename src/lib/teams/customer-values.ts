@@ -50,6 +50,13 @@ export function mailAddress(text: string): string | null {
 }
 
 /**
+ * The link that writes to somebody. Encoded, because "?" and "&" would add a
+ * subject or another receiver, and an address can come from a file.
+ */
+export const mailLink = (address: string) =>
+  `mailto:${encodeURIComponent(address).replaceAll("%40", "@")}`;
+
+/**
  * What a phone dials, or null when the text is not one number: two numbers in
  * a field, or a remark, are shown as they are and not dialled.
  */
