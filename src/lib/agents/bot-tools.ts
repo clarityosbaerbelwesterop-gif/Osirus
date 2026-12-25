@@ -490,7 +490,8 @@ export type ToolDecision = {
   arguments?: Record<string, unknown>;
 };
 
-const EDITED_INPUT_CHARS = 8_000;
+/** Room for the longest input there is, a cloud agent's goal. */
+const EDITED_INPUT_CHARS = 24_000;
 
 /**
  * Decide a card. An approval is held first (`holdMs`), so the person can
@@ -528,15 +529,17 @@ export async function decideToolBundle(
       const decision = decided.get(action.id);
       if (!decision?.approve) return { ...action, status: "denied" as const };
       const edited = decision.arguments;
-      const usable =
-        edited &&
-        typeof edited === "object" &&
-        !Array.isArray(edited) &&
-        JSON.stringify(edited).length <= EDITED_INPUT_CHARS;
-      // The approval is for the input as shown; an edit is that input.
+      // The approval is for the input as shown; an edit is that input. One
+      // that cannot be used runs nothing, never the version before it.
+      if (edited && JSON.stringify(edited).length > EDITED_INPUT_CHARS)
+        return {
+          ...action,
+          status: "failed" as const,
+          error: "Deine Änderung ist zu lang. Es ist nichts ausgeführt worden.",
+        };
       return {
         ...action,
-        arguments: usable ? edited : action.arguments,
+        arguments: edited ?? action.arguments,
         status: "running" as const,
       };
     }),

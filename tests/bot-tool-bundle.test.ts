@@ -291,6 +291,38 @@ describe("deciding a bot's card", () => {
     expect(settled?.actions[0]?.arguments).toEqual(corrected);
   });
 
+  it("never falls back to the first version when a correction is long", async () => {
+    // Arrange: one that is long, and one beyond what a card may carry
+    const correct = async (length: number) => {
+      holder.calls = [];
+      const card = await pendingCard();
+      const settled = await decideToolBundle(card.identity as never, {
+        sessionId: card.sessionId,
+        messageId: card.messageId,
+        bundleId: BUNDLE_ID,
+        decisions: [
+          {
+            id: SEND.id,
+            approve: true,
+            arguments: { to: "anna@example.com", text: "x".repeat(length) },
+          },
+        ],
+      });
+      return settled!.actions[0]!;
+    };
+
+    // Act + Assert
+    expect((await correct(20_000)).status).toBe("done");
+    expect(holder.calls).toMatchObject([
+      { args: { text: "x".repeat(20_000) } },
+    ]);
+    expect(await correct(30_000)).toMatchObject({
+      status: "failed",
+      error: "Deine Änderung ist zu lang. Es ist nichts ausgeführt worden.",
+    });
+    expect(holder.calls).toEqual([]);
+  });
+
   it("refuses a correction the tool does not accept and runs nothing for it", async () => {
     // Arrange
     holder.calls = [];
