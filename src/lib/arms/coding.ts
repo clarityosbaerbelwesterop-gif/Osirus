@@ -639,15 +639,21 @@ export class CodingArm extends BaseArm {
               ]
             : []),
         ],
-        finish: (work) =>
-          finishLoopWork({
+        finish: async (work) => {
+          if (!work.unfinished && (await cloud?.forgot(session, work.answer)))
+            return {
+              kind: "repair",
+              output: "Der aktuelle Ordner ist leer: keine Datei.",
+            };
+          return finishLoopWork({
             ...work,
             context,
             armId: this.id,
             session,
             toolbox,
             delivers: Boolean(grant),
-          }),
+          });
+        },
       });
     } finally {
       await toolbox.dispose();
@@ -766,13 +772,26 @@ export class CodingArm extends BaseArm {
     context: ArmStageContext,
   ): Promise<StageOutcome> {
     const session = await this.reopen(context);
-    if (!session) return { kind: "COMPLETE", output: { workspace: "none" } };
     const cloud = await cloudAgentOf(
       context,
       await context.runtime.repository
         .getRunInput(context.work.runId)
         .catch(() => null),
     );
+    if (!session) {
+      // Its files can then only come from release.ts, after the run's end.
+      if (cloud)
+        console.warn(
+          JSON.stringify({
+            event: "cloud_agent.no_workspace",
+            runId: context.work.runId,
+            status:
+              readState<WorkspaceState | null>(context, "workspace", null)
+                ?.status ?? "none",
+          }),
+        );
+      return { kind: "COMPLETE", output: { workspace: "none" } };
+    }
     await cloud?.keep(session);
     await session.finalize();
     const state = readState<WorkspaceState | null>(context, "workspace", null);

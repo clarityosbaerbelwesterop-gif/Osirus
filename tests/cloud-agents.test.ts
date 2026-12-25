@@ -7,6 +7,7 @@ import {
 import { cloudAgentAllowance } from "../src/lib/cloud-agents/limits";
 import {
   firstSentences,
+  namedFiles,
   outcomeText,
   type EndedRun,
 } from "../src/lib/cloud-agents/outcome";
@@ -247,5 +248,21 @@ describe("what a cloud agent's end is told with", () => {
         abandoned: "Die Freigabe ist abgelaufen.",
       }),
     ).toBe("Die Freigabe ist abgelaufen.");
+  });
+});
+
+describe("the files an answer names", () => {
+  it.each([
+    ["Die Datei quadrate.csv ist fertig.", ["quadrate.csv"]],
+    [
+      "Siehe `daten/preise 1.csv` und Übersicht.xlsx.",
+      ["1.csv", "Übersicht.xlsx"],
+    ],
+    ["Bericht.md, dann noch einmal Bericht.md", ["Bericht.md"]],
+    ["Quelle: https://example.com/a/bericht.pdf", []],
+    ["Schreib an ada@firma.md oder lies www.firma.de/x.html", []],
+    ["Version 2.5 kostet 3.50 Euro, z.B. im Mai.", []],
+  ])("in %j are %j", (answer, files) => {
+    expect(namedFiles(answer)).toEqual(files);
   });
 });
