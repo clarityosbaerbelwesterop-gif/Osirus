@@ -190,7 +190,9 @@ export function LiveScreen({
   const heard = useCallback(
     (words: string, final: boolean) => {
       const now = latest.current.screen.session;
-      if (!now || now.state === "ended") return setDraft(words);
+      if (!now) return setDraft(words);
+      // The end of a "Stopp" that has been obeyed already.
+      if (now.state === "ended") return;
       const order = spokenOrder(words);
       const person = now.state === "person";
       // "Stopp" counts as soon as it is recognised.
