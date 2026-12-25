@@ -524,8 +524,7 @@ BEGIN
   -- From here on nobody else in the team writes. Sent before?
   SELECT m.id INTO written
     FROM osirus.team_messages m
-   WHERE m.author_id = person AND m.client_key = p_key
-     AND m.channel_id = p_channel;
+   WHERE m.author_id = person AND m.client_key = p_key;
   IF FOUND THEN
     RETURN QUERY SELECT 'posted'::text, written,
       (SELECT a.id FROM osirus.team_messages a WHERE a.question_id = written);

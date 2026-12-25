@@ -40,6 +40,7 @@ export function channelApi(routes: {
   changes: Module;
   search: Module;
   message: Module;
+  answer: Module;
 }) {
   const call = async <T = Answered>(
     route: Module,
@@ -117,5 +118,9 @@ export function channelApi(routes: {
       call(routes.message, "PATCH", { params: { messageId }, body: { body } }),
     remove: (messageId: string) =>
       call(routes.message, "DELETE", { params: { messageId } }),
+    stop: (messageId: string) =>
+      call(routes.answer, "DELETE", { params: { messageId } }),
+    askAgain: (messageId: string) =>
+      call(routes.answer, "POST", { params: { messageId } }),
   };
 }

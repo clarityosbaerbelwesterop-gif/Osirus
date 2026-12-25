@@ -1,5 +1,6 @@
 import { isUuid } from "@/lib/gateway/threads";
 import { guardRead, guardWrite, json } from "@/lib/product/api";
+import { startAnswers } from "@/lib/teams/answer-wake";
 import { callersTeam, workingTeam } from "@/lib/teams/api";
 import { MESSAGE_REFUSED, NO_CHANNEL, wordsOf } from "@/lib/teams/channel-api";
 import {
@@ -18,6 +19,8 @@ import { listMembers } from "@/lib/teams/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// Where no queue delivers, the AI answers in what is left of the request.
+export const maxDuration = 300;
 
 type Context = { params: Promise<{ channelId: string }> };
 
@@ -76,6 +79,7 @@ export async function POST(request: Request, { params }: Context) {
   });
   if (posted.kind !== "posted") return MESSAGE_REFUSED[posted.kind]();
   const { id, answerId } = posted;
+  if (answerId) startAnswers(userId);
   return json(
     { messages: await messagesById(userId, answerId ? [id, answerId] : [id]) },
     201,

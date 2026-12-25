@@ -90,6 +90,14 @@ export type StreamOptions = {
   maxAttemptMs?: number;
   /** Keep the cached prompt prefix an hour (Anthropic; see prompt-cache.ts). */
   promptCacheTtl?: "1h";
+  /** completeGateway only: what had come when the answer broke off. */
+  onCut?: (part: GatewayAnswer) => void;
+};
+
+export type GatewayAnswer = {
+  text: string;
+  reasoning: string;
+  usage: GatewayUsage;
 };
 
 type Delta = {
@@ -610,14 +618,21 @@ function* handleChunk(
 }
 
 /** The whole answer at once (built on the stream). */
-export async function completeGateway(options: StreamOptions) {
+export async function completeGateway(
+  options: StreamOptions,
+): Promise<GatewayAnswer> {
   let text = "";
   let reasoning = "";
   let usage: GatewayUsage = {};
-  for await (const event of streamGateway(options)) {
-    if (event.type === "text") text += event.text;
-    else if (event.type === "reasoning") reasoning += event.text;
-    else usage = { ...usage, ...event.usage };
+  try {
+    for await (const event of streamGateway(options)) {
+      if (event.type === "text") text += event.text;
+      else if (event.type === "reasoning") reasoning += event.text;
+      else usage = { ...usage, ...event.usage };
+    }
+  } catch (error) {
+    options.onCut?.({ text, reasoning, usage });
+    throw error;
   }
   return { text, reasoning, usage };
 }

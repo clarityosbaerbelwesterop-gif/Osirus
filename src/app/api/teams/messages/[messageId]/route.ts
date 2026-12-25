@@ -1,5 +1,6 @@
 import { isUuid } from "@/lib/gateway/threads";
 import { guardAction, guardWrite, json } from "@/lib/product/api";
+import { startAnswers } from "@/lib/teams/answer-wake";
 import { callersTeam, refuse, workingTeam } from "@/lib/teams/api";
 import { MESSAGE_REFUSED, NO_MESSAGE, wordsOf } from "@/lib/teams/channel-api";
 import { editMessageSchema } from "@/lib/teams/channel-input";
@@ -14,6 +15,8 @@ import { canManage } from "@/lib/teams/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// Where no queue delivers, the AI answers in what is left of the request.
+export const maxDuration = 300;
 
 type Context = { params: Promise<{ messageId: string }> };
 
@@ -53,6 +56,7 @@ export async function PATCH(request: Request, { params }: Context) {
   );
   if (edited.kind !== "edited") return MESSAGE_REFUSED[edited.kind]();
   const { answerId } = edited;
+  if (answerId) startAnswers(userId);
   return json({
     messages: await messagesById(
       userId,

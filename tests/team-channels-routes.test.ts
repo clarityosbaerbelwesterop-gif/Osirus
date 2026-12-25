@@ -35,6 +35,8 @@ const holder = vi.hoisted(() => ({
   db: null as TestDatabase | null,
   person: null as TestIdentity | null,
   statements: [] as string[],
+  /** Whose questions the AI was sent to answer. */
+  started: [] as string[],
 }));
 
 vi.mock("../src/lib/db/client", () => ({
@@ -62,6 +64,10 @@ vi.mock("../src/lib/product/session", () => ({
       : null,
 }));
 
+vi.mock("../src/lib/teams/answer-wake", () => ({
+  startAnswers: (askerId: string) => holder.started.push(askerId),
+}));
+
 const api = channelApi({
   channels: await import("../src/app/api/teams/channels/route"),
   channel: await import("../src/app/api/teams/channels/[channelId]/route"),
@@ -73,7 +79,11 @@ const api = channelApi({
   changes: await import("../src/app/api/teams/channels/changes/route"),
   search: await import("../src/app/api/teams/channels/search/route"),
   message: await import("../src/app/api/teams/messages/[messageId]/route"),
+  answer:
+    await import("../src/app/api/teams/messages/[messageId]/answer/route"),
 });
+const { claimAnswer, finishAnswer } =
+  await import("../src/lib/teams/answer-store");
 const { listNotifications } = await import("../src/lib/product/notifications");
 
 let db: TestDatabase;
@@ -87,6 +97,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   holder.person = null;
+  holder.started = [];
   // Every test starts with nothing counted against anybody.
   await db.raw("delete from osirus.request_rate_limits");
 });
@@ -222,6 +233,20 @@ describe("writing", () => {
     expect(messages.map((one) => [one.body, one.key])).toEqual([
       ["Hallo \n zusammen", null],
     ]);
+  });
+
+  it("stores a key once, also when it is sent to another channel", async () => {
+    const team = await talkingTeam("Key");
+    as(team.member);
+    const { id } = (await api.create({ name: "Nebenan" })).channel!;
+    const key = randomUUID();
+    const first = await api.post(team.general, "Hallo", { key });
+
+    const second = await api.post(id, "Hallo", { key });
+
+    expect(second.status).toBe(201);
+    expect(second.messages![0]!.id).toBe(first.messages![0]!.id);
+    expect((await api.open(id)).messages).toEqual([]);
   });
 
   it("refuses what cannot be read, and what is too long", async () => {
@@ -698,6 +723,111 @@ describe("changing and deleting messages", () => {
   });
 });
 
+describe("asking the AI", () => {
+  /** What a worker does with the person's next question. */
+  async function settle(
+    who: TestIdentity,
+    result: Parameters<typeof finishAnswer>[1],
+  ) {
+    const claim = await claimAnswer(who.userId);
+    if (claim.kind !== "claimed") throw new Error(claim.kind);
+    await finishAnswer(claim, result);
+  }
+
+  it("shows at once that an answer is on its way, and starts it", async () => {
+    const team = await talkingTeam("Ask");
+    as(team.member);
+
+    const { messages } = await api.post(team.general, "@Osirus was ist offen?");
+
+    const [question, answer] = messages!;
+    expect(question!.thread).toMatchObject({ answers: 0, working: true });
+    expect(answer).toMatchObject({
+      threadId: question!.id,
+      answer: "working",
+      authorId: team.member.userId,
+      body: "",
+    });
+    expect(holder.started).toEqual([team.member.userId]);
+    // Nobody was asked here.
+    await api.post(team.general, "Osirus ist ein Programm");
+    expect(holder.started).toHaveLength(1);
+  });
+
+  it("starts as well when a message asks only after it was changed, and only once", async () => {
+    const team = await talkingTeam("AskLater");
+    const message = await say(team.member, team.general, "Was ist offen?");
+
+    const first = await api.edit(message.id, "@Osirus was ist offen?");
+    const second = await api.edit(message.id, "@Osirus was ist noch offen?");
+
+    expect(first.messages).toHaveLength(2);
+    expect(second.messages).toHaveLength(1);
+    expect(holder.started).toEqual([team.member.userId]);
+  });
+
+  it("can be stopped by whoever asked, and by nobody else", async () => {
+    const team = await talkingTeam("StopIt");
+    as(team.member);
+    const { messages } = await api.post(team.general, "@Osirus?");
+    const answer = messages![1]!;
+
+    as(team.lead);
+    expect(await api.stop(answer.id)).toMatchObject({
+      status: 403,
+      error: "not_yours",
+    });
+    as(team.member);
+    expect(await api.stop(messages![0]!.id)).toMatchObject({ status: 404 });
+    expect((await api.stop(answer.id)).messages![0]).toMatchObject({
+      id: answer.id,
+      answer: "stopped",
+    });
+    // Twice is no mistake.
+    expect((await api.stop(answer.id)).status).toBe(200);
+  });
+
+  it("can be asked again after an answer that did not come, by the same person", async () => {
+    const team = await talkingTeam("Again");
+    as(team.member);
+    const { messages } = await api.post(team.general, "@Osirus?");
+    const answer = messages![1]!;
+    await settle(team.member, { kind: "failed" });
+    holder.started = [];
+
+    as(team.lead);
+    expect((await api.askAgain(answer.id)).status).toBe(403);
+    expect(holder.started).toEqual([]);
+    as(team.member);
+    expect((await api.askAgain(answer.id)).messages![0]!.answer).toBe(
+      "working",
+    );
+    expect(holder.started).toEqual([team.member.userId]);
+
+    // It has come meanwhile: here it is, nothing to repeat.
+    await settle(team.member, { kind: "answer", text: "Zwei Aufgaben." });
+    expect((await api.askAgain(answer.id)).messages![0]).toMatchObject({
+      answer: "done",
+      body: "Zwei Aufgaben.",
+    });
+    expect(holder.started).toHaveLength(1);
+  });
+
+  it("says so when the question is gone", async () => {
+    const team = await talkingTeam("AskGone");
+    as(team.member);
+    const { messages } = await api.post(team.general, "@Osirus?");
+    await api.remove(messages![0]!.id);
+    holder.started = [];
+
+    expect(await api.askAgain(messages![1]!.id)).toMatchObject({
+      status: 409,
+      error: "no_question",
+    });
+    expect(holder.started).toEqual([]);
+  });
+});
+
 describe("searching", () => {
   it("finds words in every channel, with the place they stand at", async () => {
     const team = await talkingTeam("Search");
@@ -748,6 +878,8 @@ describe("two teams", () => {
       await api.change(other.general, { name: "Unser" }),
       await api.edit(theirs.id, "Unser"),
       await api.remove(theirs.id),
+      await api.stop(theirs.id),
+      await api.askAgain(theirs.id),
     ]) {
       expect(answer.status).toBe(404);
       expect(JSON.stringify(answer)).not.toContain("Geheim");

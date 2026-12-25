@@ -26,7 +26,7 @@ import {
 import { onlyOwnKeysLeft, ownKeysOf } from "@/lib/byok/carry-on";
 import { isOwnProviderId, withOwnProviders } from "./providers";
 import { completeBot } from "./bot-request";
-import { type GatewayMessage } from "./stream";
+import type { GatewayAnswer, GatewayMessage } from "./stream";
 import { callCostUsd, estimateTokens, recordGatewayCall } from "./usage";
 
 // One complete answer from a bot, outside the streaming chat (group chats).
@@ -125,6 +125,11 @@ export async function botAnswer(input: {
   context?: string | null;
   surface: string;
   signal?: AbortSignal;
+  /**
+   * Whoever asked can end the answer with this. What had been written by then
+   * is charged, as in the chat; a call that ends for any other reason is not.
+   */
+  stop?: AbortSignal;
   /** Work without a session (a routine) already knows what is allowed. */
   access?: ModelAccess;
   tier?: ModelTier;
@@ -164,7 +169,11 @@ export async function botAnswer(input: {
     },
     { role: "user", content: input.content },
   ];
-  const { ceiling } = input;
+  const { ceiling, stop } = input;
+  const signal =
+    input.signal && stop
+      ? AbortSignal.any([input.signal, stop])
+      : (input.signal ?? stop);
   const chars = messages.reduce((sum, m) => sum + String(m.content).length, 0);
   const affordable = ceiling
     ? tiersFrom(tier)
@@ -179,33 +188,25 @@ export async function botAnswer(input: {
   let last = affordable.length ? "provider_error" : "over_ceiling";
   const skipped = new Set<string>();
   for (const model of affordable) {
-    if (input.signal?.aborted) break;
+    if (signal?.aborted) break;
     if (skipped.has(model.provider)) continue;
     const started = Date.now();
-    try {
-      const request = {
-        ref: model.ref,
-        messages,
-        signal: input.signal,
-        ...(ceiling ? { maxTokens: answerRoom(model, chars, ceiling) } : {}),
-      };
-      const result = await withOwnProviders(own, () =>
-        completeBot(input.identity.userId, request),
-      );
-      if (!result.text.trim())
-        throw Object.assign(new Error("empty"), { code: "empty_response" });
+    const charge = async (
+      status: "completed" | "cancelled",
+      answer: Pick<GatewayAnswer, "text" | "usage">,
+    ) => {
       const usage = {
-        inputTokens: result.usage.inputTokens ?? Math.ceil(chars / 4),
-        outputTokens: result.usage.outputTokens ?? estimateTokens(result.text),
-        cachedInputTokens: result.usage.cachedInputTokens,
-        costUsd: result.usage.costUsd,
+        inputTokens: answer.usage.inputTokens ?? Math.ceil(chars / 4),
+        outputTokens: answer.usage.outputTokens ?? estimateTokens(answer.text),
+        cachedInputTokens: answer.usage.cachedInputTokens,
+        costUsd: answer.usage.costUsd,
       };
       await recordGatewayCall({
         identity: input.identity,
         model,
         surface: input.surface,
         sessionId: input.sessionId ?? null,
-        status: "completed",
+        status,
         usage,
         latencyMs: Date.now() - started,
       }).catch(() => undefined);
@@ -215,9 +216,32 @@ export async function botAnswer(input: {
           : callCostUsd(model, usage),
         tokens: usage.inputTokens + usage.outputTokens,
       });
+    };
+    const cut: { part?: GatewayAnswer } = {};
+    try {
+      const request = {
+        ref: model.ref,
+        messages,
+        signal,
+        onCut: (part: GatewayAnswer) => {
+          cut.part = part;
+        },
+        ...(ceiling ? { maxTokens: answerRoom(model, chars, ceiling) } : {}),
+      };
+      const result = await withOwnProviders(own, () =>
+        completeBot(input.identity.userId, request),
+      );
+      if (!result.text.trim())
+        throw Object.assign(new Error("empty"), { code: "empty_response" });
+      await charge("completed", result);
       return { text: result.text, modelName: model.name };
     } catch (error) {
       last = codeOf(error);
+      if (stop?.aborted && cut.part)
+        await charge("cancelled", {
+          text: cut.part.reasoning + cut.part.text,
+          usage: cut.part.usage,
+        });
       if (last === "model_not_configured") hideModel(model.ref);
       if (failsWholeService(last, model.ref)) skipped.add(model.provider);
       if (!FALLBACK_CODES.has(last)) break;
