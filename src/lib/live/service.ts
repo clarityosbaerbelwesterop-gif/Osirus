@@ -274,6 +274,8 @@ export async function personActs(
 ): Promise<HandResult> {
   const row = await loadSession(identity, id);
   if (!row) return { ok: false, reason: "not_found" };
+  // The session may have noticed first that its computer is gone.
+  if (row.end_reason === "gone") return { ok: false, reason: "gone" };
   if (row.ended_at || row.control !== "person")
     return { ok: false, reason: "not_in_control" };
   // Before it is typed: from now on Osirus treats every page as signed in.

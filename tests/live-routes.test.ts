@@ -13,6 +13,7 @@ import {
   BROWSER,
   LiveMachines,
   openSites,
+  wakeBrowser,
   type Answer,
   type Visit,
 } from "./helpers/live-machine";
@@ -65,6 +66,7 @@ const { resetOwnKeyModelCache, saveOwnKey } =
   await import("../src/lib/byok/store");
 const { findMachine, machineName, order } =
   await import("../src/lib/live/machine");
+const { endSession } = await import("../src/lib/live/store");
 const live = await import("../src/app/api/live/route");
 const routes = {
   stream: (await import("../src/app/api/live/[sessionId]/stream/route")).POST,
@@ -419,8 +421,9 @@ describe.skipIf(!BROWSER)(
     let machines: LiveMachines;
 
     beforeAll(async () => {
+      await wakeBrowser();
       sites = await openSites(answer);
-    });
+    }, 120_000);
     afterAll(() => sites?.close());
     beforeEach(() => {
       machines = new LiveMachines(sites.port);
@@ -638,6 +641,18 @@ describe.skipIf(!BROWSER)(
       expect(response.status).toBe(410);
       const ended = await screen.until((s) => s.state === "ended");
       expect(ended.end?.reason).toBe("gone");
+    });
+
+    it("says so as well when the session has noticed it first", async () => {
+      const { id, screen } = await waitingOn("/kontakt");
+      await call("control", id, { holder: "person" });
+      await endSession(me, id, "gone");
+      await screen.until((s) => s.state === "ended");
+
+      const response = await call("input", id, { input: { do: "look" } });
+
+      expect(response.status).toBe(410);
+      expect(await response.json()).toEqual({ error: "gone" });
     });
 
     it("counts a correction from the next step on", async () => {

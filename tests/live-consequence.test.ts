@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BROWSER, LiveMachines, openSites } from "./helpers/live-machine";
+import {
+  BROWSER,
+  LiveMachines,
+  openSites,
+  wakeBrowser,
+} from "./helpers/live-machine";
 import {
   judge,
   withText,
@@ -281,6 +286,7 @@ describe.skipIf(!BROWSER)(
     let machines: LiveMachines;
     let machine: SandboxHandle;
     beforeAll(async () => {
+      await wakeBrowser();
       sites = await openSites(({ path }) => {
         const snippet = SNIPPETS[Number(path.slice(1))];
         return `<!doctype html><title>Seite</title><body>${snippet?.html ?? ""}`;
@@ -290,7 +296,7 @@ describe.skipIf(!BROWSER)(
         size: { width: 1024, height: 640 },
         lifetimeMs: 60_000,
       });
-    }, 60_000);
+    }, 120_000);
     afterAll(async () => {
       await machines?.close();
       await sites?.close();

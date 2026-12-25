@@ -12,6 +12,7 @@ import {
   BROWSER,
   LiveMachines,
   openSites,
+  wakeBrowser,
   type Answer,
   type Visit,
 } from "./helpers/live-machine";
@@ -186,6 +187,7 @@ describe.skipIf(!BROWSER)(
     let screens: AbortController[] = [];
 
     beforeAll(async () => {
+      await wakeBrowser();
       db = await createTestDatabase();
       holder.db = db;
       sites = await openSites(answer);
