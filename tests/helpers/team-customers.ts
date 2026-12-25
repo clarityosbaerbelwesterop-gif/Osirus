@@ -1,4 +1,5 @@
 import type { TestDatabase, TestIdentity } from "./pglite";
+import { storeSubscription } from "./team-hub";
 
 // Customers, contacts, deals and entries as a member writes them: every
 // statement runs as that person, behind the policies of migration 052.
@@ -152,4 +153,18 @@ export async function rowsOf(db: TestDatabase, teamId: string) {
     rows += row!.n;
   }
   return rows;
+}
+
+/** The plan is no longer paid for: the team rests, and stays readable. */
+export async function endPlan(
+  db: TestDatabase,
+  lead: TestIdentity,
+  status: "past_due" | "canceled" = "canceled",
+) {
+  const [subscription] = await db.raw<{ id: string }>(
+    `select stripe_subscription_id as id
+       from osirus.billing_subscriptions where user_id = $1`,
+    [lead.userId],
+  );
+  await storeSubscription(db, lead.userId, { id: subscription!.id, status });
 }

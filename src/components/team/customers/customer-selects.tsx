@@ -48,11 +48,13 @@ export function StateSelect({
 /** Who looks after a customer or a deal. */
 export function OwnerSelect({
   team: { me, members, absences },
+  label = "Zuständig",
   value,
   disabled,
   onChange,
 }: {
   team: Team;
+  label?: string;
   value: string | null;
   disabled?: boolean;
   onChange: (userId: string | null) => void;
@@ -60,7 +62,7 @@ export function OwnerSelect({
   const absence = absences.find((one) => one.userId === value);
   return (
     <Field
-      label="Zuständig"
+      label={label}
       hint={absence ? `Abwesend bis ${dayLabel(absence.until)}.` : undefined}
     >
       {(props) => (

@@ -25,6 +25,10 @@
   gap: var(--space-2);
 }
 
+.customer-actions {
+  justify-content: space-between;
+}
+
 .customer-search {
   position: relative;
   flex: 1 1 16rem;
@@ -472,4 +476,86 @@
 
 .task-customer .customer-finder {
   max-width: none;
+}
+
+/* Files */
+
+@media (pointer: coarse) {
+  .customer-files a {
+    display: inline-flex;
+    min-height: var(--touch-min);
+    align-items: center;
+  }
+}
+
+.file-import {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.file-name {
+  min-width: 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+.file-columns,
+.file-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What the file calls it, and what it is here. */
+.file-columns > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 16rem);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.file-columns > li > div {
+  display: grid;
+  min-width: 0;
+}
+
+.file-columns label {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-medium);
+}
+
+.file-columns .subtle {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .file-columns > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.file-problem {
+  display: grid;
+}
+
+.file-notes {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.file-customers > li {
+  display: grid;
+  gap: var(--space-0-5);
+  overflow-wrap: anywhere;
+}
+
+.file-customers .subtle {
+  font-size: var(--text-sm);
 }

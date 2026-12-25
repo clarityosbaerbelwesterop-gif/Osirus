@@ -6,6 +6,7 @@ export const CUSTOMER_SURFACES = [
   "customer",
   "customer-private",
   "customer-task",
+  "customer-files",
   "deals",
   "deals-empty",
 ] as const;

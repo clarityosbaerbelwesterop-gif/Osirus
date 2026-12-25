@@ -20,6 +20,7 @@ const SURFACES: Surface[] = [
   "connections",
   "customers",
   "customer",
+  "customer-files",
   "deals",
 ];
 

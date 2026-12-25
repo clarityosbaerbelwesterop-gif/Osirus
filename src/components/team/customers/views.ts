@@ -34,6 +34,8 @@ export const customersHref = ({ mine, state }: CustomerListView) =>
     state !== null && `stand=${STATE_WORD[state]}`,
   ]);
 
+export const FILES_HREF = "/app/team/customers/files" as Route;
+
 export const dealsHref = (mine: boolean) =>
   address("/app/team/customers/deals", [mine && "wer=meine"]);
 

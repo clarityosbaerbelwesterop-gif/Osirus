@@ -15,11 +15,12 @@ import {
   addDeal,
   addEntry,
   addTask,
+  endPlan,
   entriesOf,
   everythingOf,
   rowsOf,
 } from "./helpers/team-customers";
-import { fullTeam as paidTeam, storeSubscription } from "./helpers/team-hub";
+import { fullTeam as paidTeam } from "./helpers/team-hub";
 
 // Customers as the database guards them (migration 052), below every route
 // and screen: who reads and writes, that nothing points into another team,
@@ -37,14 +38,7 @@ afterAll(async () => {
 
 const fullTeam = (label: string, seats?: number) => paidTeam(db, label, seats);
 
-/** The team stops being paid for; everything stays readable. */
-const suspend = async (lead: TestIdentity) => {
-  const [row] = await db.raw<{ id: string }>(
-    "select stripe_subscription_id as id from osirus.billing_subscriptions where user_id = $1",
-    [lead.userId],
-  );
-  await storeSubscription(db, lead.userId, { id: row!.id, status: "past_due" });
-};
+const suspend = (lead: TestIdentity) => endPlan(db, lead, "past_due");
 
 const remove = (by: TestIdentity, table: string, id: string) =>
   db
@@ -824,14 +818,7 @@ describe("when a person or a team goes", () => {
     const other = await fullTeam("DissolveOther");
     const theirs = await addCustomer(db, other.lead, other.teamId);
     const { lead, teamId } = await loadedTeam("Dissolve");
-    const [subscription] = await db.raw<{ id: string }>(
-      "select stripe_subscription_id as id from osirus.billing_subscriptions where user_id = $1",
-      [lead.userId],
-    );
-    await storeSubscription(db, lead.userId, {
-      id: subscription!.id,
-      status: "canceled",
-    });
+    await endPlan(db, lead);
 
     expect(
       await db.queryAs(

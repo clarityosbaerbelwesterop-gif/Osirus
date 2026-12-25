@@ -7,7 +7,7 @@ import { requireProductSession } from "@/lib/product/session";
 import { listAbsences } from "@/lib/teams/absence";
 import { countCustomers, listCustomers } from "@/lib/teams/customers";
 import { listMembers, teamOf } from "@/lib/teams/store";
-import { canWork } from "@/lib/teams/types";
+import { canManage, canWork } from "@/lib/teams/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Kunden" };
@@ -38,6 +38,7 @@ export default async function CustomersPage({
         counts={{ all, mine }}
         view={view}
         mayWork={canWork(team)}
+        manages={canManage(team.me.role)}
       />
     </TeamFrame>
   );

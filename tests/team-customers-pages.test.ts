@@ -12,6 +12,7 @@ import {
   addDeal,
   addEntry,
   addTask,
+  endPlan,
 } from "./helpers/team-customers";
 import { fullTeam } from "./helpers/team-hub";
 
@@ -54,6 +55,8 @@ vi.mock("../src/components/shell/page-frame", () => ({
 
 const { default: CustomersPage } =
   await import("../src/app/app/team/customers/page");
+const { default: FilesPage } =
+  await import("../src/app/app/team/customers/files/page");
 const { default: DealsPage } =
   await import("../src/app/app/team/customers/deals/page");
 const { default: CustomerPage, generateMetadata } =
@@ -145,6 +148,39 @@ describe("the list of customers", () => {
     await expect(
       CustomerPage(at(stranger, crypto.randomUUID())),
     ).rejects.toThrow("redirect /app/team");
+  });
+});
+
+describe("customers from a file and into one", () => {
+  const files = (reader: TestIdentity) => {
+    holder.reader = reader;
+    return read(FilesPage());
+  };
+
+  it("is for lead and admins, and only they are led there", async () => {
+    const { lead, member, stranger, teamId } = await fullTeam(db, "Datei");
+    expect(await list(lead)).toContain("Aus einer Datei übernehmen");
+    expect(await list(member)).not.toContain("Datei übernehmen");
+    await addCustomer(db, member, teamId, { name: "Horn OHG" });
+    expect(await list(lead)).toContain("Import und Export");
+    expect(await list(member)).not.toContain("Import und Export");
+
+    const page = await files(lead);
+    expect(page).toContain("Datei auswählen");
+    expect(page).toContain("Kunden und Kontakte");
+    await expect(files(member)).rejects.toThrow("redirect /app/team/customers");
+    await expect(files(stranger)).rejects.toThrow("redirect /app/team");
+  });
+
+  it("still lets a resting team take its customers along", async () => {
+    const { lead, teamId } = await fullTeam(db, "Ruht");
+    await addCustomer(db, lead, teamId, { name: "Horn OHG" });
+    await endPlan(db, lead);
+
+    expect(await list(lead)).toContain("Import und Export");
+    const page = await files(lead);
+    expect(page).toContain("Kunden und Kontakte");
+    expect(page).not.toContain("Datei auswählen");
   });
 });
 

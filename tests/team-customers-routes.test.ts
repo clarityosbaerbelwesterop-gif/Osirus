@@ -13,8 +13,8 @@ import {
   type TestDatabase,
   type TestIdentity,
 } from "./helpers/pglite";
-import { entriesOf, everythingOf } from "./helpers/team-customers";
-import { fullTeam, storeSubscription } from "./helpers/team-hub";
+import { endPlan, entriesOf, everythingOf } from "./helpers/team-customers";
+import { fullTeam } from "./helpers/team-hub";
 
 // The routes for customers as the screens call them: what they answer, what
 // they keep to themselves, and that a request can never name a team. The
@@ -176,13 +176,7 @@ const NOTE = {
   happenedOn: "2026-01-05",
 };
 
-const suspend = async (lead: TestIdentity) => {
-  const [row] = await db.raw<{ id: string }>(
-    "select stripe_subscription_id as id from osirus.billing_subscriptions where user_id = $1",
-    [lead.userId],
-  );
-  await storeSubscription(db, lead.userId, { id: row!.id, status: "past_due" });
-};
+const suspend = (lead: TestIdentity) => endPlan(db, lead, "past_due");
 
 describe("who gets in", () => {
   it("nobody without a sign-in, from another site, or without a team", async () => {

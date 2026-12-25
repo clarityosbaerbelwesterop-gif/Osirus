@@ -20,10 +20,11 @@ import {
   addDeal,
   addEntry,
   addTask,
+  endPlan,
   entriesOf,
   rowsOf,
 } from "./helpers/team-customers";
-import { fullTeam, storeSubscription } from "./helpers/team-hub";
+import { fullTeam } from "./helpers/team-hub";
 
 // The AI at a customer: help at the press of a button, and what it is told
 // when it stands in for an absent member. The database and the way to the
@@ -443,15 +444,7 @@ describe("the AI's help at the press of a button", () => {
 
   it("waits while the team is not paid for", async () => {
     const { lead, member, customerId } = await hansen("Idle");
-    const [subscription] = await db.raw<{ id: string }>(
-      `select stripe_subscription_id as id
-         from osirus.billing_subscriptions where user_id = $1`,
-      [lead.userId],
-    );
-    await storeSubscription(db, lead.userId, {
-      id: subscription!.id,
-      status: "canceled",
-    });
+    await endPlan(db, lead);
 
     const said = await help(member, customerId, { kind: "summary" });
 

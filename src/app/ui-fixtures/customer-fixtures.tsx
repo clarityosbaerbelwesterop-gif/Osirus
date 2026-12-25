@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CustomerFiles } from "@/components/team/customers/customer-files";
 import { CustomerList } from "@/components/team/customers/customer-list";
 import { CustomerPage } from "@/components/team/customers/customer-page";
 import { DealBoard } from "@/components/team/customers/deal-board";
@@ -395,6 +396,7 @@ export function CustomerFixture({ surface }: { surface: CustomerSurface }) {
           }}
           view={{ mine: false, state: null }}
           mayWork
+          manages
         />,
       );
     case "customers-empty":
@@ -405,8 +407,11 @@ export function CustomerFixture({ surface }: { surface: CustomerSurface }) {
           counts={{ all: NONE, mine: NONE }}
           view={{ mine: false, state: null }}
           mayWork
+          manages
         />,
       );
+    case "customer-files":
+      return frame(<CustomerFiles team={PEOPLE} mayWork />);
     case "customer-idle":
       return frame(
         <CustomerPage

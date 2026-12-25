@@ -702,6 +702,10 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SET search_path TO 'osirus', 'pg_catalog'
+-- Otherwise the way to look a customer up is chosen at the first line and
+-- kept. Where there are none yet, any way seems as good as the next, and each
+-- of two thousand lines would go through all that were added before it.
+SET plan_cache_mode TO force_custom_plan
 AS $function$
 DECLARE
   person uuid := osirus.current_user_id();

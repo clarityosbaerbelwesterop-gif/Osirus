@@ -62,6 +62,7 @@ export const SURFACES = [
   "customer",
   "customer-private",
   "customer-task",
+  "customer-files",
   "deals",
   "deals-empty",
   "cloud-agents",

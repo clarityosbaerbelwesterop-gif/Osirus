@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Plus, Search, SearchX, X } from "lucide-react";
+import { ArrowDownUp, Building2, Plus, Search, SearchX, X } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,7 +18,7 @@ import {
   type CustomerCounts,
   type CustomerState,
 } from "@/lib/teams/customer-types";
-import { Button } from "../../ui/button";
+import { Button, ButtonLink } from "../../ui/button";
 import { EmptyState } from "../../ui/empty-state";
 import { useOpener } from "../use-opener";
 import { CustomerBar } from "./customer-bar";
@@ -30,7 +30,7 @@ import {
   useCustomerPages,
   type CustomerPage,
 } from "./use-customer-pages";
-import { customersHref, type CustomerListView } from "./views";
+import { customersHref, FILES_HREF, type CustomerListView } from "./views";
 
 const STATE_NAME: Record<CustomerState, string> = {
   lead: "Interessenten",
@@ -50,6 +50,7 @@ export function CustomerList({
   counts,
   view,
   mayWork,
+  manages,
 }: {
   team: Team;
   /** The first page, as the server has it. */
@@ -57,6 +58,8 @@ export function CustomerList({
   counts: { all: CustomerCounts; mine: CustomerCounts };
   view: CustomerListView;
   mayWork: boolean;
+  /** Lead and admins take whole lists in and out. */
+  manages: boolean;
 }) {
   const pages = useCustomerPages(view, first);
   const [adding, setAdding] = useState(false);
@@ -113,6 +116,12 @@ export function CustomerList({
             </EmptyState>
           </div>
         )}
+        {manages && mayWork && !adding ? (
+          <p className="subtle customer-files">
+            Du hast schon eine Liste?{" "}
+            <Link href={FILES_HREF}>Aus einer Datei übernehmen</Link>
+          </p>
+        ) : null}
       </Frame>
     );
 
@@ -124,7 +133,17 @@ export function CustomerList({
         to={(mine) => customersHref({ ...view, mine }) + hash}
         counts={{ all: everyone, mine: total(counts.mine) }}
       />
-      {form ?? (mayWork ? <div>{add("Neuer Kunde")}</div> : null)}
+      {form ??
+        (mayWork || manages ? (
+          <div className="row row-wrap customer-actions">
+            {mayWork ? add("Neuer Kunde") : null}
+            {manages ? (
+              <ButtonLink variant="ghost" icon={ArrowDownUp} href={FILES_HREF}>
+                Import und Export
+              </ButtonLink>
+            ) : null}
+          </div>
+        ) : null)}
       <div className="customer-find">
         <SearchField text={pages.text} onChange={pages.setText} />
         <StateFilter

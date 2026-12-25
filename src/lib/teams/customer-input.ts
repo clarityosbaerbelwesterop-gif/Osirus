@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { FILE_FIELDS } from "./customer-columns";
+import { MOST_BYTES } from "./customer-file";
 import {
   CUSTOMER_LIMITS,
   CUSTOMER_STATES,
@@ -179,6 +181,16 @@ export const entrySchema = z
     fromAi: z.boolean().default(false),
   })
   .refine((entry) => !entry.fromAi || entry.kind === "note");
+
+/** A file as it was read in the browser, and what its columns are. */
+export const importSchema = z.object({
+  /** Names this attempt: sent again, it changes nothing. */
+  key: z.uuid(),
+  text: z.string().max(MOST_BYTES),
+  columns: z.array(z.enum(FILE_FIELDS).nullable()).max(1_000),
+  state: customerFields.state.nullable(),
+  ownerId: customerFields.ownerId,
+});
 
 /** What the AI should write: a summary, or an e-mail about one thing. */
 export const helpSchema = z.discriminatedUnion("kind", [

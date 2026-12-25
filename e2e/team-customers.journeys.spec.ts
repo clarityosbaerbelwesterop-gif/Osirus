@@ -46,6 +46,12 @@ const row = (n: number, name: string) => ({
   openDeals: 0,
   openCents: 0,
 });
+/** Pick a file, as if from the dialog of the system. */
+const choose = (page: Page, name: string, buffer: Buffer) =>
+  page
+    .locator('input[type="file"]')
+    .setInputFiles({ name, mimeType: "text/csv", buffer });
+
 const page1 = { customers: [row(901, "Petersen Bau GmbH")], next: null };
 
 test.describe("the team's customers", () => {
@@ -648,6 +654,140 @@ test.describe("the team's customers", () => {
       card.getByRole("button", { name: "Zusammenfassen" }),
     ).toBeVisible();
     await expect(card.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("a list from somewhere else becomes customers, once", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    let reached = false;
+    const asked = await serveTeam(page, {
+      "POST /api/teams/customers/import": () => {
+        if (reached)
+          return {
+            status: 201,
+            json: { now: true, customers: 1, contacts: 2 },
+          };
+        reached = true;
+        return { status: 500, json: { error: "unknown" } };
+      },
+    });
+    await openSurface(page, "customer-files");
+    const text = [
+      "Firma;Ansprechpartner;Mail;Mobil;Umsatz",
+      "Petersen Bau GmbH;Uwe Petersen;uwe@petersen.example;0170 1;12",
+      "Petersen Bau GmbH;Silke Wulff;silke@petersen.example;;",
+      "Café Müller;;hallo@mueller.example;;",
+    ].join("\r\n");
+    // As an older spreadsheet program writes it.
+    await choose(page, "kunden.csv", Buffer.from(text, "latin1"));
+
+    const form = page.getByRole("form", { name: "Datei kunden.csv" });
+    await expect(
+      form.getByRole("heading", { name: "Was steht in welcher Spalte?" }),
+    ).toBeFocused();
+    await expect(form.getByLabel("Firma", { exact: true })).toHaveValue(
+      "company",
+    );
+    await expect(form.getByLabel("Umsatz")).toHaveValue("");
+    await expect(form.getByText("2 Firmen mit 2 Kontakten.")).toBeVisible();
+    await expect(form.getByText("Café Müller")).toBeVisible();
+    await form.getByLabel("Umsatz").selectOption({ label: "Notiz" });
+
+    const send = form.getByRole("button", { name: "2 Kunden übernehmen" });
+    await send.click();
+    const state = form.getByLabel("Stand der neuen Kunden");
+    await expect(state).toBeFocused();
+    await expect(
+      form.getByText("Wähl aus, was sie für euch sind."),
+    ).toBeVisible();
+    expect(asked).toEqual([]);
+    await state.selectOption({ label: "Kunde" });
+
+    await send.click();
+    await expect(form.getByRole("alert")).toContainText("nicht geklappt");
+    await send.click();
+    const done = page.getByText(
+      "Übernommen: 1 Kunde und 2 Kontakte sind neu. 1 Kunde war schon da und hat nur bekommen, was fehlte.",
+    );
+    await expect(done).toBeFocused();
+    const [first, second] = asked.map((one) => one.body);
+    expect(first).toMatchObject({
+      text,
+      columns: ["company", "contact", "contactEmail", "contactPhone", "note"],
+      state: "customer",
+      ownerId: null,
+    });
+    // The same attempt, by which the server knows it.
+    expect(second).toEqual(first);
+    expect((first as { key: string }).key).toMatch(/^[0-9a-f-]{36}$/);
+
+    await choose(page, "noch-eine.csv", Buffer.from("Firma\nHorn OHG"));
+    await expect(done).toHaveCount(0);
+    await page
+      .getByRole("form", { name: "Datei noch-eine.csv" })
+      .getByRole("button", { name: "Abbrechen" })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Datei auswählen" }),
+    ).toBeFocused();
+  });
+
+  test("a file that does not fit says which line, and nothing is sent", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "customer-files");
+
+    await choose(page, "kunden.xlsx", Buffer.from([0x50, 0x4b, 3, 4, 0, 0]));
+    await expect(page.getByText(/^Das ist keine CSV-Datei/)).toBeVisible();
+
+    await choose(
+      page,
+      "kunden.csv",
+      Buffer.from("Firma,E-Mail\nHorn OHG,info@horn.example\nKern AG,kern@"),
+    );
+    const form = page.getByRole("form", { name: "Datei kunden.csv" });
+    await expect(
+      form.getByText("Zeile 3: „kern@“ ist keine E-Mail-Adresse."),
+    ).toBeVisible();
+    await expect(form.getByRole("button", { name: /übernehmen/ })).toHaveCount(
+      0,
+    );
+
+    // Without the column there is nothing wrong any more.
+    await form.getByLabel("E-Mail").selectOption({ label: "Nicht übernehmen" });
+    await expect(
+      form.getByRole("button", { name: "2 Kunden übernehmen" }),
+    ).toBeVisible();
+    await form
+      .getByLabel("Firma", { exact: true })
+      .selectOption({ label: "Ort" });
+    await expect(form.getByRole("alert")).toContainText("Name");
+    expect(asked).toEqual([]);
+  });
+
+  test("everything about the customers can be taken along", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    await openSurface(page, "customers");
+    await expect(
+      page.getByRole("link", { name: "Import und Export" }),
+    ).toHaveAttribute("href", "/app/team/customers/files");
+
+    await openSurface(page, "customer-files");
+    const card = page.getByRole("region", { name: "Kunden als Datei laden" });
+    for (const [name, list] of [
+      ["Kunden und Kontakte", "customers"],
+      ["Vorgänge", "deals"],
+      ["Verlauf", "history"],
+    ])
+      await expect(card.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        `/api/teams/customers/export?list=${list}`,
+      );
   });
 
   test("a resting team is read, and nothing offers to change it", async ({
