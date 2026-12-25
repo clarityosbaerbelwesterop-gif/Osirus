@@ -128,7 +128,13 @@ function duration(stage: unknown, now: number) {
  * failed: other stages may have had trouble too, and got over it.
  */
 export function failureCause(
-  { run, attempts }: RunSnapshot,
+  {
+    run,
+    attempts,
+  }: {
+    run: Pick<RunSnapshot["run"], "errorCode" | "errorMessage">;
+    attempts: RunSnapshot["attempts"];
+  },
   failedStageId: string | undefined,
 ): [string | null | undefined, string | null | undefined] {
   if (run.errorCode === "budget_exhausted")
@@ -270,7 +276,7 @@ export function deriveRunView(
  * "Routed to Coding", "Selected 2 skills" read as jargon). A new event
  * type stays off the timeline until it is listed here.
  */
-const PERSON_EVENTS = new Set([
+export const PERSON_EVENTS = new Set([
   "agent.step",
   "attachments.retrieved",
   "planning",
@@ -285,7 +291,7 @@ const PERSON_EVENTS = new Set([
   "cancelled",
   "run.abandoned",
 ]);
-const PERSON_PREFIXES = ["workspace.", "sandbox.", "research.", "qa."];
+export const PERSON_PREFIXES = ["workspace.", "sandbox.", "research.", "qa."];
 
 export function shownToPerson(event: { type: string; visibility: string }) {
   if (event.visibility !== "user") return false;

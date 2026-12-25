@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { seedCloudAgent } from "./helpers/cloud-agents";
 import { createTestDatabase, type TestDatabase } from "./helpers/pglite";
 
 // The data export (Art. 15/20) against every migration: each table it names
@@ -94,6 +95,24 @@ describe("data export against the real schema", () => {
       );
     }
 
+    // A cloud agent: the goal, the files by name. Not a colleague's.
+    const mine = await seedCloudAgent(db, person, { runStatus: "completed" });
+    await seedCloudAgent(db, other, { goal: "Fremdes Ziel" });
+    await db.raw(
+      `insert into osirus.cloud_agent_files
+         (organization_id, workspace_id, user_id, cloud_agent_id, run_id, role,
+          path, media_type, bytes, content_base64)
+       values ($1, $2, $3, $4, $5, 'file', 'preise.csv', 'text/csv', 6,
+               'SW5oYWx0')`,
+      [
+        person.organizationId,
+        person.workspaceId,
+        person.userId,
+        mine.id,
+        mine.runId,
+      ],
+    );
+
     const result = await exportAccountData(person as never);
     expect(result).not.toHaveProperty("notAvailable");
     const text = JSON.stringify(result.data);
@@ -106,6 +125,16 @@ describe("data export against the real schema", () => {
       expect.objectContaining({ fact: "Mag Tee." }),
     ]);
     expect(result.data.botMemoryOff).toHaveLength(1);
+    expect(result.data.cloudAgents).toEqual([
+      expect.objectContaining({
+        goal: "Vergleiche die Preise dreier Anbieter.",
+      }),
+    ]);
+    // Up to 100 MB of files: named here, downloaded from the agent's page.
+    expect(result.data.cloudAgentFiles).toEqual([
+      expect.objectContaining({ path: "preise.csv", bytes: 6 }),
+    ]);
+    expect(text).not.toContain("SW5oYWx0");
     expect(result.data.webhooks).toHaveLength(1);
     expect(result.data.workspaceMemberships).toHaveLength(1);
   });

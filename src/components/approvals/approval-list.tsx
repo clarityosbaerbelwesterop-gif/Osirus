@@ -11,7 +11,8 @@ import { RelativeTime } from "../ui/relative-time";
 export type ApprovalListItem = {
   view: ApprovalView;
   runId: string;
-  sessionId: string | null;
+  /** The conversation it belongs to, on the page it belongs to. */
+  href: string | null;
   objective: string | null;
 };
 
@@ -30,11 +31,8 @@ export function ApprovalList({ items }: { items: ApprovalListItem[] }) {
                 <RelativeTime value={item.view.createdAt} />
               ) : null}
             </span>
-            {item.sessionId ? (
-              <Link
-                href={`/app?session=${item.sessionId}` as Route}
-                className="row"
-              >
+            {item.href ? (
+              <Link href={item.href as Route} className="row">
                 <MessageSquare size={13} aria-hidden="true" />
                 Unterhaltung öffnen
               </Link>

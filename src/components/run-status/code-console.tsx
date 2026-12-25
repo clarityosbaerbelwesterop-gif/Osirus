@@ -63,7 +63,16 @@ function Spark({ still = false }: { still?: boolean }) {
   );
 }
 
-export function CodeConsole({ view, line }: { view: RunView; line: string }) {
+export function CodeConsole({
+  view,
+  line,
+  name = "Code",
+}: {
+  view: RunView;
+  line: string;
+  /** Who is at work: Code, or a cloud agent on its own page. */
+  name?: string;
+}) {
   const now = useNow();
   const waiting = view.status === "waiting_for_approval";
   const steps = consoleSteps(
@@ -109,7 +118,7 @@ export function CodeConsole({ view, line }: { view: RunView; line: string }) {
             {headline}
           </p>
           <p className="cc-meta">
-            Code
+            {name}
             {time ? <span className="tabular"> · {time}</span> : null}
             {steps.length > 1 ? ` · ${steps.length} Aktionen` : ""}
             {todos.length ? ` · ${done} von ${todos.length} Aufgaben` : ""}
@@ -123,7 +132,7 @@ export function CodeConsole({ view, line }: { view: RunView; line: string }) {
       </div>
 
       {shown.length ? (
-        <ol className="cc-steps" aria-label="Schritte von Code">
+        <ol className="cc-steps" aria-label={`Schritte von ${name}`}>
           {hidden > 0 ? (
             <li className="cc-hidden">… {hidden} frühere Schritte</li>
           ) : null}
@@ -177,7 +186,7 @@ export function CodeConsole({ view, line }: { view: RunView; line: string }) {
       ) : null}
 
       {todos.length ? (
-        <ol className="cc-todos" aria-label="Aufgabenliste von Code">
+        <ol className="cc-todos" aria-label={`Aufgabenliste von ${name}`}>
           {todos.map((todo, index) => (
             <li key={`${index}-${todo.text}`} data-state={todo.state}>
               <span className="cc-check" aria-hidden="true">
@@ -205,7 +214,11 @@ export function CodeConsole({ view, line }: { view: RunView; line: string }) {
 }
 
 /** Before the first snapshot: the console, one honest line, nothing invented. */
-export function CodeConsoleStarting() {
+export function CodeConsoleStarting({
+  line = "Code bereitet die Arbeitsumgebung vor",
+}: {
+  line?: string;
+}) {
   return (
     <div className="live-run code-console live-run-starting" data-kind="coding">
       <div className="cc-now">
@@ -214,7 +227,7 @@ export function CodeConsoleStarting() {
           <p className="cc-headline" role="status">
             Startet
           </p>
-          <p className="cc-meta">Code bereitet die Arbeitsumgebung vor</p>
+          <p className="cc-meta">{line}</p>
         </div>
       </div>
       <span className="live-run-sheen" aria-hidden="true" />

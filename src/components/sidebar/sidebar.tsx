@@ -7,6 +7,7 @@ import {
   Gauge,
   History,
   Bot,
+  Cloud,
   Code2,
   Inbox,
   MessageSquare,
@@ -54,6 +55,7 @@ type NavItem = {
 const SURFACES: NavItem[] = [
   { href: "/app" as Route, label: "Agents", icon: MessageSquare },
   { href: "/app/coding" as Route, label: "Code", icon: Code2 },
+  { href: "/app/cloud" as Route, label: "Cloud Agents", icon: Cloud },
   { href: "/app/agents" as Route, label: "Bots", icon: Bot },
 ];
 

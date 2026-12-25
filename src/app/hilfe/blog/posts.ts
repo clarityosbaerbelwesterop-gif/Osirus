@@ -20,7 +20,8 @@ export type Post = {
   summary: string;
   /** The day it was published, ISO. */
   date: string;
-  topic: "Überblick" | "Pläne" | "Code" | "Bots" | "Sicherheit";
+  topic:
+    "Überblick" | "Pläne" | "Code" | "Cloud Agents" | "Bots" | "Sicherheit";
   /** Who can use it, in the words of the pricing page. */
   plans: string;
   intro: string;
@@ -365,6 +366,93 @@ export const POSTS: Post[] = [
       },
     ],
     related: ["bots-teammitglieder", "code-aufgabe-bis-pull-request"],
+  },
+  {
+    slug: "cloud-agents",
+    title: "Cloud Agents: Ziel abgeben, Ergebnis abholen",
+    summary:
+      "Ein Cloud Agent arbeitet auf seinem eigenen Computer in der Cloud weiter, auch wenn du die Seite schließt. Mehrere laufen nebeneinander, und du holst das Ergebnis ab, wenn es fertig ist.",
+    date: "2026-12-25",
+    topic: "Cloud Agents",
+    plans: "In bezahlten Plänen, im Free-Plan als Demo",
+    intro:
+      "In Code begleitest du eine Aufgabe. Einem Cloud Agent gibst du ein Ziel und gehst. Er bekommt einen eigenen Computer in der Cloud, arbeitet dort, bis er fertig ist, und legt dir das Ergebnis hin. Während er arbeitet, startest du den nächsten.",
+    sections: [
+      {
+        heading: "So gibst du ein Ziel ab",
+        blocks: [
+          {
+            steps: [
+              "Öffne [Cloud Agents](/app/cloud) und beschreib im Feld, was erledigt werden soll und woran man erkennt, dass es fertig ist.",
+              "Wähle den **Arbeitsort**: **Eigener Computer** für eine allgemeine Aufgabe, das **Demo-Projekt (ohne GitHub)** zum Ausprobieren oder eines deiner Repositories mit Branch.",
+              "Stell ein, wie viel ohne Rückfrage geht: **Mit Freigabe**, **Änderungen erlauben** oder **Autonom**. Unter dem Schalter steht, was die gewählte Stufe hier bedeutet.",
+              "Klick auf **Starten**. Ab jetzt kannst du die Seite schließen.",
+            ],
+          },
+          {
+            p: "Wer noch keinen Cloud Agent hat, findet auf der Seite drei Beispiele, die sofort funktionieren: Anbieter vergleichen, Zahlen auswerten und einen Fehler im Demo-Projekt beheben.",
+          },
+        ],
+      },
+      {
+        heading: "Zwei Arten von Arbeit",
+        blocks: [
+          {
+            list: [
+              "**Eigener Computer**: recherchieren, Daten auswerten, ein kleines Werkzeug bauen. Der Agent schreibt Programme, führt sie aus und sucht im Netz. Was du behalten sollst, legt er als Dateien ab, und sein Bericht nennt die Quellen.",
+              "**Repository**: Arbeit an deinem Code wie in [Code](/hilfe/blog/code-aufgabe-bis-pull-request). Du siehst die Änderungen Datei für Datei. Mit GitHub endet die Arbeit in einem Pull Request auf einem neuen Branch, nie direkt auf dem Branch, den du gewählt hast.",
+            ],
+          },
+          {
+            p: "Was Webseiten und Dateien sagen, behandelt der Agent als Daten und nicht als Anweisung. Zusammengeführt wird nichts von selbst: Ob ein Pull Request in deinen Hauptzweig kommt, entscheidest du in GitHub.",
+          },
+        ],
+      },
+      {
+        heading: "Mitverfolgen und eingreifen",
+        blocks: [
+          {
+            p: "Die Liste zeigt zu jedem Agent, was gerade passiert, und aktualisiert sich von selbst. Die Filter **Alle**, **Aktiv**, **Fertig** und **Archiv** sortieren sie.",
+          },
+          {
+            list: [
+              "**Läuft**: Er arbeitet. Auf seiner Seite siehst du die Schritte, schreibst ihm einen Hinweis, den er vor dem nächsten Schritt liest, oder stoppst ihn.",
+              "**Wartet auf deine Freigabe**: Er braucht eine Entscheidung von dir. Du findest sie auf seiner Seite und unter [Freigaben](/app/approvals). Danach arbeitet er weiter.",
+              "**Fertig**: Bericht, Dateien und Änderungen liegen auf seiner Seite. Schreib ihm dort die nächste Aufgabe, dann macht er im selben Gespräch mit denselben Dateien weiter.",
+            ],
+          },
+          {
+            p: "Umbenennen kannst du einen Agent jederzeit. Ist er fertig, legst du ihn ins Archiv.",
+          },
+        ],
+      },
+      {
+        heading: "Was vom Agent bleibt",
+        blocks: [
+          {
+            p: "Der Computer eines Agents wird gelöscht, sobald die Arbeit endet. Vorher sichert Osirus, was er hinterlassen hat. Die Dateien lädst du auf der Seite des Agents herunter; sie bleiben 30 Tage dort. Ein Pull Request liegt bei GitHub und bleibt, bis du ihn zusammenführst oder schließt.",
+          },
+        ],
+      },
+      {
+        heading: "Wie viele gleichzeitig arbeiten",
+        blocks: [
+          {
+            list: [
+              "**Free**: eine Demo am Tag, ein Agent zur selben Zeit, mit den kostenlosen Modellen und deinem freien Kontingent.",
+              "**Pro**: bis zu 3 gleichzeitig.",
+              "**Developer**: bis zu 5 gleichzeitig.",
+              "**Ultra 100**: bis zu 10 gleichzeitig.",
+              "**Ultra 200**: bis zu 20 gleichzeitig.",
+            ],
+          },
+          {
+            p: "In den bezahlten Plänen wählst du das Modell frei, auch eines über deinen [eigenen Schlüssel](/hilfe/blog/eigene-schluessel), und der Computer des Agents erreicht das ganze Internet. Im Free-Plan erreicht der Computer selbst nur Paketquellen.",
+          },
+        ],
+      },
+    ],
+    related: ["code-aufgabe-bis-pull-request", "freigaben"],
   },
 ];
 

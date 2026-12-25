@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ProductIdentity } from "@/lib/auth/bootstrap";
 import { quotaEnforced } from "@/lib/billing/enforce";
 import { serializeQuota } from "@/lib/billing/quota";
+import { COMPUTER_REPOSITORY } from "@/lib/coding/computer-project";
 import { DEMO_REPOSITORY } from "@/lib/coding/demo-project";
 import { parseCodingPermission } from "@/lib/coding/intent";
 import { env, unoRouterOnly } from "@/lib/env";
@@ -374,11 +375,13 @@ export async function startProductRun(input: {
       { status: 400 },
     );
   }
-  // The demo project needs no GitHub: there is no grant to check.
+  // The demo project and a cloud agent's own computer need no GitHub: there
+  // is no grant to check.
   if (
     surface === "coding" &&
     data.coding &&
-    data.coding.repository !== DEMO_REPOSITORY
+    data.coding.repository !== DEMO_REPOSITORY &&
+    data.coding.repository !== COMPUTER_REPOSITORY
   ) {
     const { verifyCodingSelection } = await import("@/lib/coding/grant-check");
     const verified = await verifyCodingSelection(identity, {
