@@ -482,7 +482,7 @@ export const POSTS: Post[] = [
             ],
           },
           {
-            p: "Unter dem Feld stehen Beispiele zum Anklicken, etwa eine Verbindung finden, Preise vergleichen oder Öffnungszeiten nachschlagen.",
+            p: "Unter dem Feld stehen Beispiele zum Anklicken, etwa das Wetter ansehen, Preise vergleichen oder Öffnungszeiten nachschlagen.",
           },
         ],
       },
@@ -546,7 +546,7 @@ export const POSTS: Post[] = [
             p: "In den bezahlten Plänen startest du, sooft du willst, eine Sitzung zur selben Zeit. Hast du einen [eigenen Schlüssel](/hilfe/blog/eigene-schluessel) hinterlegt, kommt er zuerst, und was über ihn läuft, zählt nicht zum Budget deines Plans.",
           },
           {
-            p: "Osirus Live bedient Webseiten. Dateien hoch- oder herunterladen und Ton oder Video abspielen kann es noch nicht, und manche Seiten lassen einen automatisch bedienten Browser nicht herein. Arbeit, die länger dauert oder ohne dich laufen soll, gibst du besser einem [Cloud Agent](/hilfe/blog/cloud-agents).",
+            p: "Osirus Live bedient Webseiten. Dateien hoch- oder herunterladen und Ton oder Video abspielen kann es noch nicht, und manche Seiten lassen einen automatisch bedienten Browser nicht herein. Solche Sperren umgeht Osirus nicht; es sucht die Antwort dann an anderer Stelle und nennt dir die Seite, die nicht erreichbar war. Arbeit, die länger dauert oder ohne dich laufen soll, gibst du besser einem [Cloud Agent](/hilfe/blog/cloud-agents).",
           },
         ],
       },

@@ -108,6 +108,26 @@ const LATER = html(
   `<form action="/kontakt" method="post"><input type="hidden" name="text" value="spät"></form>
    <button type="button" onclick="setTimeout(()=>document.forms[0].submit(),1000)">Los</button>`,
 );
+/** A frame of the page sends a form of its own as soon as it has loaded. */
+const WITH_FRAME = html(
+  "Ergebnisse",
+  `<h1>Drei Treffer</h1><iframe src="/rahmen-innen" title="Zähler" style="width:1px;height:1px;border:0"></iframe>`,
+);
+const FRAME_POSTS = html(
+  "Innen",
+  `<form action="/zaehlen" method="post"><input type="hidden" name="was" value="geladen"></form><script>document.forms[0].submit()</script>`,
+);
+/** The page itself sends a form as soon as it has loaded. */
+const SELF_POSTS = html(
+  "Sofort",
+  `<form action="/zaehlen" method="post"><input type="hidden" name="was" value="selbst"></form><script>document.forms[0].submit()</script>`,
+);
+/** A button sends its form into a frame of the page. */
+const INTO_FRAME = html(
+  "In den Rahmen",
+  `<form action="/zaehlen" method="post" target="ziel"><input type="hidden" name="was" value="klick"><button>Eintragen</button></form>
+   <iframe name="ziel" title="Ziel" style="width:200px;height:40px"></iframe>`,
+);
 const wires = { port: 0 };
 
 function answer({ host, path, method }: Visit): Answer {
@@ -155,6 +175,16 @@ function answer({ host, path, method }: Visit): Answer {
       return html("Lang", '<div style="height:3000px">Oben</div>Unten');
     case "/spaeter":
       return LATER;
+    case "/treffer":
+      return WITH_FRAME;
+    case "/rahmen-innen":
+      return FRAME_POSTS;
+    case "/sofort":
+      return SELF_POSTS;
+    case "/in-den-rahmen":
+      return INTO_FRAME;
+    case "/zaehlen":
+      return html("Gezählt", "<p>gezählt</p>");
     case "/leitung":
       return html(
         "Leitung",
@@ -382,6 +412,48 @@ describe.skipIf(!BROWSER)("a live session in a real browser", () => {
     expect(next.notes).toContain("held: form laden.example");
     expect(next.url).toBe("https://laden.example/spaeter");
     expect(visitsTo("/kontakt", "POST")).toHaveLength(before);
+  });
+
+  it("stops a frame that posts by itself, without making the person decide about it", async () => {
+    const before = visitsTo("/zaehlen", "POST").length;
+    const seen = await open("https://laden.example/treffer");
+    await new Promise((done) => setTimeout(done, 600));
+    const next = await does({ do: "look" });
+    expect(seen.held).toBeFalsy();
+    expect(next).toMatchObject({ status: "ok", title: "Ergebnisse" });
+    expect(next.notes.join(" ")).not.toContain("held");
+    expect(visitsTo("/zaehlen", "POST")).toHaveLength(before);
+  });
+
+  it("still holds a page that posts as a whole when it is opened", async () => {
+    const before = visitsTo("/zaehlen", "POST").length;
+    const seen = await does({
+      do: "open",
+      url: "https://laden.example/sofort",
+    });
+    expect(seen).toMatchObject({
+      status: "held",
+      held: { kind: "form", host: "laden.example" },
+    });
+    expect(visitsTo("/zaehlen", "POST")).toHaveLength(before);
+  });
+
+  it("holds a form that a click of Osirus sends into a frame", async () => {
+    const seen = await open("https://laden.example/in-den-rahmen");
+    const before = visitsTo("/zaehlen", "POST").length;
+    const held = await does({ do: "click", ...at(seen, "Eintragen") });
+    expect(held).toMatchObject({
+      status: "held",
+      held: { kind: "form", host: "laden.example" },
+    });
+    expect(visitsTo("/zaehlen", "POST")).toHaveLength(before);
+    const sent = await does({
+      do: "click",
+      allow: true,
+      ...at(held, "Eintragen", true),
+    });
+    expect(sent.status).toBe("ok");
+    expect(visitsTo("/zaehlen", "POST")).toHaveLength(before + 1);
   });
 
   it("answers a question of the page with no, and with yes only when told to", async () => {

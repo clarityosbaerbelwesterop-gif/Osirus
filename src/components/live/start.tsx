@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Clock, ShieldCheck, Tag, TrainFront } from "lucide-react";
+import { BookOpen, Clock, CloudSun, ShieldCheck, Tag } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -18,11 +18,14 @@ export type LiveAccess = {
   ownKey: boolean;
 };
 
+// Tasks whose pages answer a browser in the cloud (tried on a real machine,
+// 2026-12-25). Some sites turn such a browser away, the big train and
+// marketplace sites among them: an example must not end there.
 const IDEAS = [
   {
-    icon: TrainFront,
-    label: "Verbindung finden",
-    goal: "Finde die schnellste Zugverbindung von Köln nach Leipzig morgen vor 10 Uhr",
+    icon: CloudSun,
+    label: "Wetter ansehen",
+    goal: "Wie wird das Wetter am Wochenende in Leipzig?",
   },
   {
     icon: Tag,
@@ -32,7 +35,7 @@ const IDEAS = [
   {
     icon: Clock,
     label: "Öffnungszeiten",
-    goal: "Welche Bibliotheken in Hamburg haben am Samstagnachmittag offen?",
+    goal: "Wann haben die Bücherhallen in Hamburg am Samstag geöffnet?",
   },
   {
     icon: BookOpen,

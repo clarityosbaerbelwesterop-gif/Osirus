@@ -69,5 +69,5 @@ export function addressOf(typed: string): string | null {
   if (!text) return null;
   if (/^https?:\/\/\S+$/i.test(text)) return text;
   if (/^[^\s/]+\.[^\s./]{2,}(\/\S*)?$/.test(text)) return `https://${text}`;
-  return `https://duckduckgo.com/?q=${encodeURIComponent(text)}`;
+  return `https://www.bing.com/search?q=${encodeURIComponent(text)}`;
 }

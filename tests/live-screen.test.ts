@@ -279,8 +279,11 @@ describe("the hand of the person", () => {
     ["https://laden.example/a?b=1", "https://laden.example/a?b=1"],
     ["laden.example", "https://laden.example"],
     [" laden.example/a ", "https://laden.example/a"],
-    ["blaue tasse", "https://duckduckgo.com/?q=blaue%20tasse"],
-    ["javascript:alert(1)", "https://duckduckgo.com/?q=javascript%3Aalert(1)"],
+    ["blaue tasse", "https://www.bing.com/search?q=blaue%20tasse"],
+    [
+      "javascript:alert(1)",
+      "https://www.bing.com/search?q=javascript%3Aalert(1)",
+    ],
     ["  ", null],
   ])("takes %j as an address or a search", (typed, address) => {
     expect(addressOf(typed)).toBe(address);

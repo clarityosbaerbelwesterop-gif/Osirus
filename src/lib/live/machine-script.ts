@@ -137,8 +137,9 @@ async function answer(event){
   if(event.resourceType==="Media")return root.send("Fetch.failRequest",{requestId,errorReason:"Aborted"});
   if(COUNTS.includes(event.resourceType))running.set(requestId,performance.now());
   try{
-    if(holds(event)){
-      if(event.resourceType==="Document")opening.clear();
+    const hold=holds(event);
+    if(hold){
+      if(event.resourceType==="Document"&&hold!=="quiet")opening.clear();
       return await root.send("Fetch.failRequest",{requestId,errorReason:"Aborted"});
     }
     const key=(request.headers.Origin||request.headers.origin||"")+" "+request.url;
@@ -166,7 +167,15 @@ await root.send("Fetch.enable",{patterns:[{urlPattern:"*"}]});
 // no form leaves the page unless the server allowed exactly this action; and
 // while one of its clicks takes effect, neither does a change or deletion,
 // nor a request to the same site that carries what was typed on this page.
-const fresh=(by,allow=false,accept=[])=>({by,allow,accept,watch:false,sent:false,held:null,asked:null});
+//
+// A frame inside the page that posts a form of its own, with no click of
+// Osirus in effect or after the page has changed, is the page's doing (a
+// search engine's results do it on every load; measured on a real machine,
+// 2026-12-25). It is stopped like every form, but there is nothing in it for
+// the person to decide, so it is not reported as held. A frame nobody has
+// seen being put into a page counts as the page itself.
+const fresh=(by,allow=false,accept=[])=>({by,allow,accept,watch:false,landed:false,sent:false,held:null,asked:null});
+const inner=new Set();
 let turn=fresh("osirus");
 const plain=(value)=>String(value||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"");
 const site=(host)=>host.split(".").slice(-2).join(".");
@@ -183,7 +192,10 @@ function holds(event){
   turn.sent=true;
   if(turn.by!=="osirus"||turn.allow)return false;
   let kind=null;
-  if(event.resourceType==="Document")kind="form";
+  if(event.resourceType==="Document"){
+    if(inner.has(event.frameId)&&(!turn.watch||turn.landed))return "quiet";
+    kind="form";
+  }
   else if(turn.watch&&["PUT","PATCH","DELETE"].includes(method))kind="change";
   else if(turn.watch&&site(new URL(url).hostname)===site(host(page.url()))&&carriesTyped(event.request))kind="data";
   if(!kind)return false;
@@ -204,6 +216,8 @@ const TOUCHED="globalThis.osirusTouched??=new WeakSet();window.addEventListener(
 function session(tab){
   if(!sessions.has(tab))sessions.set(tab,(async()=>{
     const line=await context.newCDPSession(tab);
+    line.on("Page.frameAttached",event=>{if(event.parentFrameId){if(inner.size>4000)inner.clear();inner.add(event.frameId)}});
+    line.on("Page.frameDetached",event=>{if(event.reason!=="swap")inner.delete(event.frameId)});
     await line.send("Page.enable");
     await line.send("DOM.enable");
     await line.send("Page.addScriptToEvaluateOnNewDocument",{worldName:"osirus",runImmediately:true,source:TOUCHED});
@@ -218,7 +232,7 @@ function adopt(tab){
   const main=(request)=>request.isNavigationRequest()&&request.frame()===tab.mainFrame();
   tab.on("request",request=>{try{if(main(request))opening.add(tab)}catch{}});
   tab.on("requestfailed",request=>{try{if(main(request))opening.delete(tab)}catch{}});
-  tab.on("domcontentloaded",()=>{opening.delete(tab);typed.set(tab,[])});
+  tab.on("domcontentloaded",()=>{opening.delete(tab);typed.set(tab,[]);turn.landed=true});
   tab.on("download",download=>{opening.delete(tab);notes.push("download");void download.cancel().catch(()=>{})});
   tab.on("crash",()=>void tab.close().catch(()=>{}));
   tab.on("dialog",dialog=>{
@@ -640,7 +654,14 @@ const acts={
   async look(input){await settle(input.calm||0,0)},
   async open(input){
     if(!/^https?:\/\//i.test(input.url))return "failed";
-    try{await page.goto(input.url,{waitUntil:"domcontentloaded",timeout:16000})}catch(error){
+    // A page that sends a form while it still loads never finishes loading
+    // for the browser: what was held ends the wait, not the time limit.
+    let over=false;
+    const stopped=(async()=>{while(!over&&!turn.held)await sleep(40);return null})();
+    const gone=page.goto(input.url,{waitUntil:"domcontentloaded",timeout:16000}).then(()=>null,error=>error);
+    const error=await Promise.race([gone,stopped]);
+    over=true;
+    if(error){
       if(page)opening.delete(page);
       if(!/interrupted by another navigation|ERR_ABORTED/.test(String(error?.message)))return "unreachable";
     }
