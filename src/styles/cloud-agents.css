@@ -1,0 +1,389 @@
+/*
+ * Cloud Agents: the start box and the list of a person's agents, and the page
+ * of one. Composer, list rows, badges and the live console are the product's
+ * own; here is only what these pages add.
+ */
+
+@keyframes ca-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ca-hint {
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
+.ca-text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* A goal may be long: its box grows with it, up to a point. */
+.code-composer.ca-box .composer-input {
+  max-height: 34vh;
+  field-sizing: content;
+}
+
+/* The list page */
+
+.ca-page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.ca-page > * {
+  min-width: 0;
+}
+
+.ca-demo > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* Over the list below, where the model choice opens. */
+.ca-start {
+  position: relative;
+  z-index: var(--z-sticky);
+}
+
+.code-composer.ca-start .composer-input {
+  min-height: 92px;
+}
+
+.ca-start .mp-pop {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  transform-origin: top left;
+}
+
+.ca-started {
+  align-items: center;
+}
+
+.ca-started svg {
+  margin-top: 0;
+}
+
+.ca-page .empty-body {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: none;
+}
+
+.ca-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-example {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1-5);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  text-align: left;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.ca-example:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+}
+
+.ca-example:focus-visible {
+  border-radius: var(--radius-lg);
+}
+
+.ca-example-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.ca-agents {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ca-agents > * {
+  min-width: 0;
+}
+
+.ca-agents-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.ca-agents-head p {
+  font-size: var(--text-sm);
+}
+
+.ca-more {
+  justify-self: center;
+}
+
+/* The whole row opens the agent; its archive button stays its own. */
+.ca-row {
+  position: relative;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.ca-row:hover {
+  border-color: var(--color-border-strong);
+}
+
+.ca-row[data-status="waiting"] {
+  border-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
+}
+
+.ca-row:has(.ca-row-link:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+.ca-row-link {
+  text-decoration: none;
+}
+
+.ca-row-link:focus-visible {
+  box-shadow: none;
+}
+
+.ca-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ca-row .icon-btn {
+  position: relative;
+}
+
+.ca-row-line {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Its computer, and a light that says how it is. The word stands beside. */
+.ca-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
+}
+
+.ca-mark::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  box-sizing: content-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-surface-raised);
+  border-radius: var(--radius-full);
+  background: var(--color-text-subtle);
+}
+
+.ca-mark[data-tone="accent"]::after {
+  background: var(--color-accent-text);
+}
+
+.ca-mark[data-tone="warning"]::after {
+  background: var(--color-warning);
+}
+
+.ca-mark[data-tone="success"]::after {
+  background: var(--color-success);
+}
+
+.ca-mark[data-tone="danger"]::after {
+  background: var(--color-danger);
+}
+
+.ca-mark[data-live]::after {
+  animation: ca-breathe 1.8s ease-in-out infinite;
+}
+
+.ca-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+/* The page of one agent */
+
+.ca-agent {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.ca-agent > * {
+  min-width: 0;
+}
+
+.ca-head {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ca-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  justify-self: start;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.ca-back:hover {
+  color: var(--color-text);
+}
+
+.ca-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ca-title .page-title {
+  min-width: 0;
+  font-size: var(--text-xl);
+  letter-spacing: -0.02em;
+}
+
+.ca-title .input {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+}
+
+.ca-head-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5) var(--space-3);
+}
+
+.ca-run {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ca-run > * {
+  min-width: 0;
+}
+
+.ca-failure {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ca-outcome {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ca-outcome > * {
+  min-width: 0;
+}
+
+.ca-files {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  margin: 0 calc(var(--space-2) * -1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.ca-file:hover {
+  background: var(--color-surface-hover);
+}
+
+.ca-file > svg {
+  color: var(--color-text-subtle);
+}
+
+.ca-file-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-changes[open],
+.ca-change[open] {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ca-changes > *,
+.ca-change > * {
+  min-width: 0;
+}
+
+.disclosure.ca-change > summary {
+  width: 100%;
+  color: var(--color-text);
+  font-size: var(--text-xs);
+}
+
+.ca-change-count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.ca-change .code-view {
+  max-height: 46vh;
+}

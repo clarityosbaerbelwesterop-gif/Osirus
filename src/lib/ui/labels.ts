@@ -457,6 +457,11 @@ export function formatDuration(ms: number | null | undefined) {
   return `${hours}h ${minutes % 60}m`;
 }
 
+const days = (seconds: number) => {
+  const count = Math.round(seconds / 86_400);
+  return count === 1 ? "1 Tag" : `${count} Tagen`;
+};
+
 export function relativeTime(iso: string | null | undefined, now = Date.now()) {
   if (!iso) return null;
   const at = Date.parse(iso);
@@ -467,14 +472,14 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()) {
     if (ahead < 60) return "in unter einer Minute";
     if (ahead < 3600) return `in ${Math.round(ahead / 60)} Min.`;
     if (ahead < 86_400) return `in ${Math.round(ahead / 3600)} Std.`;
-    return `in ${Math.round(ahead / 86_400)} Tagen`;
+    return `in ${days(ahead)}`;
   }
   if (seconds < 45) return "gerade eben";
   if (seconds < 3600)
     return `vor ${Math.max(1, Math.round(seconds / 60))} Min.`;
   if (seconds < 86_400) return `vor ${Math.round(seconds / 3600)} Std.`;
-  if (seconds < 7 * 86_400) return `vor ${Math.round(seconds / 86_400)} Tagen`;
-  return new Date(at).toISOString().slice(0, 10);
+  if (seconds < 7 * 86_400) return `vor ${days(seconds)}`;
+  return new Date(at).toISOString().slice(0, 10).split("-").reverse().join(".");
 }
 
 /** German decimals: 1,5 not 1.5. */

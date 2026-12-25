@@ -279,6 +279,33 @@ function openedPullRequest(reply: PullRequestReply): OpenedPullRequest {
   };
 }
 
+/**
+ * Whether this pull request is still open and still comes from this branch.
+ * A pull request that is gone is not open; any other refusal throws, because
+ * "no" would open a second one beside it.
+ */
+export async function pullRequestIsOpen(
+  token: string,
+  pull: { url: string; branch: string },
+): Promise<boolean> {
+  const match =
+    /^(https:\/\/github\.com\/[^/]+\/[^/]+)\/pull\/(\d{1,10})$/.exec(pull.url);
+  const repository = match && parseGithubRepository(match[1]!);
+  if (!match || !repository) return false;
+  const response = await githubGet(
+    token,
+    `https://api.github.com/repos/${repository.owner}/${repository.name}/pulls/${match[2]}`,
+  );
+  if (response?.status === 404) return false;
+  if (!response?.ok)
+    throw new Error(`pull_request_not_read:${response?.status ?? "network"}`);
+  const body = (await response.json()) as {
+    state?: string;
+    head?: { ref?: string };
+  };
+  return body.state === "open" && body.head?.ref === pull.branch;
+}
+
 const GITHUB_HEADERS = {
   accept: "application/vnd.github+json",
   "x-github-api-version": "2022-11-28",

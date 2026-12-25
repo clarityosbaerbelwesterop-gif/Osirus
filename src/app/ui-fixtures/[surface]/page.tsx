@@ -15,6 +15,14 @@ import { AppShell } from "@/components/shell/app-shell";
 import { ApprovalList } from "@/components/approvals/approval-list";
 import { AutomationList } from "@/components/automations/automation-list";
 import { ConnectionsSurface } from "../connections-surface";
+import {
+  cloudAgentFixture,
+  cloudAgentsFixture,
+} from "../cloud-agents-fixtures";
+import {
+  CloudAgentsHomeSurface,
+  CloudAgentSurface,
+} from "../cloud-agents-surface";
 import { InboxView } from "@/components/inbox/inbox-view";
 import { IntelligenceLab } from "@/components/intelligence/lab";
 import { AgentBehaviorSettings } from "@/components/settings/agent-behavior";
@@ -41,6 +49,8 @@ import {
 } from "../fixtures";
 import { LiveFixture } from "../live";
 import { LiveRunsFixture } from "../live-runs";
+import { TeamFixture } from "../team-surface";
+import { isTeamSurface } from "../team-surfaces";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -836,7 +846,7 @@ export default async function FixturePage({
               items={approvalsFixture().map((item) => ({
                 view: approvalView(item.row),
                 runId: item.row.run_id,
-                sessionId: item.sessionId,
+                href: `/app/coding?session=${item.sessionId}`,
                 objective: item.objective,
               }))}
             />
@@ -880,7 +890,41 @@ export default async function FixturePage({
           </PageFrame>
         </AppShell>
       );
+    case "cloud-agents":
+    case "cloud-agents-empty":
+      return (
+        <AppShell data={shell}>
+          <CloudAgentsHomeSurface
+            view="all"
+            initial={cloudAgentsFixture(
+              surface === "cloud-agents" ? "every" : "none",
+            )}
+          />
+        </AppShell>
+      );
+    case "cloud-agent-live":
+    case "cloud-agent-done":
+    case "cloud-agent-report":
+      return (
+        <AppShell data={shell}>
+          <CloudAgentSurface
+            {...cloudAgentFixture(
+              surface === "cloud-agent-live"
+                ? "live"
+                : surface === "cloud-agent-done"
+                  ? "done"
+                  : "report",
+            )}
+          />
+        </AppShell>
+      );
     default:
+      if (isTeamSurface(surface))
+        return (
+          <AppShell data={shell}>
+            <TeamFixture surface={surface} />
+          </AppShell>
+        );
       notFound();
   }
 }

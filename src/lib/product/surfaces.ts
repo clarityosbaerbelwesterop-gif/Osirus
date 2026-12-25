@@ -59,12 +59,17 @@ export function surfacePath(surface: SessionSurface) {
   }
 }
 
-/** Where a listed conversation opens: a bot's thread in that bot's room. */
+/**
+ * Where a listed conversation opens: a bot's thread in that bot's room, a
+ * cloud agent's on its own page.
+ */
 export function sessionHref(session: {
   id: string;
   surface?: SessionSurface | null;
   botId?: string | null;
+  cloudAgentId?: string | null;
 }) {
+  if (session.cloudAgentId) return `/app/cloud/${session.cloudAgentId}`;
   if (session.surface === "bot" && session.botId)
     return `/app/agents/${session.botId}?session=${session.id}`;
   return `${surfacePath(session.surface ?? "ai")}?session=${session.id}`;

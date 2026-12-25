@@ -2,8 +2,11 @@ import {
   BILLING_CONFIG,
   callCostUsd,
   freeTierEnabled,
+  isTeamPlan,
+  largerPlan,
   type BillingConfig,
   type BillingPlan,
+  type TeamPlan,
 } from "./config";
 
 // Pure quota math. A window is rolling: what counts is the cost of the calls
@@ -166,8 +169,10 @@ export function quotaStatus(input: {
 }
 
 /**
- * The plan a subscription row grants, or the free plan / nothing when there
- * is no entitled subscription.
+ * The plan a person's own subscription row grants, or the free plan / nothing
+ * when there is no entitled subscription. A team plan is not among them: it
+ * pays for seats, and it counts for whoever sits on one, the person who pays
+ * included (entitledPlan).
  */
 export function effectivePlan(
   subscription: { plan: string | null; status: string } | null,
@@ -178,10 +183,22 @@ export function effectivePlan(
     subscription?.plan &&
     subscription.plan in config.plans &&
     subscription.plan !== "free" &&
+    !isTeamPlan(subscription.plan) &&
     config.entitledStatuses.includes(subscription.status)
   )
     return subscription.plan as BillingPlan;
   return freeTierEnabled(config, freeTierEnv) ? "free" : null;
+}
+
+/**
+ * The plan a person works on: the one of their own subscription or the one
+ * of their seat in a team, whichever gives more. The two do not add up.
+ */
+export function entitledPlan(
+  subscription: { plan: string | null; status: string } | null,
+  seat: { plan: TeamPlan } | null,
+): BillingPlan | null {
+  return largerPlan(effectivePlan(subscription), seat?.plan ?? null);
 }
 
 /** JSON shape for the UI. */

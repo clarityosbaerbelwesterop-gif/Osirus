@@ -17,6 +17,9 @@ export const ROUTINE_LIMITS: Record<
   developer: { routines: 15, hourly: true },
   ultra_100: { routines: 30, hourly: true },
   ultra_200: { routines: 60, hourly: true },
+  // Per seat: everyone in a team has routines of their own.
+  team: { routines: 10, hourly: true },
+  business: { routines: 20, hourly: true },
   owner: { routines: 60, hourly: true },
 };
 

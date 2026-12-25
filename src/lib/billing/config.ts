@@ -28,12 +28,25 @@
 // To change a budget, redo this derivation and update the table and the
 // numbers below together.
 
-export const PAID_PLANS = [
+import {
+  SEAT_PRICE_EUR,
+  TEAM_PLAN_LABEL,
+  TEAM_PLANS,
+  type TeamPlan,
+} from "./team-plans";
+
+// The plans of a company, sold per seat: prices, seat counts, the switch.
+export * from "./team-plans";
+
+/** Plans of one person. */
+export const PERSONAL_PLANS = [
   "pro",
   "developer",
   "ultra_100",
   "ultra_200",
 ] as const;
+
+export const PAID_PLANS = [...PERSONAL_PLANS, ...TEAM_PLANS] as const;
 export type PaidPlan = (typeof PAID_PLANS)[number];
 export type BillingPlan = PaidPlan | "free";
 
@@ -180,6 +193,20 @@ export const BILLING_CONFIG = {
       ...planBudgets(200),
       priceEnv: "STRIPE_PRICE_ULTRA_200",
     },
+    // Per seat. No price in the environment: the price is found at Stripe by
+    // its lookup key (stripe.ts resolvePriceId).
+    team: {
+      label: TEAM_PLAN_LABEL.team,
+      monthlyPriceEur: SEAT_PRICE_EUR.team,
+      ...planBudgets(SEAT_PRICE_EUR.team),
+      priceEnv: null,
+    },
+    business: {
+      label: TEAM_PLAN_LABEL.business,
+      monthlyPriceEur: SEAT_PRICE_EUR.business,
+      ...planBudgets(SEAT_PRICE_EUR.business),
+      priceEnv: null,
+    },
     // Users without an entitled subscription, while the free tier is on.
     // Same mechanics as the paid plans: 5h + 7-day window, wait, no top-up.
     free: {
@@ -212,6 +239,43 @@ export function isPaidPlan(value: unknown): value is PaidPlan {
     typeof value === "string" &&
     (PAID_PLANS as readonly string[]).includes(value)
   );
+}
+
+export function isTeamPlan(value: unknown): value is TeamPlan {
+  return (
+    typeof value === "string" &&
+    (TEAM_PLANS as readonly string[]).includes(value)
+  );
+}
+
+/** The paid plans from the smallest to the largest, by their price. */
+export function paidPlansByPrice(): PaidPlan[] {
+  return [...PAID_PLANS].sort(
+    (a, b) =>
+      BILLING_CONFIG.plans[a].monthlyPriceEur -
+      BILLING_CONFIG.plans[b].monthlyPriceEur,
+  );
+}
+
+/** A plan's usage measured against Pro, rounded to halves (2.5). */
+export function usageComparedToPro(plan: PaidPlan) {
+  const { plans } = BILLING_CONFIG;
+  return (
+    Math.round((plans[plan].weeklyBudgetUsd / plans.pro.weeklyBudgetUsd) * 2) /
+    2
+  );
+}
+
+/** Of two plans the one that gives more; a plan always beats none. */
+export function largerPlan(
+  a: BillingPlan | null,
+  b: BillingPlan | null,
+): BillingPlan | null {
+  if (!a || !b) return a ?? b;
+  return BILLING_CONFIG.plans[b].monthlyPriceEur >
+    BILLING_CONFIG.plans[a].monthlyPriceEur
+    ? b
+    : a;
 }
 
 /**

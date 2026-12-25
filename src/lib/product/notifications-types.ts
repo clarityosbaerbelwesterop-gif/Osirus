@@ -9,7 +9,11 @@ export type NotificationKind =
   /** A bot wrote first (its routine). */
   | "bot_message"
   /** Routines were left out because the quota is used up. */
-  | "routine_skipped";
+  | "routine_skipped"
+  /** Someone joined or left the person's team. */
+  | "team_member"
+  /** A task of the person's team concerns them. */
+  | "team_task";
 
 /**
  * Alerts about running Osirus itself (the platform's own provider credit),

@@ -25,7 +25,7 @@ const TABS: Array<{ id: Tab; label: string; empty: string }> = [
   {
     id: "completed",
     label: "Erledigt",
-    empty: "Noch keine erledigten Automationen.",
+    empty: "Noch nichts, das im Hintergrund fertig wurde.",
   },
   { id: "failed", label: "Fehlgeschlagen", empty: "Nichts fehlgeschlagen." },
   { id: "updates", label: "Neuigkeiten", empty: "Keine Neuigkeiten." },
@@ -52,12 +52,14 @@ export default async function InboxPage({
     sessionId: string | null,
     surface?: unknown,
     botId?: string | null,
+    cloudAgentId?: string | null,
   ) =>
     sessionId
       ? surfaceSessionHref({
           id: sessionId,
           surface: parseSessionSurface(surface),
           botId,
+          cloudAgentId,
         })
       : botId
         ? `/app/agents/${botId}`
@@ -73,7 +75,12 @@ export default async function InboxPage({
       title: `Freigabe: ${view.title}`,
       body: row.objective ? `Für „${row.objective}“` : view.scope,
       href:
-        sessionHref(row.session_id, row.session_surface) ?? "/app/approvals",
+        sessionHref(
+          row.session_id,
+          row.session_surface,
+          null,
+          row.cloud_agent_id,
+        ) ?? "/app/approvals",
       read: false,
       createdAt: view.createdAt ?? new Date().toISOString(),
     };
@@ -86,8 +93,14 @@ export default async function InboxPage({
     href:
       n.kind === "connector_expired"
         ? "/app/connections"
-        : (sessionHref(n.sessionId, n.sessionSurface, n.botId) ??
-          (n.automationId ? "/app/automations" : null)),
+        : n.kind === "team_member" || n.kind === "team_task"
+          ? `/app/team${n.teamTaskId ? `/tasks/${n.teamTaskId}` : ""}`
+          : (sessionHref(
+              n.sessionId,
+              n.sessionSurface,
+              n.botId,
+              n.cloudAgentId,
+            ) ?? (n.automationId ? "/app/automations" : null)),
     read: n.read,
     createdAt: n.createdAt,
   });
@@ -102,6 +115,7 @@ export default async function InboxPage({
             (n.kind === "run_blocked" ||
               n.kind === "bot_message" ||
               n.kind === "connector_expired" ||
+              n.kind === "team_task" ||
               n.kind === "cancellation_received"),
         )
         .map(toItem),
@@ -119,6 +133,8 @@ export default async function InboxPage({
           n.kind === "routine_skipped" ||
           n.kind === "connector_expired" ||
           n.kind === "approval_needed" ||
+          n.kind === "team_member" ||
+          n.kind === "team_task" ||
           n.kind === "cancellation_received",
       )
       .map(toItem),

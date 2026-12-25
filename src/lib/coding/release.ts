@@ -14,6 +14,7 @@ import type { SandboxDriver } from "../sandbox/driver";
 // the sandbox goes, its snapshots with it.
 
 type WorkspaceRow = { handle: string; driver: string };
+type SettledRow = WorkspaceRow & { run_id: string };
 
 const SETTLED = ["completed", "failed", "cancelled"];
 
@@ -43,8 +44,8 @@ export async function releaseSettledWorkspaces(input: {
   limit?: number;
 }) {
   if (!input.driver.remove) return [];
-  const rows = await querySystem<WorkspaceRow>(
-    `select w.handle, w.driver
+  const rows = await querySystem<SettledRow>(
+    `select w.handle, w.driver, w.run_id
        from osirus.coding_workspaces w
        join osirus.runs r on r.id = w.run_id
       where w.status <> 'destroyed'
@@ -54,6 +55,11 @@ export async function releaseSettledWorkspaces(input: {
       limit $3`,
     [SETTLED, input.runId ?? null, input.limit ?? 5],
   );
+  // What a cloud agent left on its computer is copied first, if its run did
+  // not come to that itself.
+  const { keepBeforeRelease } = await import("../cloud-agents/run-work");
+  for (const row of rows)
+    await keepBeforeRelease(row, input.driver).catch(() => undefined);
   const removed = await removeAll(rows, input.driver);
   if (removed.length)
     await querySystem(

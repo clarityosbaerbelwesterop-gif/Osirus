@@ -7,6 +7,11 @@ import {
   researchFixture,
   workspaceFixture,
 } from "../src/app/ui-fixtures/fixtures";
+import {
+  CLOUD_AGENT_IDS,
+  cloudAgentFixture,
+  cloudAgentsFixture,
+} from "../src/app/ui-fixtures/cloud-agents-fixtures";
 
 // Shared setup for the UI suites. The fixture surfaces render the real
 // components with deterministic data; the client calls those components make
@@ -44,6 +49,17 @@ export const SURFACES = [
   "live-approval",
   "live-control",
   "live-done",
+  "team-start",
+  "team-invitation",
+  "team-tasks",
+  "team-task",
+  "team-members",
+  "team-plan",
+  "cloud-agents",
+  "cloud-agents-empty",
+  "cloud-agent-live",
+  "cloud-agent-done",
+  "cloud-agent-report",
 ] as const;
 export type Surface = (typeof SURFACES)[number];
 
@@ -262,6 +278,15 @@ export async function mockApis(
         : json(route, { error: "not_found" }, 404);
     }
     return json(route, { ok: true });
+  });
+  await page.route("**/api/cloud-agents**", (route) => {
+    record(route);
+    const { pathname } = new URL(route.request().url());
+    if (route.request().method() !== "GET")
+      return json(route, { ok: true, id: CLOUD_AGENT_IDS.starting }, 201);
+    return pathname.endsWith("/cloud-agents")
+      ? json(route, cloudAgentsFixture("every"))
+      : json(route, { agent: cloudAgentFixture("done").initial });
   });
   await page.route("**/api/sessions/**", (route) => {
     record(route);

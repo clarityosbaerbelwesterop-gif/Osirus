@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { querySystem } from "@/lib/db/client";
 import {
   isPaidPlan,
+  isTeamPlan,
   BILLING_CONFIG,
   MODEL_SHARE_OF_NET,
   netRevenueEur,
@@ -84,6 +85,8 @@ export async function recordInvoiceFunding(
     currency: string;
     userId: string | null;
     plan: string | null;
+    /** Team plans: the seats this invoice bills for. */
+    seats?: number;
   },
   deps: FundingDeps | null,
 ): Promise<FundingOutcome> {
@@ -95,7 +98,9 @@ export async function recordInvoiceFunding(
     !invoice.id ||
     !Number.isSafeInteger(invoice.amountPaidCents) ||
     invoice.amountPaidCents >
-      BILLING_CONFIG.plans[invoice.plan].monthlyPriceEur * 100
+      BILLING_CONFIG.plans[invoice.plan].monthlyPriceEur *
+        100 *
+        (isTeamPlan(invoice.plan) ? Math.max(1, invoice.seats ?? 1) : 1)
   )
     return { recorded: false, reason: "unsupported_invoice" };
   const share = modelShareCents(invoice.amountPaidCents);

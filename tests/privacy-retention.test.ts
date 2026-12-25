@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { seedCloudAgent } from "./helpers/cloud-agents";
 import { createTestDatabase, type TestDatabase } from "./helpers/pglite";
 
 // Storage limitation (Art. 5(1)(e) GDPR) against every migration: what is
@@ -71,6 +72,24 @@ describe("retention", () => {
               ($1, $3, '\\x00'::bytea, 1, now() - interval '6 days')`,
       [owner.workspaceId, bots[0]!.id, bots[1]!.id],
     );
+    // What a cloud agent left behind goes after 30 days (migration 049).
+    const agent = await seedCloudAgent(db, owner, { runStatus: "completed" });
+    await db.raw(
+      `insert into osirus.cloud_agent_files
+         (organization_id, workspace_id, user_id, cloud_agent_id, run_id, role,
+          path, media_type, bytes, content_base64, created_at)
+       values ($1, $2, $3, $4, $5, 'file', 'alt.md', 'text/markdown', 0, '',
+               now() - interval '31 days'),
+              ($1, $2, $3, $4, $5, 'file', 'neu.md', 'text/markdown', 0, '',
+               now() - interval '29 days')`,
+      [
+        owner.organizationId,
+        owner.workspaceId,
+        owner.userId,
+        agent.id,
+        agent.runId,
+      ],
+    );
     // A cached answer lives a day (migration 036).
     await db.raw(
       `insert into osirus.answer_cache (key, workspace_id, model_ref, answer, expires_at)
@@ -95,6 +114,9 @@ describe("retention", () => {
       answerCache: 1,
       botComputerFiles: 1,
       liveSessions: 1,
+      teamInvitations: 0,
+      teamAbsences: 0,
+      cloudAgentFiles: 1,
       cancellations: 1,
     });
     const answers = await db.raw<{ answer: string }>(
@@ -120,6 +142,10 @@ describe("retention", () => {
       `select agent_id from osirus.bot_computer_files`,
     );
     expect(folders).toEqual([{ agent_id: bots[1]!.id }]);
+    const files = await db.raw<{ path: string }>(
+      `select path from osirus.cloud_agent_files`,
+    );
+    expect(files).toEqual([{ path: "neu.md" }]);
     // A second pass finds nothing left to do.
     expect(await applyRetention()).toEqual({
       rateLimitCounters: 0,
@@ -127,6 +153,9 @@ describe("retention", () => {
       answerCache: 0,
       botComputerFiles: 0,
       liveSessions: 0,
+      teamInvitations: 0,
+      teamAbsences: 0,
+      cloudAgentFiles: 0,
       cancellations: 0,
     });
     // Another person's workspace never sees the folder.

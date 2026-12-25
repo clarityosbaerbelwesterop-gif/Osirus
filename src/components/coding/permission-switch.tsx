@@ -34,6 +34,8 @@ export const PERMISSION_OPTIONS: ReadonlyArray<{
 export function PermissionSwitch(props: {
   value: CodingPermission;
   onChange: (next: CodingPermission) => void;
+  /** Other words for a position, where it lets through something else. */
+  hintFor?: (id: CodingPermission) => string;
 }) {
   return (
     <div
@@ -42,7 +44,10 @@ export function PermissionSwitch(props: {
       aria-label="Freigabe"
     >
       {PERMISSION_OPTIONS.map((option) => (
-        <label key={option.id} title={option.hint}>
+        <label
+          key={option.id}
+          title={props.hintFor?.(option.id) ?? option.hint}
+        >
           <input
             type="radio"
             name="code-permission"

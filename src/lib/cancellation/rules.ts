@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SOLD_PLANS } from "../billing/team-plans";
 
 // The cancellation page (§ 312k BGB) without I/O: what a declaration must
 // contain, when a subscription ends because of it, and the confirmation text
@@ -6,7 +7,7 @@ import { z } from "zod";
 // Stripe and e-mail around this.
 
 export const CONTRACT_LABEL = {
-  subscription: "Osirus-Abonnement (Pro, Developer oder Ultra)",
+  subscription: `Osirus-Abonnement (${SOLD_PLANS})`,
   free: "Kostenloses Osirus-Konto",
 } as const;
 

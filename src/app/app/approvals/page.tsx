@@ -10,6 +10,7 @@ import {
   type ApprovalFilter,
 } from "@/lib/product/approvals";
 import { requireProductSession } from "@/lib/product/session";
+import { parseSessionSurface, sessionHref } from "@/lib/product/surfaces";
 import { approvalView } from "@/lib/ui/approval-view";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,13 @@ export default async function ApprovalsPage({
   const items = rows.map((row) => ({
     view: approvalView(row),
     runId: row.run_id,
-    sessionId: row.session_id,
+    href: row.session_id
+      ? sessionHref({
+          id: row.session_id,
+          surface: parseSessionSurface(row.session_surface),
+          cloudAgentId: row.cloud_agent_id,
+        })
+      : null,
     objective: row.objective,
   }));
   return (

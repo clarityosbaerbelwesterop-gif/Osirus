@@ -7,6 +7,7 @@ import {
   Gauge,
   History,
   Bot,
+  Cloud,
   Code2,
   Inbox,
   MessageSquare,
@@ -22,6 +23,7 @@ import {
   Settings,
   ShieldCheck,
   Timer,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -55,8 +57,10 @@ type NavItem = {
 const SURFACES: NavItem[] = [
   { href: "/app" as Route, label: "Agents", icon: MessageSquare },
   { href: "/app/coding" as Route, label: "Code", icon: Code2 },
+  { href: "/app/cloud" as Route, label: "Cloud Agents", icon: Cloud },
   { href: "/app/agents" as Route, label: "Bots", icon: Bot },
   { href: "/app/live" as Route, label: "Live", icon: MonitorPlay },
+  { href: "/app/team" as Route, label: "Team", icon: Users },
 ];
 
 // The workspace tools sit below the history, compact, so the conversations
