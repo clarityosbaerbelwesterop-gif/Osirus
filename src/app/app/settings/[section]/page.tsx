@@ -281,7 +281,7 @@ export default async function SettingsSection({
           <Group
             id="models"
             title="Modellrollen"
-            lede="Status aus den Modellaufrufen dieses Arbeitsbereichs in den letzten 24 Stunden. Osirus wechselt nicht zu einem anderen Modell, wenn eines ausfällt."
+            lede="Status aus den Modellaufrufen dieses Arbeitsbereichs in den letzten 24 Stunden. Fällt ein Modell aus, antwortet das nächste passende."
           >
             <ModelStatusTable roles={roles} />
           </Group>
