@@ -19,6 +19,9 @@ const LIMITS: Record<string, LiveLimits> = {
   developer: { demo: false, steps: 100, minutes: 20, costUsd: 0.6 },
   ultra_100: { demo: false, steps: 160, minutes: 30, costUsd: 1.2 },
   ultra_200: { demo: false, steps: 240, minutes: 40, costUsd: 2.5 },
+  // Per seat of a team.
+  team: { demo: false, steps: 80, minutes: 15, costUsd: 0.35 },
+  business: { demo: false, steps: 120, minutes: 25, costUsd: 0.75 },
 };
 
 export function liveLimits(

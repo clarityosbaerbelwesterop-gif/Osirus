@@ -549,8 +549,16 @@ describe("the limits of a session", () => {
     expect(liveLimits("free", true)).toEqual(liveLimits("ultra_200"));
   });
 
-  it("grow with the plan", () => {
-    const plans = ["free", "pro", "developer", "ultra_100", "ultra_200"];
+  it("grow with the plan, a seat in a team among them by its price", () => {
+    const plans = [
+      "free",
+      "pro",
+      "team",
+      "developer",
+      "business",
+      "ultra_100",
+      "ultra_200",
+    ];
     const steps = plans.map((name) => liveLimits(name).steps);
     const minutes = plans.map((name) => liveLimits(name).minutes);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
