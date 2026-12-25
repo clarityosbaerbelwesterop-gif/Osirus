@@ -19,22 +19,26 @@ const iso = (value: string | Date) => new Date(value).toISOString();
 
 const HISTORY_LIMIT = 300;
 
-/** Refused by the database: no seat, or nobody of this team. */
-function refusal(error: unknown): "no_seat" | "no_member" | null {
+type Refused = { refused: "no_seat" | "no_member" | "no_customer" | "no_deal" };
+
+/** Refused by the database: no seat, or nobody and nothing of this team. */
+function refusal(error: unknown): Refused["refused"] | null {
   const { code, constraint } = (error ?? {}) as {
     code?: string;
     constraint?: string;
   };
   if (code === "42501") return "no_seat";
-  if (code === "23503" && constraint === "team_tasks_assignee_fkey")
-    return "no_member";
+  if (code !== "23503") return null;
+  if (constraint === "team_tasks_assignee_fkey") return "no_member";
+  if (constraint === "team_tasks_customer_fkey") return "no_customer";
+  if (constraint === "team_tasks_deal_fkey") return "no_deal";
   return null;
 }
 
 export async function listTasks(
   userId: string,
   teamId: string,
-  filter: { assigneeId?: string; done: boolean },
+  filter: { assigneeId?: string; customerId?: string; done: boolean },
 ): Promise<TaskView[]> {
   const rows = await queryAs<{
     id: string;
@@ -46,6 +50,7 @@ export async function listTasks(
     updated_at: string | Date;
     comments: number;
     reported: boolean;
+    customer: string | null;
   }>(
     userId,
     `select t.id, t.title, t.state, t.priority, t.due_on::text as due_on,
@@ -53,17 +58,20 @@ export async function listTasks(
             (select count(*)::int from osirus.team_task_events e
               where e.task_id = t.id and e.kind = 'comment') as comments,
             exists (select 1 from osirus.team_task_events e
-              where e.task_id = t.id and e.kind = 'report') as reported
+              where e.task_id = t.id and e.kind = 'report') as reported,
+            k.name as customer
        from osirus.team_tasks t
+       left join osirus.team_customers k on k.id = t.customer_id
       where t.team_id = $1::uuid
         and ($2::uuid is null or t.assignee_id = $2::uuid)
         and (t.state = 'done') = $3::boolean
+        and ($4::uuid is null or t.customer_id = $4::uuid)
       order by case when $3::boolean then t.updated_at end desc nulls last,
                array_position(array['urgent', 'high', 'normal', 'low'],
                               t.priority),
                t.due_on nulls last, t.created_at, t.id
       limit ${LISTED_TASKS}`,
-    [teamId, filter.assigneeId ?? null, filter.done],
+    [teamId, filter.assigneeId ?? null, filter.done, filter.customerId ?? null],
   );
   return rows.map((row) => ({
     id: row.id,
@@ -75,6 +83,7 @@ export async function listTasks(
     updatedAt: iso(row.updated_at),
     comments: row.comments,
     reported: row.reported,
+    customer: row.customer,
   }));
 }
 
@@ -109,6 +118,10 @@ export async function loadTask(
       created_at: string | Date;
       updated_at: string | Date;
       covering: boolean;
+      customer_id: string | null;
+      customer_name: string | null;
+      deal_id: string | null;
+      deal_title: string | null;
     }>(
       userId,
       `select t.id, t.title, t.detail, t.state, t.priority,
@@ -121,8 +134,12 @@ export async function loadTask(
                    and c.state in ('waiting', 'working')
                    and c.refused_at is null
                    and osirus.absence_lasts(a.until, a.ended_at)
-              ) as covering
+              ) as covering,
+              t.customer_id, k.name as customer_name, t.deal_id,
+              d.title as deal_title
          from osirus.team_tasks t
+         left join osirus.team_customers k on k.id = t.customer_id
+         left join osirus.team_deals d on d.id = t.deal_id
         where t.id = $1::uuid and t.team_id = $2::uuid`,
       [taskId, teamId],
     ),
@@ -142,6 +159,15 @@ export async function loadTask(
       createdAt: iso(row.created_at),
       updatedAt: iso(row.updated_at),
       covering: row.covering,
+      about:
+        row.customer_id !== null && row.customer_name !== null
+          ? {
+              customerId: row.customer_id,
+              customerName: row.customer_name,
+              dealId: row.deal_id,
+              dealTitle: row.deal_title,
+            }
+          : null,
     },
     history,
   };
@@ -189,19 +215,22 @@ export type TaskInput = {
   priority: TaskPriority;
   dueOn: string | null;
   assigneeId: string | null;
+  about?: { customerId: string; dealId: string | null } | null;
 };
 
 export async function createTask(
   userId: string,
   teamId: string,
   input: TaskInput,
-): Promise<{ id: string } | { refused: "no_seat" | "no_member" }> {
+): Promise<{ id: string } | Refused> {
   try {
     const [row] = await queryAs<{ id: string }>(
       userId,
       `insert into osirus.team_tasks
-         (team_id, title, detail, priority, due_on, assignee_id, created_by)
-       values ($1::uuid, $2, $3, $4, $5::date, $6::uuid, $7::uuid)
+         (team_id, title, detail, priority, due_on, assignee_id, created_by,
+          customer_id, deal_id)
+       values ($1::uuid, $2, $3, $4, $5::date, $6::uuid, $7::uuid, $8::uuid,
+               $9::uuid)
        returning id`,
       [
         teamId,
@@ -211,6 +240,8 @@ export async function createTask(
         input.dueOn,
         input.assigneeId,
         userId,
+        input.about?.customerId ?? null,
+        input.about?.dealId ?? null,
       ],
     );
     return { id: row!.id };
@@ -228,7 +259,18 @@ const COLUMN = {
   priority: "priority",
   dueOn: "due_on",
   assigneeId: "assignee_id",
+  customerId: "customer_id",
+  dealId: "deal_id",
 } as const;
+
+type Column = keyof typeof COLUMN;
+
+const CAST: Partial<Record<Column, string>> = {
+  dueOn: "::date",
+  assigneeId: "::uuid",
+  customerId: "::uuid",
+  dealId: "::uuid",
+};
 
 export type TaskChange = Partial<TaskInput & { state: TaskState }>;
 
@@ -240,14 +282,21 @@ export async function changeTask(
   userId: string,
   teamId: string,
   taskId: string,
-  change: TaskChange,
+  { about, ...change }: TaskChange,
 ): Promise<
   | { title: string; assigneeId: string | null; before: string | null }
-  | { refused: "no_seat" | "no_member" }
+  | Refused
   | null
 > {
-  const columns = Object.entries(COLUMN).filter(
-    ([key]) => change[key as keyof TaskChange] !== undefined,
+  const values: Partial<Record<Column, string | null>> = {
+    ...change,
+    ...(about !== undefined && {
+      customerId: about?.customerId ?? null,
+      dealId: about?.dealId ?? null,
+    }),
+  };
+  const columns = (Object.keys(COLUMN) as Column[]).filter(
+    (key) => values[key] !== undefined,
   );
   if (!columns.length) return null;
   try {
@@ -264,18 +313,14 @@ export async function changeTask(
        update osirus.team_tasks t
           set ${columns
             .map(
-              ([, column], index) =>
-                `${column} = $${index + 3}${column === "due_on" ? "::date" : column === "assignee_id" ? "::uuid" : ""}`,
+              (key, index) =>
+                `${COLUMN[key]} = $${index + 3}${CAST[key] ?? ""}`,
             )
             .join(", ")}
          from former
         where t.id = former.id
         returning t.title, t.assignee_id, former.assignee_id as before`,
-      [
-        taskId,
-        teamId,
-        ...columns.map(([key]) => change[key as keyof TaskChange] ?? null),
-      ],
+      [taskId, teamId, ...columns.map((key) => values[key] ?? null)],
     );
     return row
       ? {

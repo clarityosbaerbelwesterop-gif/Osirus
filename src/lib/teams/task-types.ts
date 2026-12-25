@@ -44,9 +44,23 @@ export type TaskView = {
   comments: number;
   /** The AI has written a report on it. */
   reported: boolean;
+  /** The name of the customer it is about. */
+  customer?: string | null;
 };
 
-export type TaskDetail = Omit<TaskView, "comments" | "reported"> & {
+/** The customer a task is about, and which of their deals. */
+export type TaskAbout = {
+  customerId: string;
+  customerName: string;
+  dealId: string | null;
+  dealTitle: string | null;
+};
+
+export type TaskDetail = Omit<
+  TaskView,
+  "comments" | "reported" | "customer"
+> & {
+  about?: TaskAbout | null;
   detail: string;
   createdBy: string | null;
   createdAt: string;
@@ -83,13 +97,14 @@ export type TaskEvent = {
   createdAt: string;
 };
 
-export type EditedField = "title" | "detail" | "priority" | "due";
+export type EditedField = "title" | "detail" | "priority" | "due" | "customer";
 
 const FIELD_LABEL: Record<EditedField, string> = {
   title: "Titel",
   detail: "Beschreibung",
   priority: "Priorität",
   due: "Fälligkeit",
+  customer: "die Zuordnung zum Kunden",
 };
 
 /** "a, b und c" */

@@ -68,4 +68,7 @@ export const TASK_REFUSED = {
       "no_member",
       "Diese Person ist nicht mehr in deinem Team. Wähle jemand anderen.",
     ),
+  no_customer: () =>
+    refuse(404, "not_found", "Diesen Kunden gibt es nicht mehr."),
+  no_deal: () => refuse(404, "not_found", "Diesen Vorgang gibt es nicht mehr."),
 } as const;

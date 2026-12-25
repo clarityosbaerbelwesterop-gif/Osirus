@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plainText, singleLine } from "./plain-text";
 import {
   COVERS,
   TASK_LIMITS,
@@ -8,21 +9,11 @@ import {
 
 // What the team routes accept, brought into the form it is stored in.
 
-/** Control characters Postgres refuses, or nobody typed on purpose. */
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+export { plainText };
 
 /** A name or a title: one line, single spaces. */
 export const oneLine = (min: number, max: number) =>
-  z
-    .string()
-    .transform((value) =>
-      value.replace(CONTROL, "").replace(/\s+/g, " ").trim(),
-    )
-    .pipe(z.string().min(min).max(max));
-
-/** A longer text as it is stored: its line breaks, and nothing invisible. */
-export const plainText = (value: string) =>
-  value.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
+  z.string().transform(singleLine).pipe(z.string().min(min).max(max));
 
 export const manyLines = (min: number, max: number) =>
   z.string().transform(plainText).pipe(z.string().min(min).max(max));
@@ -33,6 +24,16 @@ const taskFields = {
   priority: z.enum(TASK_PRIORITIES),
   dueOn: z.iso.date().nullable(),
   assigneeId: z.uuid().nullable(),
+  /**
+   * The customer it is about. The deal is one of theirs, so both change
+   * together: no task keeps a deal of its former customer.
+   */
+  about: z
+    .object({
+      customerId: z.uuid(),
+      dealId: z.uuid().nullable().default(null),
+    })
+    .nullable(),
 };
 
 export const createTaskSchema = z.object({
@@ -41,6 +42,7 @@ export const createTaskSchema = z.object({
   priority: taskFields.priority.default("normal"),
   dueOn: taskFields.dueOn.default(null),
   assigneeId: taskFields.assigneeId.default(null),
+  about: taskFields.about.default(null),
 });
 
 export const changeTaskSchema = z
