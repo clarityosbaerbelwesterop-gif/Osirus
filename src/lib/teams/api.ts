@@ -68,4 +68,12 @@ export const TASK_REFUSED = {
       "no_member",
       "Diese Person ist nicht mehr in deinem Team. Wähle jemand anderen.",
     ),
+  no_message: () =>
+    refuse(409, "no_message", "Diese Nachricht gibt es nicht mehr."),
+  has_task: () =>
+    refuse(
+      409,
+      "has_task",
+      "Aus dieser Nachricht gibt es schon eine Aufgabe. Sie steht gleich an der Nachricht.",
+    ),
 } as const;

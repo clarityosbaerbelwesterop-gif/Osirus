@@ -41,6 +41,8 @@ export const createTaskSchema = z.object({
   priority: taskFields.priority.default("normal"),
   dueOn: taskFields.dueOn.default(null),
   assigneeId: taskFields.assigneeId.default(null),
+  /** The message in a channel it is made from. */
+  messageId: z.uuid().nullable().default(null),
 });
 
 export const changeTaskSchema = z

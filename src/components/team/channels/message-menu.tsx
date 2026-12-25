@@ -2,35 +2,41 @@
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Menu } from "@base-ui/react/menu";
-import { MessageSquareReply, PencilLine, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { canManage } from "@/lib/teams/types";
+import {
+  ListPlus,
+  MessageSquareReply,
+  PencilLine,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
+import { useState } from "react";
 import { Button } from "../../ui/button";
 import { usePeople } from "./hub";
 import { messageId, type MessageMenuHandle, type Placed } from "./message";
+import { offersFor, type May, type Offer } from "./offers";
+
+const ITEM: Record<Offer, { icon: LucideIcon; label: string }> = {
+  thread: { icon: MessageSquareReply, label: "Im Faden antworten" },
+  task: { icon: ListPlus, label: "Aufgabe daraus machen" },
+  edit: { icon: PencilLine, label: "Bearbeiten" },
+  remove: { icon: Trash2, label: "Löschen" },
+};
 
 /** What can be done with a message: one menu for all that are on the page. */
 export function MessageMenu({
   menu,
-  writable,
-  onThread,
-  onEdit,
-  onDelete,
+  may,
+  onPick,
 }: {
   menu: MessageMenuHandle;
-  writable: boolean;
-  onThread: (id: string) => void;
-  onEdit: (at: Placed) => void;
-  onDelete: (at: Placed) => void;
+  may: May;
+  onPick: (offer: Offer, at: Placed) => void;
 }) {
   const { me } = usePeople();
   return (
     <Menu.Root handle={menu}>
-      {({ payload: at }) => {
-        if (!at) return null;
-        const { message, inThread } = at;
-        const mine = message.authorId === me.userId;
-        return (
+      {({ payload: at }) =>
+        at ? (
           <Menu.Portal>
             <Menu.Positioner
               className="menu-positioner"
@@ -38,59 +44,33 @@ export function MessageMenu({
               align="end"
             >
               <Menu.Popup className="menu channel-menu">
-                {inThread ? null : (
-                  <Item
-                    icon={<MessageSquareReply size={16} aria-hidden="true" />}
-                    onClick={() => onThread(message.id)}
-                  >
-                    {writable ? "Im Faden antworten" : "Faden öffnen"}
-                  </Item>
-                )}
-                {writable && mine && !message.answer ? (
-                  <Item
-                    icon={<PencilLine size={16} aria-hidden="true" />}
-                    onClick={() => onEdit(at)}
-                  >
-                    Bearbeiten
-                  </Item>
-                ) : null}
-                {mine || canManage(me.role) ? (
-                  <Item
-                    danger
-                    icon={<Trash2 size={16} aria-hidden="true" />}
-                    onClick={() => onDelete(at)}
-                  >
-                    Löschen
-                  </Item>
-                ) : null}
+                {offersFor(at.message, at.inThread, me, may).map((offer) => {
+                  const { icon: Icon, label } = ITEM[offer];
+                  return (
+                    <Menu.Item
+                      key={offer}
+                      className={
+                        offer === "remove"
+                          ? "menu-item tone-danger"
+                          : "menu-item"
+                      }
+                      onClick={() => onPick(offer, at)}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                      <span>
+                        {offer === "thread" && !may.write
+                          ? "Faden öffnen"
+                          : label}
+                      </span>
+                    </Menu.Item>
+                  );
+                })}
               </Menu.Popup>
             </Menu.Positioner>
           </Menu.Portal>
-        );
-      }}
+        ) : null
+      }
     </Menu.Root>
-  );
-}
-
-function Item({
-  icon,
-  danger,
-  onClick,
-  children,
-}: {
-  icon: ReactNode;
-  danger?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Menu.Item
-      className={danger ? "menu-item tone-danger" : "menu-item"}
-      onClick={onClick}
-    >
-      {icon}
-      <span>{children}</span>
-    </Menu.Item>
   );
 }
 
@@ -150,6 +130,9 @@ export function DeleteMessage({
             {mine
               ? "Der Text ist dann für alle weg. An seiner Stelle steht „Nachricht gelöscht“; Antworten im Faden bleiben."
               : "Der Text ist dann für alle weg, auch für die Person, die ihn geschrieben hat. An seiner Stelle steht „Nachricht gelöscht“; Antworten im Faden bleiben."}
+            {message?.task
+              ? " Die Aufgabe daraus bleibt auch, mit ihrem Titel und ihrer Beschreibung."
+              : null}
           </AlertDialog.Description>
           {error ? (
             <p className="field-error" role="alert">

@@ -80,6 +80,20 @@ export function TaskPage({
                 {whenLabel(task.createdAt, now)}
               </dd>
             </div>
+            {task.message ? (
+              <div>
+                <dt>Anlass</dt>
+                <dd className="wrap-anywhere">
+                  <Link
+                    href={
+                      `/app/team/channels/${task.message.channelId}?nachricht=${task.message.id}` as Route
+                    }
+                  >
+                    {`Nachricht in „${task.message.channelName}“`}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
           </dl>
           {canManage(team.me.role) || task.createdBy === me ? (
             <DeleteTask id={task.id} title={task.title} />

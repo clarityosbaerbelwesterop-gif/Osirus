@@ -287,6 +287,7 @@ describe("one task", () => {
     createdAt: "2026-12-18T10:12:00.000Z",
     updatedAt: "2026-12-18T10:12:00.000Z",
     covering: false,
+    message: null,
   };
   const entry = (patch: Partial<TaskEvent>): TaskEvent => ({
     id: "e",
@@ -339,6 +340,15 @@ describe("one task", () => {
 
     expect(html).toContain("**fett**\n&lt;b onclick=");
     expect(html).not.toContain("<b ");
+  });
+
+  it("leads back to the message it was made from", () => {
+    const message = { id: "m1", channelId: "c1", channelName: "Einkauf" };
+
+    expect(page({ task: { ...detail, message } })).toContain(
+      '<a href="/app/team/channels/c1?nachricht=m1">Nachricht in „Einkauf“</a>',
+    );
+    expect(page()).not.toContain("Anlass");
   });
 
   it("says that the AI is at work while it stands in", () => {

@@ -384,6 +384,56 @@ test.describe("one's own messages", () => {
   });
 });
 
+test.describe("a task from a message", () => {
+  test("is made in a dialog and stands at the message from then on", async ({
+    page,
+  }) => {
+    const server = await openChannel(page);
+    const message = row(page, "Wer hat den Akkuschrauber?");
+    const menu = message.getByRole("button", { name: /^Mehr zur Nachricht/ });
+    const item = page.getByRole("menuitem", { name: "Aufgabe daraus machen" });
+    await message.hover();
+    await menu.click();
+    await item.click();
+    const dialog = page.getByRole("dialog", {
+      name: "Aufgabe aus dieser Nachricht",
+    });
+    await expect(dialog.getByLabel("Titel")).toHaveValue(
+      "Wer hat den Akkuschrauber?",
+    );
+
+    await dialog.getByLabel("Zuständig").selectOption({ label: "Tarik Aydin" });
+    await dialog.getByLabel("Fällig am").fill("2099-01-05");
+    server.failing.set("POST /api/teams/tasks", {
+      status: 409,
+      json: { error: "no_member", message: "Wähle jemand anderen." },
+    });
+    await dialog.getByRole("button", { name: "Aufgabe anlegen" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Wähle jemand anderen.");
+    server.failing.clear();
+    await dialog.getByRole("button", { name: "Aufgabe anlegen" }).click();
+
+    const task = message.getByRole("link", { name: /^Aufgabe: Wer hat/ });
+    await expect(task).toContainText("Offen, Tarik Aydin");
+    await expect(dialog).toBeHidden();
+    await expect(task).toBeFocused();
+    expect(server.posts().at(-1)!.body).toEqual({
+      title: "Wer hat den Akkuschrauber?",
+      detail:
+        "Wer hat den Akkuschrauber?\nIch brauche ihn um drei im Lindenweg.",
+      assigneeId: TARIK,
+      dueOn: "2099-01-05",
+      messageId: id(1_063),
+    });
+    // One task for a message.
+    await menu.click();
+    await expect(
+      page.getByRole("menuitem", { name: "Im Faden antworten" }),
+    ).toBeVisible();
+    await expect(item).toHaveCount(0);
+  });
+});
+
 test.describe("channels", () => {
   test("a new one says who reads along, and leads into it", async ({
     page,

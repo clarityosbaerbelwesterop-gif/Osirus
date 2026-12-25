@@ -263,6 +263,8 @@ export function useRoom(initial: RoomView, isReading: () => boolean) {
     restart,
     page,
     toNews,
+    /** Messages as the server has just given them back. */
+    take,
     post,
     write,
     answer,

@@ -30,6 +30,22 @@ export function taskTitle(body: string, chars: number) {
   return shortened(first ?? "", chars);
 }
 
+/**
+ * What the description of that task says: the whole message, when there is
+ * more to it than the title. Lines and lists stay as they are.
+ */
+export function taskDetail(
+  body: string,
+  chars: { title: number; detail: number },
+) {
+  if (plainLine(body) === taskTitle(body, chars.title)) return "";
+  const text = body
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .trim();
+  return shortened(text, chars.detail);
+}
+
 /** Around a word the search has found (migration 053). */
 export const FOUND_FROM = "\uE000";
 export const FOUND_TO = "\uE001";

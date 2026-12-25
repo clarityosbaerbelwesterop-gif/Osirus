@@ -205,6 +205,24 @@ export async function serveChannels(
         },
       };
     }
+    if (rest === "tasks") {
+      const { title, assigneeId, messageId } = body as {
+        title: string;
+        assigneeId: string | null;
+        messageId: string;
+      };
+      const task = { id: id(700 + rev), title, assigneeId };
+      const known = all.find((one) => one.id === messageId)!;
+      return {
+        status: 201,
+        json: {
+          task: { id: task.id },
+          messages: [
+            server.store({ ...known, task: { ...task, state: "open" } }),
+          ],
+        },
+      };
+    }
     if (kind === "messages") {
       const known = all.find((one) => one.id === first);
       if (!known) return { status: 404, json: { error: "no_message" } };

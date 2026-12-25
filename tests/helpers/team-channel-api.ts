@@ -41,6 +41,7 @@ export function channelApi(routes: {
   search: Module;
   message: Module;
   answer: Module;
+  tasks: Module;
 }) {
   const call = async <T = Answered>(
     route: Module,
@@ -122,5 +123,10 @@ export function channelApi(routes: {
       call(routes.answer, "DELETE", { params: { messageId } }),
     askAgain: (messageId: string) =>
       call(routes.answer, "POST", { params: { messageId } }),
+    makeTask: (body: {
+      title: string;
+      messageId: string;
+      assigneeId?: string;
+    }) => call(routes.tasks, "POST", { body }),
   };
 }

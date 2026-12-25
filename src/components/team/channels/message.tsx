@@ -26,6 +26,8 @@ import { IconButton } from "../../ui/icon-button";
 import { usePeople } from "./hub";
 import { MentionField } from "./mention-field";
 import { MessageText } from "./message-text";
+import { offersFor, type May } from "./offers";
+import { TaskLine } from "./task-line";
 
 /** A message where it stands: the one above a thread is on the page twice. */
 export type Placed = { message: MessageView; inThread: boolean };
@@ -53,8 +55,7 @@ type Props = {
   /** A link led here. */
   shown?: boolean;
   editing?: boolean;
-  /** The reader can write in this channel. */
-  writable: boolean;
+  may: May;
   menu: MessageMenuHandle;
   actions: MessageActions;
 };
@@ -66,13 +67,14 @@ export const Message = memo(function Message({
   news,
   shown,
   editing,
-  writable,
+  may,
   menu,
   actions,
 }: Props) {
-  const { members, names } = usePeople();
+  const { members, names, me } = usePeople();
   const name = authorName(message, members);
   const time = clockLabel(message.createdAt);
+  const offers = editing ? [] : offersFor(message, inThread, me, may);
   return (
     <li
       id={messageId(message.id, inThread)}
@@ -119,6 +121,9 @@ export const Message = memo(function Message({
             ) : null}
           </>
         )}
+        {message.task && !message.deleted ? (
+          <TaskLine task={message.task} />
+        ) : null}
         {message.thread && !inThread ? (
           <ThreadLine
             thread={message.thread}
@@ -127,19 +132,19 @@ export const Message = memo(function Message({
           />
         ) : null}
       </div>
-      {message.deleted || editing || message.answer === "working" ? null : (
+      {offers.length ? (
         <div className="channel-tools">
-          {inThread ? null : (
+          {offers.includes("thread") ? (
             <IconButton
               className="channel-reply"
-              label={writable ? "Im Faden antworten" : "Faden öffnen"}
+              label={may.write ? "Im Faden antworten" : "Faden öffnen"}
               icon={MessageSquareReply}
               size="sm"
               // The menu beside it has the same: one stop for each message.
               tabIndex={-1}
               onClick={() => actions.openThread(message.id)}
             />
-          )}
+          ) : null}
           <MenuParts.Trigger
             handle={menu}
             payload={{ message, inThread }}
@@ -149,7 +154,7 @@ export const Message = memo(function Message({
             <Ellipsis size={16} aria-hidden="true" />
           </MenuParts.Trigger>
         </div>
-      )}
+      ) : null}
     </li>
   );
 });

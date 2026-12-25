@@ -3,6 +3,7 @@ import {
   excerpt,
   plainLine,
   shortened,
+  taskDetail,
   taskTitle,
 } from "../src/lib/teams/channel-text";
 import {
@@ -198,6 +199,16 @@ describe("a message in one line", () => {
     const long = taskTitle("Wort ".repeat(60), 160);
     expect(long.length).toBeLessThanOrEqual(160);
     expect(long.endsWith("Wort…")).toBe(true);
+  });
+
+  it("goes into the description in full when the title does not say it all", () => {
+    const chars = { title: 160, detail: 100 };
+
+    expect(taskDetail("**Angebot** nachfassen", chars)).toBe("");
+    expect(
+      taskDetail("## Angebot nachfassen\n\n- **Eiche**\n- Esche\n", chars),
+    ).toBe("Angebot nachfassen\n\n- Eiche\n- Esche");
+    expect(taskDetail("Wort ".repeat(60), chars).length).toBeLessThan(101);
   });
 
   it("is never cut inside an emoji", () => {

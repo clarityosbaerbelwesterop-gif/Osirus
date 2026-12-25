@@ -26,6 +26,7 @@ vi.mock("../src/components/shell/page-frame", () => ({
 
 const { ChannelFixture } =
   await import("../src/app/ui-fixtures/channel-fixtures");
+const { offersFor } = await import("../src/components/team/channels/offers");
 
 const html = (data: ChannelFixtureData) =>
   renderToStaticMarkup(createElement(ChannelFixture, { data }));
@@ -150,6 +151,23 @@ describe("a message says what became of it", () => {
     expect(page).toContain("Von der KI geschrieben. Prüfe Wichtiges nach.");
   });
 
+  it("shows the task made from it and how it stands, but not once it is deleted", () => {
+    const task = {
+      id: "t1",
+      title: "Lager aufräumen",
+      state: "blocked",
+      assigneeId: TARIK,
+    } as const;
+    const with_ = (patch: Partial<MessageView>) =>
+      html(talk(message(1, ADAM, 5, "Lager aufräumen", { task, ...patch })));
+
+    expect(with_({})).toContain('href="/app/team/tasks/t1"');
+    expect(words(with_({}))).toMatch(
+      /Aufgabe: Lager aufräumen Blockiert ?, Tarik Aydin/,
+    );
+    expect(with_({ body: "", deleted: true })).not.toContain("aufräumen");
+  });
+
   it("lets only whoever asked stop the AI or ask again", () => {
     const working = message(1, LEA, 1, "", { answer: "working" });
     const failed = message(1, TARIK, 1, "", { answer: "failed" });
@@ -170,6 +188,54 @@ describe("a message says what became of it", () => {
     );
 
     expect(page).toContain("Dein Kontingent ist aufgebraucht");
+  });
+});
+
+describe("what one can do with a message", () => {
+  const member = { userId: LEA, role: "member", seated: true } as const;
+  const admin = { ...member, role: "admin" } as const;
+  const may = { write: true, work: true };
+  const theirs = message(1, ADAM, 5, "Hallo");
+  const mine = message(2, LEA, 5, "Hallo");
+
+  it("depends on whose it is and on the role", () => {
+    expect(offersFor(theirs, false, member, may)).toEqual(["thread", "task"]);
+    expect(offersFor(mine, false, member, may)).toEqual([
+      "thread",
+      "task",
+      "edit",
+      "remove",
+    ]);
+    expect(offersFor(theirs, true, admin, may)).toEqual(["task", "remove"]);
+  });
+
+  it("is less in a closed channel and without a seat", () => {
+    const closed = { write: false, work: true };
+    const nothing = { write: false, work: false };
+
+    expect(offersFor(mine, false, member, closed)).toEqual([
+      "thread",
+      "task",
+      "remove",
+    ]);
+    // Nothing at all: then there is no menu either.
+    expect(offersFor(theirs, true, member, nothing)).toEqual([]);
+  });
+
+  it("makes one task of it, and none of an answer that never came", () => {
+    const task = { id: "t", title: "Da", state: "open", assigneeId: null };
+    const has = { ...theirs, task: task as MessageView["task"] };
+    const failed = message(3, ADAM, 5, "", { answer: "failed" });
+    const done = message(4, ADAM, 5, "Drei.", { answer: "done" });
+
+    expect(offersFor(has, true, member, may)).toEqual([]);
+    expect(offersFor(failed, true, member, may)).toEqual([]);
+    expect(offersFor(done, true, member, may)).toEqual(["task"]);
+    // Asked by oneself, but not one's own words to change.
+    expect(offersFor({ ...done, authorId: LEA }, true, member, may)).toEqual([
+      "task",
+      "remove",
+    ]);
   });
 });
 

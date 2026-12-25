@@ -1,5 +1,6 @@
 import { guardWrite, json } from "@/lib/product/api";
 import { TASK_REFUSED, workingTeam } from "@/lib/teams/api";
+import { messagesById } from "@/lib/teams/channel-store";
 import { createTaskSchema } from "@/lib/teams/input";
 import { taskGiven } from "@/lib/teams/task-news";
 import { createTask } from "@/lib/teams/tasks";
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   const { team } = found;
   const created = await createTask(userId, team.id, guard.body);
   if ("refused" in created) return TASK_REFUSED[created.refused]();
-  const { title, assigneeId } = guard.body;
+  const { title, assigneeId, messageId } = guard.body;
   if (assigneeId)
     await taskGiven({
       team,
@@ -30,5 +31,14 @@ export async function POST(request: Request) {
       by: userId,
       to: assigneeId,
     });
-  return json({ task: { id: created.id } }, 201);
+  return json(
+    {
+      task: { id: created.id },
+      // The message shows its task from now on.
+      ...(messageId
+        ? { messages: await messagesById(userId, [messageId]) }
+        : {}),
+    },
+    201,
+  );
 }

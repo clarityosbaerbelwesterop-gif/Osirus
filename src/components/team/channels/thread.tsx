@@ -21,6 +21,7 @@ import {
   type Placed,
 } from "./message";
 import { MessageList, type ListHandle } from "./message-list";
+import type { May } from "./offers";
 import { UnsentMessages, type UnsentActions } from "./unsent-message";
 import type { Unsent } from "./unsent";
 import type { Paging, Side } from "./use-room";
@@ -33,7 +34,7 @@ export function Thread({
   quiet,
   waiting,
   paging,
-  writable,
+  may,
   editing,
   menu,
   actions,
@@ -51,7 +52,7 @@ export function Thread({
   quiet: boolean;
   waiting: Unsent[];
   paging: Paging;
-  writable: boolean;
+  may: May;
   editing: Placed | null;
   menu: MessageMenuHandle;
   actions: MessageActions;
@@ -89,7 +90,7 @@ export function Thread({
     if (!linked || !list.current?.show(linked)) list.current?.showNews();
   }, [id, state, linked]);
 
-  const props = { inThread: true, writable, menu, actions };
+  const props = { inThread: true, may, menu, actions };
   return (
     <aside
       className="channel-thread"
@@ -184,7 +185,7 @@ export function Thread({
           ? `Antwort von ${authorName(heard, members)}, ${clockLabel(heard.createdAt)}`
           : ""}
       </p>
-      {writable && state !== "gone" ? (
+      {may.write && state !== "gone" ? (
         <Composer
           ref={field}
           place={id}

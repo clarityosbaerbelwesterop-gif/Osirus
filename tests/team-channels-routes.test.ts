@@ -81,10 +81,12 @@ const api = channelApi({
   message: await import("../src/app/api/teams/messages/[messageId]/route"),
   answer:
     await import("../src/app/api/teams/messages/[messageId]/answer/route"),
+  tasks: await import("../src/app/api/teams/tasks/route"),
 });
 const { claimAnswer, finishAnswer } =
   await import("../src/lib/teams/answer-store");
 const { listNotifications } = await import("../src/lib/product/notifications");
+const { changeTask, loadTask } = await import("../src/lib/teams/tasks");
 
 let db: TestDatabase;
 
@@ -828,6 +830,65 @@ describe("asking the AI", () => {
   });
 });
 
+describe("making a task from a message", () => {
+  it("shows the task at the message, and the message on the task", async () => {
+    const team = await talkingTeam("MakeTask");
+    const message = await say(team.lead, team.general, "Angebot nachfassen");
+
+    as(team.member);
+    const made = await api.makeTask({
+      title: "Angebot nachfassen",
+      messageId: message.id,
+      assigneeId: team.lead.userId,
+    });
+
+    const task = {
+      id: made.task!.id,
+      title: "Angebot nachfassen",
+      state: "open",
+      assigneeId: team.lead.userId,
+    };
+    expect(made.status).toBe(201);
+    expect(made.messages).toMatchObject([{ id: message.id, task }]);
+    const found = await loadTask(team.lead.userId, team.teamId, task.id);
+    expect(found!.task.message).toEqual({
+      id: message.id,
+      channelId: team.general,
+      channelName: "Allgemein",
+    });
+    expect((await listNotifications(team.lead)).map((one) => one.kind)).toEqual(
+      ["team_task"],
+    );
+
+    // Everyone who has the channel open sees how it goes on.
+    const { rev } = await clockOf(db, team.teamId);
+    await changeTask(team.lead.userId, team.teamId, task.id, { state: "done" });
+    as(team.admin);
+    expect((await api.changes(rev, team.general)).messages).toMatchObject([
+      { id: message.id, task: { ...task, state: "done" } },
+    ]);
+  });
+
+  it("makes one task of a message, and none of one that is gone", async () => {
+    const team = await talkingTeam("OneTask");
+    const kept = await say(team.member, team.general, "Lager aufräumen");
+    const gone = await say(team.member, team.general, "Doch nicht");
+    await api.remove(gone.id);
+    const make = (messageId: string) =>
+      api.makeTask({ title: "Aufräumen", messageId });
+    await make(kept.id);
+
+    expect(await make(kept.id)).toMatchObject({
+      status: 409,
+      error: "has_task",
+    });
+    expect(await make(gone.id)).toMatchObject({
+      status: 409,
+      error: "no_message",
+    });
+  });
+});
+
 describe("searching", () => {
   it("finds words in every channel, with the place they stand at", async () => {
     const team = await talkingTeam("Search");
@@ -889,6 +950,9 @@ describe("two teams", () => {
     expect(
       await api.post(own.general, "Antwort", { threadId: theirs.id }),
     ).toMatchObject({ status: 409, error: "no_thread" });
+    expect(
+      await api.makeTask({ title: "Unsere", messageId: theirs.id }),
+    ).toMatchObject({ status: 409, error: "no_message" });
     expect((await api.changes(0, other.general)).messages).toEqual([]);
     expect((await api.search("Eiche")).hits).toEqual([]);
     await api.read(other.general, 1_000);

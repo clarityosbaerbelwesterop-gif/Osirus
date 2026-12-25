@@ -19,8 +19,17 @@ const iso = (value: string | Date) => new Date(value).toISOString();
 
 const HISTORY_LIMIT = 300;
 
-/** Refused by the database: no seat, or nobody of this team. */
-function refusal(error: unknown): "no_seat" | "no_member" | null {
+type Refusal =
+  | "no_seat"
+  /** Whom it should belong to is not in this team. */
+  | "no_member"
+  /** The message it is made from is gone, or was never this team's. */
+  | "no_message"
+  /** There is a task made from this message already. */
+  | "has_task";
+
+/** Why the database refused a task, or null for any other error. */
+function refusal(error: unknown): Refusal | null {
   const { code, constraint } = (error ?? {}) as {
     code?: string;
     constraint?: string;
@@ -28,6 +37,8 @@ function refusal(error: unknown): "no_seat" | "no_member" | null {
   if (code === "42501") return "no_seat";
   if (code === "23503" && constraint === "team_tasks_assignee_fkey")
     return "no_member";
+  if (code === "23505" && constraint === "team_tasks_message_key")
+    return "has_task";
   return null;
 }
 
@@ -109,11 +120,15 @@ export async function loadTask(
       created_at: string | Date;
       updated_at: string | Date;
       covering: boolean;
+      message_id: string | null;
+      channel_id: string | null;
+      channel_name: string | null;
     }>(
       userId,
       `select t.id, t.title, t.detail, t.state, t.priority,
               t.due_on::text as due_on, t.assignee_id, t.created_by,
               t.created_at, t.updated_at,
+              m.id as message_id, c.id as channel_id, c.name as channel_name,
               exists (
                 select 1 from osirus.team_covers c
                   join osirus.team_absences a on a.id = c.absence_id
@@ -123,6 +138,8 @@ export async function loadTask(
                    and osirus.absence_lasts(a.until, a.ended_at)
               ) as covering
          from osirus.team_tasks t
+         left join osirus.team_messages m on m.id = t.message_id
+         left join osirus.team_channels c on c.id = m.channel_id
         where t.id = $1::uuid and t.team_id = $2::uuid`,
       [taskId, teamId],
     ),
@@ -142,6 +159,14 @@ export async function loadTask(
       createdAt: iso(row.created_at),
       updatedAt: iso(row.updated_at),
       covering: row.covering,
+      message:
+        row.message_id && row.channel_id
+          ? {
+              id: row.message_id,
+              channelId: row.channel_id,
+              channelName: row.channel_name!,
+            }
+          : null,
     },
     history,
   };
@@ -194,14 +219,18 @@ export type TaskInput = {
 export async function createTask(
   userId: string,
   teamId: string,
-  input: TaskInput,
-): Promise<{ id: string } | { refused: "no_seat" | "no_member" }> {
+  input: TaskInput & { messageId?: string | null },
+): Promise<{ id: string } | { refused: Refusal }> {
   try {
     const [row] = await queryAs<{ id: string }>(
       userId,
       `insert into osirus.team_tasks
-         (team_id, title, detail, priority, due_on, assignee_id, created_by)
-       values ($1::uuid, $2, $3, $4, $5::date, $6::uuid, $7::uuid)
+         (team_id, title, detail, priority, due_on, assignee_id, created_by,
+          message_id)
+       select $1::uuid, $2, $3, $4, $5::date, $6::uuid, $7::uuid, $8::uuid
+        where $8::uuid is null
+           or exists (select 1 from osirus.team_messages m
+                       where m.id = $8::uuid and m.deleted_at is null)
        returning id`,
       [
         teamId,
@@ -211,9 +240,10 @@ export async function createTask(
         input.dueOn,
         input.assigneeId,
         userId,
+        input.messageId ?? null,
       ],
     );
-    return { id: row!.id };
+    return row ? { id: row.id } : { refused: "no_message" };
   } catch (error) {
     const refused = refusal(error);
     if (!refused) throw error;
@@ -243,7 +273,7 @@ export async function changeTask(
   change: TaskChange,
 ): Promise<
   | { title: string; assigneeId: string | null; before: string | null }
-  | { refused: "no_seat" | "no_member" }
+  | { refused: Refusal }
   | null
 > {
   const columns = Object.entries(COLUMN).filter(

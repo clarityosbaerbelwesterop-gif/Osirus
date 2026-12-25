@@ -52,6 +52,8 @@ export type TaskDetail = Omit<TaskView, "comments" | "reported"> & {
   createdAt: string;
   /** The AI stands in for the absent assignee and has not finished yet. */
   covering: boolean;
+  /** The message in a channel it was made from. */
+  message: { id: string; channelId: string; channelName: string } | null;
 };
 
 export type TaskEventKind =

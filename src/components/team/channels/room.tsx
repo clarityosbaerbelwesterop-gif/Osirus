@@ -21,6 +21,7 @@ import { EmptyState } from "../../ui/empty-state";
 import { Composer } from "./composer";
 import { firstNew, fromOthers, newFurtherUp, rowsOf } from "./flow";
 import { useHub, usePeople } from "./hub";
+import { MakeTask } from "./make-task";
 import type { FieldHandle } from "./mention-field";
 import {
   Message,
@@ -30,6 +31,7 @@ import {
 } from "./message";
 import { MessageList, type ListHandle } from "./message-list";
 import { DeleteMessage, MessageMenu } from "./message-menu";
+import type { May, Offer } from "./offers";
 import { RoomHeader } from "./room-header";
 import { ReadOnly, RoomBar } from "./room-notes";
 import { Thread } from "./thread";
@@ -59,7 +61,9 @@ export function ChannelRoom({
   const { members, me } = usePeople();
   // The list may be older than a channel that somebody just made.
   const channel = channels.find((one) => one.id === given.id) ?? given;
-  const writable = canWork(team) && !channel.archived && over === null;
+  const work = canWork(team) && over === null;
+  const writable = work && !channel.archived;
+  const may = useMemo<May>(() => ({ write: writable, work }), [writable, work]);
 
   const headingId = useId();
   const messages = useRef<HTMLElement>(null);
@@ -149,6 +153,7 @@ export function ChannelRoom({
   const [menu] = useState(() => Menu.createHandle<Placed>());
   const [editing, setEditing] = useState<Placed | null>(null);
   const [deleting, setDeleting] = useState<Placed | null>(null);
+  const [making, setMaking] = useState<Placed | null>(null);
   const { write, answer } = room;
   const { enter } = address;
   const actions = useMemo<MessageActions>(
@@ -166,6 +171,12 @@ export function ChannelRoom({
     }),
     [enter, write, answer],
   );
+  const pick = (offer: Offer, at: Placed) => {
+    if (offer === "thread") actions.openThread(at.message.id);
+    else if (offer === "task") setMaking(at);
+    else if (offer === "edit") setEditing(at);
+    else setDeleting(at);
+  };
   const unsent = { retry: deliver, discard: room.discard };
 
   const rows = useMemo(
@@ -276,7 +287,7 @@ export function ChannelRoom({
               news={news.has(message.id)}
               shown={message.id === linked?.id}
               editing={!editing?.inThread && editing?.message.id === message.id}
-              writable={writable}
+              may={may}
               menu={menu}
               actions={actions}
             />
@@ -314,7 +325,7 @@ export function ChannelRoom({
           quiet={quiet === thread.id}
           waiting={waiting.filter((one) => one.threadId === thread.id)}
           paging={room.threadPaging}
-          writable={writable}
+          may={may}
           editing={editing}
           menu={menu}
           actions={actions}
@@ -325,12 +336,11 @@ export function ChannelRoom({
           onClose={address.leave}
         />
       ) : null}
-      <MessageMenu
-        menu={menu}
-        writable={writable}
-        onThread={actions.openThread}
-        onEdit={setEditing}
-        onDelete={setDeleting}
+      <MessageMenu menu={menu} may={may} onPick={pick} />
+      <MakeTask
+        at={making}
+        onMade={room.take}
+        onClose={() => setMaking(null)}
       />
       <DeleteMessage
         at={deleting}

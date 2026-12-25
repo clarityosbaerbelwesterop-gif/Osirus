@@ -300,6 +300,11 @@ export function TeamFixture({ surface }: { surface: TeamSurface }) {
             createdAt: "2026-12-18T10:12:00.000Z",
             updatedAt: "2026-12-22T15:19:00.000Z",
             covering: false,
+            message: {
+              id: id(1_050),
+              channelId: id(500),
+              channelName: "Allgemein",
+            },
           }}
           history={HISTORY}
           now={NOW}
