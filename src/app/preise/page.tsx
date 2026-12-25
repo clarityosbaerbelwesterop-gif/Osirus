@@ -16,6 +16,8 @@ import {
   usageComparedToPro,
   type PaidPlan,
 } from "@/lib/billing/config";
+import { cloudAgentsAtOnce } from "@/lib/cloud-agents/limits";
+import { liveLimits } from "@/lib/live/limits";
 import { absoluteUrl } from "../site-url";
 
 export const metadata: Metadata = {
@@ -42,6 +44,8 @@ const FEATURES = [
   "Agents: Chat mit Quellen, Dateien und Fotos",
   "Bots mit eigener Rolle, Gedächtnis und eigenem Arbeitsbereich für Dateien und Code; in den bezahlten Plänen ein Cloud-Computer mit Internetzugang",
   "Code: Aufgaben im eigenen GitHub-Repository",
+  "Cloud Agents: Ziel abgeben, Ergebnis abholen, auch wenn du die Seite schließt; im kostenlosen Plan eine Demo am Tag",
+  "Live: Osirus bedient vor deinen Augen einen Browser in der Cloud; im kostenlosen Plan eine Demo am Tag",
   "Automationen und Verbindungen (GitHub, MCP)",
 ];
 
@@ -122,6 +126,10 @@ export default function PricingPage() {
                   Kontingent: <strong>{multipleOfPro(key)}</strong>{" "}
                   {key === "pro" ? "(Grundmaß)" : "von Pro"}
                 </li>
+                <li>
+                  Bis zu {cloudAgentsAtOnce(key)} Cloud Agents gleichzeitig
+                </li>
+                <li>Live: bis {liveLimits(key).minutes} Minuten je Sitzung</li>
                 <li>Monatlich kündbar</li>
               </ul>
               <Link className="btn btn-primary" href={plan.href}>
@@ -176,9 +184,10 @@ export default function PricingPage() {
         Osirus-Kontingent.
       </p>
       <p>
-        Ist ein Kontingent aufgebraucht, wartest du, bis es sich wieder füllt,
-        oder wechselst in einen größeren Plan. Es gibt keine Nachzahlung und
-        keine Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis.
+        Ist ein Kontingent aufgebraucht, arbeitest du ab Pro mit deinem eigenen
+        Schlüssel sofort weiter, wartest, bis es sich wieder füllt, oder
+        wechselst in einen größeren Plan. Es gibt keine Nachzahlung und keine
+        Abrechnung nach Verbrauch: Du zahlst nie mehr als den Monatspreis.
       </p>
 
       <h2>Bezahlung und Kündigung</h2>

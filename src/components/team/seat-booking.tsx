@@ -24,12 +24,15 @@ import { teamRequest } from "./request";
  */
 export function SeatBooking({
   plan: current,
+  chosen,
   seats: booked,
   members,
   running,
   points,
 }: {
   plan: TeamPlan | null;
+  /** What the person came for; it stands selected. */
+  chosen?: TeamPlan | null;
   seats: number;
   members: number;
   /** A subscription exists: this is a change, not a first booking. */
@@ -38,7 +41,7 @@ export function SeatBooking({
   points: Record<TeamPlan, string[]>;
 }) {
   const least = Math.max(MIN_TEAM_SEATS, members);
-  const [plan, setPlan] = useState<TeamPlan>(current ?? "team");
+  const [plan, setPlan] = useState<TeamPlan>(chosen ?? current ?? "team");
   const [typed, setTyped] = useState(
     String(Math.max(least, running ? booked : 0)),
   );

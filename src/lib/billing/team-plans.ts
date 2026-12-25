@@ -33,11 +33,12 @@ export const MAX_TEAM_SEATS = 200;
 
 /**
  * Whether everyone is offered the team plans: on the pricing page, in the
- * app's plan screen, when starting a team and at checkout. Off until the hub
- * is released; owner accounts are always offered them. Members of a team are
- * entitled either way.
+ * app's plan screen, when starting a team and at checkout. Released on
+ * 2026-12-25 (owner's decision). Set to false, new bookings stop for all but
+ * owner accounts; members of a team are entitled either way, and whoever has
+ * booked seats can go on changing them.
  */
-export const TEAM_PLANS_PUBLIC: boolean = false;
+export const TEAM_PLANS_PUBLIC: boolean = true;
 
 /** The plans a contract can be for, as the cancellation page names them. */
 export const SOLD_PLANS = TEAM_PLANS_PUBLIC

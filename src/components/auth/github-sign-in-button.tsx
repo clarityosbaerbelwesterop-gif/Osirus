@@ -11,10 +11,13 @@ import { GithubMark } from "./github-mark";
 export function GitHubSignInButton({
   disabled = false,
   beforeStart,
+  way,
 }: {
   disabled?: boolean;
   /** Return an error string to stop the redirect. Used by registration. */
   beforeStart?: () => Promise<string | null>;
+  /** What the person came for ("plan=pro"), read again by /app. */
+  way?: string;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +38,7 @@ export function GitHubSignInButton({
       }
       const result = await authClient.signIn.social({
         provider: "github",
-        callbackURL: "/app",
+        callbackURL: way ? `/app?${way}` : "/app",
         // A failed round trip comes back here with ?error=<code>, which the
         // sign-in page explains, instead of stranding the person elsewhere.
         errorCallbackURL: "/auth/sign-in",

@@ -25,11 +25,14 @@ const FIELDS: {
 export function ConsentForm(props: {
   versions: Record<LegalDocument, string>;
   missing: readonly LegalDocument[];
+  /** What the person came for, as it stands in the address. */
+  way?: string;
 }) {
   const [state, action, pending] = useActionState(acceptLegalDocuments, null);
   const fields = FIELDS.filter((field) => props.missing.includes(field.name));
   return (
     <form action={action}>
+      {props.way ? <input type="hidden" name="way" value={props.way} /> : null}
       {props.missing.includes("age") ? (
         <label>
           Geburtsdatum

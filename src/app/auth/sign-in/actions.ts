@@ -1,6 +1,7 @@
 "use server";
 
 import { auth, requireAuthConfiguration } from "@/lib/auth/server";
+import { carry, wayOn } from "@/lib/product/way-on";
 import { redirect } from "next/navigation";
 import { authAttemptAllowed } from "../rate";
 
@@ -41,5 +42,6 @@ export async function signInWithEmail(
   // One message for every failure: no hint whether the address exists.
   if (error) return { error: "E-Mail oder Passwort ist falsch." };
 
-  redirect("/app");
+  const way = new URLSearchParams(String(formData.get("way") ?? ""));
+  redirect(carry("/app", wayOn(way)));
 }

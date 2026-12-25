@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { planById } from "@/components/marketing/plans";
 import {
+  ChosenPlan,
   PlanSection,
   type CurrentPlanInfo,
 } from "@/components/settings/plan-offer";
@@ -17,8 +19,14 @@ import { signOut } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Konto" };
 
-export default async function AccountSettings() {
+export default async function AccountSettings({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string | string[] }>;
+}) {
   const { user } = await requireProductSession();
+  const { plan: asked } = await searchParams;
+  const chosen = planById(typeof asked === "string" ? asked : undefined);
   const [subscription, customer, seat, team, offered] = await Promise.all([
     currentSubscription(user.id).catch(() => null),
     customerIdFor(user.id).catch(() => null),
@@ -47,6 +55,7 @@ export default async function AccountSettings() {
   };
   return (
     <>
+      {chosen ? <ChosenPlan id={chosen.id} current={current} /> : null}
       <section
         className="card settings-group"
         aria-labelledby="account-heading"

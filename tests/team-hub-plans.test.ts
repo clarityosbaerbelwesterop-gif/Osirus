@@ -87,8 +87,8 @@ describe("the plans per seat", () => {
     expect(planForPrice("price_unknown", {})).toBeNull();
   });
 
-  it("are not offered to everyone until the lead releases them", () => {
-    expect(TEAM_PLANS_PUBLIC).toBe(false);
+  it("are offered to everyone", () => {
+    expect(TEAM_PLANS_PUBLIC).toBe(true);
   });
 
   it("start at two seats, with a plain sentence for fewer or too many", () => {

@@ -16,6 +16,8 @@ import { requireProductSession } from "@/lib/product/session";
 import { teamPlansOffered } from "@/lib/teams/order";
 import { listMembers, teamOf } from "@/lib/teams/store";
 import { ROUTINE_LIMITS } from "@/lib/agents/routines";
+import { cloudAgentsAtOnce } from "@/lib/cloud-agents/limits";
+import { liveLimits } from "@/lib/live/limits";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Plan des Teams" };
@@ -25,6 +27,7 @@ function seatPoints(plan: TeamPlan) {
   return [
     `${usageComparedToPro(plan).toLocaleString("de-DE")}× das Kontingent von Pro, für jedes Mitglied`,
     `Bis zu ${ROUTINE_LIMITS[plan].routines} Routinen je Mitglied`,
+    `Bis zu ${cloudAgentsAtOnce(plan)} Cloud Agents gleichzeitig, Live bis ${liveLimits(plan).minutes} Minuten`,
     "Top-Modelle und eigene API-Schlüssel",
   ];
 }
@@ -32,13 +35,13 @@ function seatPoints(plan: TeamPlan) {
 export default async function TeamPlanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plaetze?: string }>;
+  searchParams: Promise<{ plaetze?: string; plan?: string | string[] }>;
 }) {
   const { identity } = await requireProductSession();
   const { userId } = identity;
   const team = await teamOf(userId);
   if (!team) redirect("/app/team" as Route);
-  const [members, offered, subscription, customer, { plaetze }] =
+  const [members, offered, subscription, customer, { plaetze, plan }] =
     await Promise.all([
       listMembers(userId, team.id),
       teamPlansOffered(userId),
@@ -63,6 +66,7 @@ export default async function TeamPlanPage({
         canOpenPortal={Boolean(customer)}
         ownPlan={own && own !== "free" ? BILLING_CONFIG.plans[own].label : null}
         changed={plaetze === "geaendert"}
+        chosen={isTeamPlan(plan) ? plan : null}
         points={
           Object.fromEntries(
             TEAM_PLANS.map((plan) => [plan, seatPoints(plan)]),

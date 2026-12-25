@@ -3,12 +3,13 @@
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { TeamPlan } from "@/lib/billing/team-plans";
 import { Button } from "../ui/button";
 import { Field } from "../ui/field";
 import { teamRequest } from "./request";
 
 /** Name the team; its seats are booked on the page that follows. */
-export function CreateTeamForm() {
+export function CreateTeamForm({ plan }: { plan?: TeamPlan | null }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +25,7 @@ export function CreateTeamForm() {
       setBusy(false);
       return setError(answer.message);
     }
-    router.push("/app/team/plan" as Route);
+    router.push(`/app/team/plan${plan ? `?plan=${plan}` : ""}` as Route);
     router.refresh();
   };
 

@@ -10,7 +10,6 @@ const state = vi.hoisted(() => ({
   released: false,
   /** Who is signed in; null for a visitor. */
   user: null as { id: string } | null,
-  cookie: undefined as string | undefined,
 }));
 
 vi.mock("../src/lib/billing/config", async (importOriginal) => ({
@@ -38,14 +37,6 @@ vi.mock("../src/lib/gateway/threads", () => ({
 vi.mock("../src/components/agents-chat/agents-chat", () => ({
   AgentsChat: () => null,
 }));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) =>
-      name === "osirus-einladung" && state.cookie
-        ? { value: state.cookie }
-        : undefined,
-  }),
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   redirect: (to: string) => {
@@ -56,7 +47,8 @@ vi.mock("next/navigation", () => ({
 const { default: PricingPage } = await import("../src/app/preise/page");
 const { TeamPricingForOwners } =
   await import("../src/components/marketing/team-pricing");
-const { PlanSection } = await import("../src/components/settings/plan-offer");
+const { ChosenPlan, PlanSection } =
+  await import("../src/components/settings/plan-offer");
 const { default: AppPage } = await import("../src/app/app/page");
 const { default: InvitationPage } =
   await import("../src/app/einladung/[code]/page");
@@ -72,7 +64,6 @@ const text = (node: ReactElement) =>
 beforeEach(() => {
   state.released = false;
   state.user = null;
-  state.cookie = undefined;
 });
 
 describe("the pricing page", () => {
@@ -189,23 +180,73 @@ describe("the plan in the settings", () => {
   });
 });
 
+describe("the plan a person chose before signing in", () => {
+  const chosen = (patch: Partial<CurrentPlanInfo>, id: "pro" | "developer") =>
+    text(
+      createElement(ChosenPlan, {
+        id,
+        current: {
+          label: "Free",
+          status: null,
+          periodEnd: null,
+          cancelAtPeriodEnd: false,
+          trialEligible: true,
+          canManage: false,
+          ...patch,
+        },
+      }),
+    );
+
+  it("is one click from the payment, with its price and the free week", () => {
+    expect(chosen({}, "pro")).toMatch(
+      /Dein gewählter Plan: Pro .*7 Tage sind kostenlos, danach 20 € im Monat.*Weiter zur Zahlung/,
+    );
+    // The free week is Pro's, and only for a first subscription.
+    expect(chosen({}, "developer")).not.toContain("kostenlos");
+    expect(chosen({ trialEligible: false }, "pro")).not.toContain("kostenlos");
+  });
+
+  it("never starts a second subscription next to a running one", () => {
+    const shown = chosen({ label: "Pro", status: "active" }, "developer");
+
+    expect(shown).toContain("wechselst du im Kundenportal");
+    expect(shown).not.toContain("Weiter zur Zahlung");
+    expect(chosen({ label: "Pro", status: "trialing" }, "pro")).toBe("");
+  });
+});
+
 describe("an invitation opened before signing in", () => {
   const open = (params: Record<string, string> = {}) =>
     AppPage({ searchParams: Promise.resolve(params) } as never);
   const landing = async (code: string) =>
     text(await InvitationPage({ params: Promise.resolve({ code }) }));
 
-  it("waits through sign-in and is shown right after it", async () => {
-    state.cookie = CODE;
+  it("travels through sign-in and is shown right after it", async () => {
+    const page = await InvitationPage({
+      params: Promise.resolve({ code: CODE }),
+    });
+    const html = renderToStaticMarkup(page);
 
-    await expect(open()).rejects.toThrow(`redirect:/app/team?code=${CODE}`);
+    expect(html).toContain(`href="/auth/sign-in?einladung=${CODE}"`);
+    expect(html).toContain(`href="/auth/sign-up?einladung=${CODE}"`);
+    await expect(open({ einladung: CODE })).rejects.toThrow(
+      `redirect:/app/team?code=${CODE}`,
+    );
   });
 
   it("never interrupts a visit without one, or a link into a chat", async () => {
     await expect(open()).resolves.toBeTruthy();
-    state.cookie = CODE;
     await expect(open({ session: "a-chat" })).resolves.toBeTruthy();
     await expect(open({ prompt: "Hallo" })).resolves.toBeTruthy();
+  });
+
+  it("goes the same way as a plan chosen on the pricing page", async () => {
+    await expect(open({ plan: "pro" })).rejects.toThrow(
+      "redirect:/app/settings?plan=pro",
+    );
+    await expect(open({ plan: "business" })).rejects.toThrow(
+      "redirect:/app/team?plan=business",
+    );
   });
 
   it("leads a signed-in person straight to it, and names no team to others", async () => {

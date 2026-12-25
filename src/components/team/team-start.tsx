@@ -10,6 +10,7 @@ import {
   MIN_TEAM_SEATS,
   SEAT_PRICE_EUR,
   TEAM_PLAN_LABEL,
+  type TeamPlan,
 } from "@/lib/billing/team-plans";
 import { PageFrame } from "../shell/page-frame";
 import { CreateTeamForm } from "./create-team-form";
@@ -42,10 +43,13 @@ const POINTS: { icon: LucideIcon; title: string; text: string }[] = [
 export function TeamStart({
   offered,
   invitation,
+  plan,
 }: {
   /** The team plans can be booked by this person. */
   offered: boolean;
   invitation?: ReactNode;
+  /** The plan this person chose on the pricing page. */
+  plan?: TeamPlan | null;
 }) {
   return (
     <PageFrame
@@ -72,14 +76,14 @@ export function TeamStart({
             {offered ? (
               <>
                 <p className="subtle">
-                  {`Du leitest das Team und buchst die Plätze: ${TEAM_PLAN_LABEL.team} kostet ${SEAT_PRICE_EUR.team} €, ${TEAM_PLAN_LABEL.business} ${SEAT_PRICE_EUR.business} € je Platz und Monat, ab ${MIN_TEAM_SEATS} Plätzen.`}
+                  {`${plan ? `Dein gewählter Plan: ${TEAM_PLAN_LABEL[plan]}. ` : ""}Du leitest das Team und buchst die Plätze: ${TEAM_PLAN_LABEL.team} kostet ${SEAT_PRICE_EUR.team} €, ${TEAM_PLAN_LABEL.business} ${SEAT_PRICE_EUR.business} € je Platz und Monat, ab ${MIN_TEAM_SEATS} Plätzen.`}
                 </p>
-                <CreateTeamForm />
+                <CreateTeamForm plan={plan} />
               </>
             ) : (
               <p className="subtle">
-                Team und Business sind noch nicht buchbar. Wir arbeiten daran;
-                sobald es so weit ist, legst du hier dein Team an.
+                Team und Business sind gerade nicht buchbar. Bitte versuch es
+                später noch einmal.
               </p>
             )}
           </section>

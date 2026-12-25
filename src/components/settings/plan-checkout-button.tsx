@@ -62,9 +62,12 @@ function checkoutPlan(id: string) {
 export function PlanCheckoutButton({
   planId,
   planName,
+  chosen = false,
 }: {
   planId: string;
   planName: string;
+  /** The plan the person came for: the one button that matters here. */
+  chosen?: boolean;
 }) {
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -97,11 +100,15 @@ export function PlanCheckoutButton({
     <>
       <button
         type="button"
-        className="btn btn-secondary"
+        className={`btn ${chosen ? "btn-primary" : "btn-secondary"}`}
         onClick={() => void start()}
         disabled={pending}
       >
-        {pending ? "Weiter…" : `${planName} im Checkout`}
+        {pending
+          ? "Weiter…"
+          : chosen
+            ? "Weiter zur Zahlung"
+            : `${planName} im Checkout`}
       </button>
       {note ? <p className="plan-tax">{note}</p> : null}
     </>

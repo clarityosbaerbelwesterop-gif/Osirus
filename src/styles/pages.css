@@ -279,6 +279,11 @@
   font-size: var(--text-sm);
 }
 
+/* The plan a person picked on the pricing page, first in the settings. */
+.plan-chosen {
+  border-color: var(--color-accent);
+}
+
 .price-card h3 {
   font-size: var(--text-base);
 }

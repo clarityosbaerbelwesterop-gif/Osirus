@@ -3,8 +3,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { forgetInvitation } from "@/lib/teams/invite-cookie";
+import { useState } from "react";
 import {
   JOIN_MESSAGE,
   ROLE_LABEL,
@@ -24,9 +23,6 @@ export function AcceptInvitation({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // It has arrived: nothing has to wait in the browser any more.
-  useEffect(() => forgetInvitation(), []);
 
   const { outcome } = preview;
   const open = outcome === "open" || outcome === "joined";
