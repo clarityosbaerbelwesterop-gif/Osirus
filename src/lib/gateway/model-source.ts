@@ -13,9 +13,10 @@ import {
 // on with the same model on UnoRouter, or the nearest one there.
 
 /**
- * The models that lead a class while UnoRouter is the only source, best
- * value first: strong models whose price leaves a plan plenty of answers,
- * then the dearer ones. All on channels that keep nothing of a prompt.
+ * The models that lead a paid plan's answers, and every class while
+ * UnoRouter is the only source, best value first: strong models whose price
+ * leaves a plan plenty of answers, then the dearer ones. All on channels
+ * that keep nothing of a prompt.
  */
 export const UNOROUTER_TOP = [
   "claude-sonnet-5-6",

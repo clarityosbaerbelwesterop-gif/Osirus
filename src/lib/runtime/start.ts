@@ -294,7 +294,7 @@ export async function startProductRun(input: {
     const measured = listing ? await measuredModelStats() : null;
     // Code on a paid plan: GPT-6 Astra plans and reviews, GPT-6.1 Sol
     // carries out the steps (owner's decision 2026-12-08). Only while Sol's
-    // service's balance is known to pay; else one model, as before. Without
+    // service can pay; else one model, as before. Without
     // Astra the strongest model with credit plans. The plan decides: the
     // free plan includes neither.
     const hybrid =
@@ -313,7 +313,10 @@ export async function startProductRun(input: {
     } else if (listing && measured) {
       const allowed = listing.models.filter(
         (model) =>
-          modelAllowed(model, access) && model.provider !== "unorouter",
+          modelAllowed(model, access) &&
+          // Its free models answer once a minute: too few for a run. The
+          // free plan's run stays on the other services' free models.
+          (model.provider !== "unorouter" || (!model.free && !access.freeOnly)),
       );
       const tier = "top";
       const pool = allowed.length

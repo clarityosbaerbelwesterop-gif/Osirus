@@ -11,7 +11,7 @@ vi.mock("../src/lib/db/client", () => ({
   querySystem: async () => [],
 }));
 
-const { blindReading, readImage, visionCandidates } =
+const { blindReading, imageReaders, readImage, visionCandidates } =
   await import("../src/lib/attachments/vision");
 const { activityLabel } = await import("../src/lib/ui/labels");
 
@@ -119,6 +119,91 @@ describe("reading a photo", () => {
       text: "Text im Bild: RECHNUNG 4711\nEine Rechnung auf weißem Papier.",
       model: "unorouter:gemini-3.1-flash-lite:free",
     });
+  });
+
+  it("asks on when the first ones refuse at once: a refusal takes no turn", async () => {
+    // Production 2026-12-22: four refusals in a row left a photo unread.
+    const refusing = [1, 2, 3, 4, 5].map((n) =>
+      model(`unorouter:grok-4.${n}:free`, true, 17),
+    );
+    const last = model("unorouter:gemini-3.1-flash-lite:free", true, 40);
+    const tried: string[] = [];
+    const reading = await readImage({
+      identity,
+      bytes: png,
+      mediaType: "image/png",
+      models: [...refusing, last],
+      allowed: () => true,
+      complete: (async ({ ref }: { ref: string }) => {
+        tried.push(ref);
+        if (ref !== last.ref)
+          throw Object.assign(new Error("consent"), {
+            code: "model_not_configured",
+          });
+        return {
+          text: "Text im Bild: RECHNUNG 4711",
+          reasoning: "",
+          usage: {},
+        };
+      }) as never,
+    });
+    expect(tried).toHaveLength(6);
+    expect(reading?.model).toBe(last.ref);
+  });
+
+  it("leaves a service alone once its limit holds for all its models", async () => {
+    const tried: string[] = [];
+    await readImage({
+      identity,
+      bytes: png,
+      mediaType: "image/png",
+      models: [
+        model("nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b", true, 35),
+        model("nvidia:meta/llama-4-maverick", true, 45),
+        model("unorouter:gemini-3.1-flash-lite:free", true, 40),
+      ],
+      allowed: () => true,
+      complete: (async ({ ref }: { ref: string }) => {
+        tried.push(ref);
+        throw Object.assign(new Error("busy"), { code: "rate_limited" });
+      }) as never,
+    });
+    expect(tried).toEqual([
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "unorouter:gemini-3.1-flash-lite:free",
+    ]);
+  });
+
+  it("goes to a paid plan's top models first, on the free plan to the free ones", () => {
+    const listed = [
+      model("unorouter:grok-4.7", false, 17),
+      model("unorouter:gpt-6.1-sol", false, 12),
+      model("unorouter:claude-sonnet-5-6", false, 10),
+      model("unorouter:gpt-5.6-luna", false, 30),
+      model("nvidia:meta/llama-4-maverick", true, 45),
+      ...MODELS.filter((m) => m.free),
+    ];
+    expect(
+      imageReaders(listed, () => true)
+        .slice(0, 3)
+        .map((m) => m.ref),
+    ).toEqual([
+      "unorouter:claude-sonnet-5-6",
+      "unorouter:gpt-6.1-sol",
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+    ]);
+    const included = ["unorouter:grok-4.7", "unorouter:gpt-5.6-luna"];
+    expect(
+      imageReaders(listed, (m) => m.free || included.includes(m.ref)).map(
+        (m) => m.ref,
+      ),
+    ).toEqual([
+      "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "unorouter:gpt-5.6-luna",
+      "nvidia:meta/llama-4-maverick",
+      "unorouter:gemini-3.1-flash-lite:free",
+      "unorouter:grok-4.7",
+    ]);
   });
 
   it("returns nothing when no model could read it", async () => {

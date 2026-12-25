@@ -2,9 +2,16 @@ import { isOwnerUser } from "../gateway/owners";
 import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import { modelAccessFor, modelAllowed } from "../gateway/access";
-import { listGatewayModels, type GatewayModel } from "../gateway/models";
+import {
+  coolingDown,
+  listGatewayModels,
+  verifiedBackup,
+  verifiedTopModels,
+  type GatewayModel,
+} from "../gateway/models";
 import { completeBot } from "../gateway/bot-request";
 import { withOwnProviders } from "../gateway/providers";
+import { failsWholeService } from "../gateway/routing";
 import { onlyOwnKeysLeft, ownKeysOf } from "../byok/carry-on";
 import type { completeGateway, StreamOptions } from "../gateway/stream";
 import { recordGatewayCall } from "../gateway/usage";
@@ -82,9 +89,45 @@ export function visionCandidates(
     .slice(0, limit);
 }
 
+/** A picture is read by the time the upload has to answer, or not at all. */
+const READING_MS = 50_000;
+/** Models given time to read it. */
+const READERS = 4;
+/** A refusal comes back within this and takes no model's turn. */
+const REFUSED_WITHIN_MS = 3_000;
+
+/**
+ * Who reads a picture, in order: a paid plan's own top models; on the free
+ * plan the free model whose service hosts it, then the small paid one the
+ * plan includes; then the other free ones and the rest. One inside the wait
+ * of its last rate limit comes last.
+ */
+export function imageReaders(
+  models: readonly GatewayModel[],
+  allowed: (model: GatewayModel) => boolean,
+) {
+  const seeing = visionCandidates(models, allowed, models.length);
+  const paid = verifiedBackup(seeing).filter((model) => !model.free);
+  const lead = verifiedTopModels(seeing).some((model) => !model.free)
+    ? paid.slice(0, 2)
+    : [
+        ...seeing.filter((m) => HOSTS_IMAGES.has(m.provider)).slice(0, 1),
+        ...paid.slice(0, 1),
+      ];
+  const order = [...lead, ...seeing.filter((model) => !lead.includes(model))];
+  return [
+    ...order.filter((model) => !coolingDown(model.ref)),
+    ...order.filter((model) => coolingDown(model.ref)),
+  ];
+}
+
 /**
  * Reads an image with the first model that sees it. Null when none could:
  * the attachment is then stored without text and the page says so.
+ *
+ * Production 2026-12-22: the four models tried all refused within seconds,
+ * and a photo was stored unread although others would have read it. A
+ * refusal therefore takes no turn; the next model is asked instead.
  */
 export async function readImage(input: {
   identity: Identity;
@@ -121,9 +164,13 @@ export async function readImage(input: {
     ((options: StreamOptions) =>
       withOwnProviders(own, () => completeBot(input.identity.userId, options)));
   const url = `data:${input.mediaType};base64,${Buffer.from(input.bytes).toString("base64")}`;
-  const deadline = Date.now() + 50_000;
-  const readers = visionCandidates(models, allowed);
-  for (const [index, model] of readers.entries()) {
+  const deadline = Date.now() + READING_MS;
+  const queue = imageReaders(models, allowed);
+  const skipped = new Set<string>();
+  let turns = READERS;
+  while (queue.length && turns > 0) {
+    const model = queue.shift() as GatewayModel;
+    if (skipped.has(model.provider)) continue;
     const left = deadline - Date.now();
     if (left < 5_000) break;
     const started = Date.now();
@@ -142,7 +189,10 @@ export async function readImage(input: {
         maxTokens: 2_000,
         temperature: 0.1,
         signal: AbortSignal.timeout(
-          Math.min(40000, Math.floor(left / (readers.length - index))),
+          Math.min(
+            40_000,
+            Math.floor(left / Math.min(turns, queue.length + 1)),
+          ),
         ),
       });
       const text = result.text.trim();
@@ -167,15 +217,18 @@ export async function readImage(input: {
         }),
       );
       if (usable) return { text, model: model.ref };
+      turns -= 1;
     } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (typeof code === "string" && failsWholeService(code, model.ref))
+        skipped.add(model.provider);
+      if (Date.now() - started > REFUSED_WITHIN_MS) turns -= 1;
       console.warn(
         JSON.stringify({
           event: "attachment.vision",
           model: model.ref,
           outcome: "failed",
-          code:
-            (error as { code?: unknown } | null)?.code ??
-            (error instanceof Error ? error.name : "unknown"),
+          code: code ?? (error instanceof Error ? error.name : "unknown"),
           ms: Date.now() - started,
         }),
       );
