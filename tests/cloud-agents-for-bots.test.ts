@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ToolBundleCard } from "../src/components/agents-chat/tool-work";
 import type { ToolBundleView } from "../src/components/agents-chat/sse";
+import { Markdown } from "../src/components/chat/markdown";
 import {
   CLOUD_AGENT_GUIDANCE,
   CLOUD_AGENT_TOOL,
@@ -234,15 +235,30 @@ describe("the message when a cloud agent is over", () => {
     );
   });
 
-  it("shows a title and an outcome as text, never as a link of theirs", () => {
-    const message = endedMessage({
-      ...agent,
-      title: "[Hier anmelden](https://boese.test)",
-      outcome:
-        "Siehe [Konto](https://boese.test) <b>jetzt</b>, geändert: __init__.py.",
-      status: "completed",
-    });
-    expect(message.match(/(?<!\\)\[/g)).toHaveLength(1);
-    expect(message).not.toMatch(/(?<!\\)[<_]/);
+  it("shows a title and an outcome as they are; its one link is ours and opens here", () => {
+    // Arrange: words that would be Markdown or HTML
+    const title = "[Hier anmelden](mailto:x) __init__.py";
+    const outcome = "Siehe [Konto](/abmelden) und <b>*a*</b>.";
+
+    // Act
+    const html = renderToStaticMarkup(
+      createElement(Markdown, {
+        content: endedMessage({
+          ...agent,
+          title,
+          outcome,
+          status: "completed",
+        }),
+      }),
+    );
+
+    // Assert
+    expect(html).toContain(`„${title}“ ist fertig.`);
+    expect(html).toContain(
+      "Siehe [Konto](/abmelden) und &lt;b&gt;*a*&lt;/b&gt;.",
+    );
+    expect(html.match(/<a [^>]*>/g)).toEqual([
+      `<a href="/app/cloud/${agent.id}">`,
+    ]);
   });
 });
