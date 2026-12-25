@@ -446,7 +446,7 @@ export const POSTS: Post[] = [
             ],
           },
           {
-            p: "In einem Repository fragt der Agent vor Befehlen und vor dem Pull Request noch einmal. Soll er das nicht, steht auf der Karte **Ohne Rückfragen bis zum Pull Request**.",
+            p: "In einem Repository fragt der Agent vor Befehlen und vor dem Pull Request noch einmal. Soll er das nicht, hake auf der Karte **Ohne Rückfragen bis zum Pull Request** an.",
           },
         ],
       },

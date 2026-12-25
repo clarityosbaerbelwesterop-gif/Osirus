@@ -148,6 +148,21 @@ function KindIcon(props: { action: ToolActionView }) {
   ) : null;
 }
 
+/** Rows for a text whose long lines wrap, where the field cannot grow itself. */
+const rowsFor = (text: string) =>
+  Math.min(
+    12,
+    Math.max(
+      3,
+      text
+        .split("\n")
+        .reduce(
+          (rows, line) => rows + Math.max(1, Math.ceil(line.length / 72)),
+          0,
+        ),
+    ),
+  );
+
 function ActionArguments(props: {
   action: ToolActionView;
   editable: boolean;
@@ -177,7 +192,7 @@ function ActionArguments(props: {
                   <textarea
                     id={id}
                     value={text}
-                    rows={Math.min(8, Math.max(3, text.split("\n").length))}
+                    rows={rowsFor(text)}
                     onChange={(event) => props.onEdit(key, event.target.value)}
                   />
                 ) : (
