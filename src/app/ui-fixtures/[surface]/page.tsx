@@ -50,6 +50,8 @@ import {
 } from "../fixtures";
 import { LiveFixture } from "../live";
 import { LiveRunsFixture } from "../live-runs";
+import { CustomerFixture } from "../customer-surface";
+import { isCustomerSurface } from "../customer-surfaces";
 import { TeamFixture } from "../team-surface";
 import { isTeamSurface } from "../team-surfaces";
 
@@ -940,6 +942,12 @@ export default async function FixturePage({
         return (
           <AppShell data={shell}>
             <TeamFixture surface={surface} />
+          </AppShell>
+        );
+      if (isCustomerSurface(surface))
+        return (
+          <AppShell data={shell}>
+            <CustomerFixture surface={surface} />
           </AppShell>
         );
       notFound();

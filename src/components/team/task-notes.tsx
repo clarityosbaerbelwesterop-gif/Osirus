@@ -10,22 +10,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { TaskState } from "@/lib/teams/task-types";
 import { Button } from "../ui/button";
 import { teamRequest } from "./request";
 import { useRefresh } from "./use-refresh";
 
 type Note = {
   text: string;
-  /** Leads to the task the note speaks of. */
-  taskId?: string;
-  /** Puts a task back into the state it was in. */
-  undo?: { id: string; state: TaskState };
+  /** Leads to what the note speaks of. */
+  href?: string;
+  /** Takes it back: what is sent, and where. */
+  undo?: { path: string; change: Record<string, unknown> };
 };
 
 const NoteContext = createContext<(note: Note) => void>(() => {});
 
-/** Say what just happened to a task, also when it left the list by that. */
+/** Say what just happened to something, also when it left the list by that. */
 export const useTaskNote = () => useContext(NoteContext);
 
 export function TaskNotes({ children }: { children: ReactNode }) {
@@ -38,11 +37,9 @@ export function TaskNotes({ children }: { children: ReactNode }) {
     if (note?.undo) box.current?.focus({ preventScroll: true });
   }, [note]);
 
-  const undo = async ({ id, state }: NonNullable<Note["undo"]>) => {
+  const undo = async ({ path, change }: NonNullable<Note["undo"]>) => {
     setBusy(true);
-    const answer = await teamRequest(`/api/teams/tasks/${id}`, "PATCH", {
-      state,
-    });
+    const answer = await teamRequest(path, "PATCH", change);
     setBusy(false);
     if (!answer.ok) return setNote({ text: answer.message });
     refresh(() => setNote({ text: "Rückgängig gemacht." }));
@@ -63,10 +60,10 @@ export function TaskNotes({ children }: { children: ReactNode }) {
               >
                 Rückgängig
               </Button>
-            ) : note.taskId ? (
+            ) : note.href ? (
               <Link
                 className="btn btn-secondary btn-sm"
-                href={`/app/team/tasks/${note.taskId}` as Route}
+                href={note.href as Route}
               >
                 Öffnen
               </Link>

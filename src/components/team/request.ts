@@ -15,7 +15,7 @@ export type TeamAnswer<T> =
 /** Ask a team route. The route's own sentence wins over a general one. */
 export async function teamRequest<T = Record<string, unknown>>(
   path: string,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
 ): Promise<TeamAnswer<T>> {
   const response = await fetch(path, {

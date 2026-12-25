@@ -29,7 +29,7 @@ export function TaskTick({
         text: done
           ? `„${title}“ ist wieder offen.`
           : `„${title}“ ist erledigt.`,
-        undo: { id, state },
+        undo: { path: `/api/teams/tasks/${id}`, change: { state } },
       }),
     );
   };

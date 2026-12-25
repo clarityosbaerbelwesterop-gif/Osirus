@@ -1,0 +1,542 @@
+import { expect, test, type Page } from "@playwright/test";
+import { VIEWPORTS, mockApis, openSurface } from "./support";
+
+// The team's customers in the browser: finding and adding them, their page,
+// the deals and the tasks that belong to them. The routes are answered here;
+// what they do is covered by tests/team-customers-*.test.ts against a real
+// database.
+
+type Answer = { status?: number; json: unknown };
+type Asked = { method: string; path: string; body: unknown };
+
+/** Answer the team's routes, and keep what was asked. */
+async function serveTeam(
+  page: Page,
+  answers: Record<string, Answer | ((body: never) => Answer)> = {},
+): Promise<Asked[]> {
+  const asked: Asked[] = [];
+  await page.route("**/api/teams/**", async (route) => {
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    const method = request.method();
+    const body = request.postDataJSON() as never;
+    asked.push({ method, path: pathname + search, body });
+    const given = answers[`${method} ${pathname}`] ?? { json: { ok: true } };
+    const answer = typeof given === "function" ? given(body) : given;
+    await route.fulfill({ status: answer.status ?? 200, json: answer.json });
+  });
+  return asked;
+}
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const LEA = id(1);
+const ADAM = id(2);
+const HANSEN = id(301);
+const BIRTE = id(401);
+
+const row = (n: number, name: string) => ({
+  id: id(n),
+  kind: "company",
+  name,
+  city: null,
+  state: "lead",
+  ownerId: LEA,
+  contact: null,
+  openDeals: 0,
+  openCents: 0,
+});
+const page1 = { customers: [row(901, "Petersen Bau GmbH")], next: null };
+
+test.describe("the team's customers", () => {
+  test.use({ timezoneId: "Europe/Berlin", locale: "de-DE" });
+
+  test("a likely double is named and does not stand in the way", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      "POST /api/teams/customers/similar": {
+        json: {
+          similar: [
+            {
+              id: HANSEN,
+              kind: "company",
+              name: "Architekturbüro Hansen & Partner",
+              city: "Lübeck",
+              why: "website",
+            },
+          ],
+        },
+      },
+      "POST /api/teams/customers": {
+        status: 201,
+        json: { customer: { id: id(999) } },
+      },
+    });
+    await openSurface(page, "customers");
+    const opener = page.getByRole("button", { name: "Neuer Kunde" });
+
+    await opener.click();
+    const form = page.getByRole("form", { name: "Neuer Kunde" });
+    await expect(form.getByLabel("Name der Firma")).toBeFocused();
+    await form.getByRole("button", { name: "Kunden anlegen" }).click();
+    await expect(form.getByText("Hier fehlt der Name.")).toBeVisible();
+    await expect(form.getByLabel("Name der Firma")).toBeFocused();
+    expect(asked).toEqual([]);
+
+    // Leaving without a customer leads back to where it began.
+    await form.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(opener).toBeFocused();
+    await opener.click();
+
+    await form.getByLabel("Name der Firma").fill("Hansen GmbH");
+    await form
+      .getByLabel("Website (freiwillig)")
+      .fill("hansen-partner.example");
+    const known = form.getByRole("link", {
+      name: /Architekturbüro Hansen & Partner/,
+    });
+    await expect(known).toBeVisible();
+    await expect(form.getByText("gleiche Website")).toBeVisible();
+    await form.getByLabel("Stand").selectOption({ label: "Kunde" });
+
+    const arrives = page.waitForRequest((request) =>
+      request.url().includes(`/app/team/customers/${id(999)}`),
+    );
+    await form.getByRole("button", { name: "Kunden anlegen" }).click();
+    await arrives;
+    expect(asked.at(-1)).toEqual({
+      method: "POST",
+      path: "/api/teams/customers",
+      body: {
+        kind: "company",
+        name: "Hansen GmbH",
+        website: "hansen-partner.example",
+        email: "",
+        phone: "",
+        city: "",
+        note: "",
+        state: "customer",
+        ownerId: LEA,
+      },
+    });
+  });
+
+  test("a search keeps names out of every address the server sees", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const addresses: string[] = [];
+    page.on("request", (request) => addresses.push(request.url()));
+    let refuse = false;
+    const asked = await serveTeam(page, {
+      "POST /api/teams/customers/search": () =>
+        refuse
+          ? { status: 429, json: { error: "rate_limited" } }
+          : { json: page1 },
+    });
+    await openSurface(page, "customers");
+    const search = page.getByRole("searchbox", { name: "Kunden suchen" });
+    const list = page.getByRole("list", { name: "Kunden", exact: true });
+    await expect(list.getByRole("listitem")).toHaveCount(8);
+
+    await search.pressSequentially("petersen", { delay: 20 });
+    await expect(page.getByText("1 Treffer")).toBeVisible();
+    await expect(list.getByRole("link")).toHaveText(["Petersen Bau GmbH"]);
+    // One question for the whole word, not one for every letter.
+    expect(asked).toEqual([
+      {
+        method: "POST",
+        path: "/api/teams/customers/search",
+        body: { search: "petersen", state: null, mine: false },
+      },
+    ]);
+    await expect(page).toHaveURL(/#q=petersen$/);
+    expect(addresses.filter((one) => one.includes("petersen"))).toEqual([]);
+
+    refuse = true;
+    await search.fill("petersen kiel");
+    await expect(
+      page.getByText("Das waren viele Versuche auf einmal. Warte kurz."),
+    ).toBeVisible();
+    refuse = false;
+    await page.getByRole("button", { name: "Noch einmal suchen" }).click();
+    await expect(page.getByText("1 Treffer")).toBeVisible();
+
+    await page.getByRole("button", { name: "Suche leeren" }).click();
+    await expect(search).toBeFocused();
+    await expect(list.getByRole("listitem")).toHaveCount(8);
+    await expect(page).not.toHaveURL(/#q=/);
+  });
+
+  test("reading on continues at the first customer that is new", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      "POST /api/teams/customers/search": {
+        json: { customers: [row(951, "Quast Raumausstattung")], next: null },
+      },
+    });
+    await openSurface(page, "customers");
+
+    await page.getByRole("button", { name: "Weitere laden" }).click();
+    await expect(
+      page.getByRole("link", { name: "Quast Raumausstattung" }),
+    ).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Weitere laden" }),
+    ).toHaveCount(0);
+    expect(asked[0]!.body).toEqual({
+      search: "",
+      state: null,
+      mine: false,
+      after: { key: "praxis dr. lindqvist", id: id(308) },
+    });
+  });
+
+  test("a deal moves on by keyboard alone, and back with one press", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "deals");
+    const phase = page.getByRole("button", {
+      name: "Phase von „Tresen und Barhocker“: Neu",
+    });
+
+    await phase.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("menuitemradio", { name: "Neu" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    // Moving through the phases stores nothing yet.
+    expect(asked).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText("„Tresen und Barhocker“ steht jetzt auf „Angebot“."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Rückgängig" }).click();
+    await expect(page.getByText("Rückgängig gemacht.")).toBeVisible();
+
+    const path = `/api/teams/deals/${id(511)}`;
+    expect(asked).toEqual([
+      { method: "PATCH", path, body: { phase: "offer" } },
+      { method: "PATCH", path, body: { phase: "new" } },
+    ]);
+  });
+
+  test("a lost deal needs a word about why", async ({ page }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "deals");
+    const phase = page.getByRole("button", {
+      name: "Phase von „Tresen und Barhocker“: Neu",
+    });
+
+    await phase.click();
+    await page.getByRole("menuitemradio", { name: "Verloren" }).click();
+    const reason = page.getByLabel("Woran lag es?");
+    await expect(reason).toBeFocused();
+    await page.getByRole("button", { name: "Als verloren speichern" }).click();
+    await expect(page.getByText("Schreib ein paar Worte")).toBeVisible();
+    await expect(reason).toBeFocused();
+    expect(asked).toEqual([]);
+
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(phase).toBeFocused();
+    await phase.click();
+    await page.getByRole("menuitemradio", { name: "Verloren" }).click();
+    await reason.fill("Zu teuer");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("steht jetzt auf „Verloren“.")).toBeVisible();
+    expect(asked).toEqual([
+      {
+        method: "PATCH",
+        path: `/api/teams/deals/${id(511)}`,
+        body: { phase: "lost", lostReason: "Zu teuer" },
+      },
+    ]);
+  });
+
+  test("a phone shows one phase at a time, a wide screen all of them", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    await serveTeam(page);
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await openSurface(page, "deals");
+    const columns = ["Neu", "Im Gespräch", "Angebot", "Gewonnen", "Verloren"];
+    const column = (name: string) =>
+      page.getByRole("region", { name: new RegExp(`^${name}`) });
+    for (const name of columns) await expect(column(name)).toBeVisible();
+    await expect(column("Angebot")).toContainText("1.296.951,25 €");
+    await expect(page.getByText("Offen: 6 Vorgänge")).toBeVisible();
+
+    await page.setViewportSize(VIEWPORTS.phone);
+    await expect(column("Neu")).toBeVisible();
+    await expect(column("Angebot")).toBeHidden();
+    await page
+      .getByLabel("Phase", { exact: true })
+      .selectOption({ label: "Angebot (2)" });
+    await expect(column("Angebot")).toBeVisible();
+    await expect(column("Neu")).toBeHidden();
+  });
+
+  test("a deal is written down for a customer found by typing", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      "POST /api/teams/customers/search": { json: page1 },
+      [`POST /api/teams/customers/${id(901)}/deals`]: {
+        status: 201,
+        json: { deal: { id: id(599) } },
+      },
+    });
+    await openSurface(page, "deals");
+
+    await page.getByRole("button", { name: "Neuer Vorgang" }).click();
+    const form = page.getByRole("form", { name: "Neuer Vorgang" });
+    const customer = form.getByRole("searchbox", { name: "Kunde" });
+    await expect(customer).toBeFocused();
+    await customer.fill("peters");
+    await expect(
+      form.getByRole("button", { name: "Petersen Bau GmbH" }),
+    ).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(form.getByRole("button", { name: /^Ändern/ })).toBeFocused();
+
+    await form.getByLabel("Titel").fill("Werkstatttüren");
+    // Nobody can say whether that is twelve or twelve thousand.
+    await form.getByLabel("Betrag in Euro (freiwillig)").fill("12,500");
+    await form.getByRole("button", { name: "Vorgang anlegen" }).click();
+    await expect(form.getByText("Schreib den Betrag wie")).toBeVisible();
+    await form.getByLabel("Betrag in Euro (freiwillig)").fill("12.500,50");
+    await form.getByRole("button", { name: "Vorgang anlegen" }).click();
+
+    await expect(
+      page.getByText("„Werkstatttüren“ ist angelegt."),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Öffnen" })).toHaveAttribute(
+      "href",
+      `/app/team/customers/${id(901)}#vorgang-${id(599)}`,
+    );
+    expect(asked.at(-1)!.body).toEqual({
+      title: "Werkstatttüren",
+      amountCents: 1_250_050,
+      expectedOn: null,
+      phase: "new",
+      ownerId: LEA,
+      contactId: null,
+    });
+  });
+
+  test("a call is written down, and taking it out asks first", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "customer");
+    const form = page.getByRole("form", { name: "Neuer Eintrag" });
+    const send = form.getByRole("button", { name: "Eintragen" });
+    await expect(send).toBeDisabled();
+
+    await form.getByText("Anruf", { exact: true }).click();
+    await form
+      .getByLabel("Was wurde am Telefon besprochen?")
+      .fill("Sie meldet sich nach den Feiertagen.");
+    await form.getByLabel("Wann").fill("");
+    await send.click();
+    await expect(form.getByText("Wähl den Tag, an dem es war.")).toBeVisible();
+    expect(asked).toEqual([]);
+    await form.getByLabel("Wann").fill("2026-12-18");
+    await form
+      .getByLabel("Mit wem (freiwillig)")
+      .selectOption({ label: "Birte Hansen" });
+    await send.click();
+    await expect(form.getByText("Steht im Verlauf.")).toBeVisible();
+    expect(asked).toEqual([
+      {
+        method: "POST",
+        path: `/api/teams/customers/${HANSEN}/entries`,
+        body: {
+          kind: "call",
+          body: "Sie meldet sich nach den Feiertagen.",
+          happenedOn: "2026-12-18",
+          contactId: BIRTE,
+        },
+      },
+    ]);
+
+    const history = page.getByRole("list", { name: /^Verlauf/ });
+    await expect(history.getByRole("listitem")).toHaveCount(7);
+    await page
+      .getByRole("button", { name: "Eintrag löschen: Notiz, 21. Dezember" })
+      .click();
+    const dialog = page.getByRole("alertdialog", {
+      name: "Diesen Eintrag löschen?",
+    });
+    await expect(dialog).toBeVisible();
+    expect(asked).toHaveLength(1);
+    await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(history.getByRole("listitem")).toHaveCount(6);
+    await expect(
+      page.getByRole("heading", { name: "Verlauf", exact: true }),
+    ).toBeFocused();
+    expect(asked.at(-1)).toMatchObject({
+      method: "DELETE",
+      path: `/api/teams/entries/${id(610)}`,
+    });
+  });
+
+  test("a person changes by what was typed, and is deleted for good", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page);
+    await openSurface(page, "customer");
+    const edit = page.getByRole("button", { name: "Bearbeiten: Birte Hansen" });
+    const path = `/api/teams/contacts/${BIRTE}`;
+
+    await edit.click();
+    const form = page.getByRole("form", { name: "Birte Hansen bearbeiten" });
+    await form.getByLabel("E-Mail (freiwillig)").fill("keine Adresse");
+    await form.getByRole("button", { name: "Speichern" }).click();
+    await expect(form.getByText("Das ist keine E-Mail-Adresse")).toBeVisible();
+    expect(asked).toEqual([]);
+    await form
+      .getByLabel("E-Mail (freiwillig)")
+      .fill("birte.hansen@hansen-partner.example");
+    await form.getByRole("button", { name: "Speichern" }).click();
+    await expect(edit).toBeFocused();
+    expect(asked).toEqual([
+      {
+        method: "PATCH",
+        path,
+        body: { email: "birte.hansen@hansen-partner.example" },
+      },
+    ]);
+
+    await edit.click();
+    await form.getByRole("button", { name: /^Kontakt löschen/ }).click();
+    const dialog = page.getByRole("alertdialog", {
+      name: "Birte Hansen löschen?",
+    });
+    await expect(dialog).toContainText("die 2 Einträge im Verlauf");
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    expect(asked).toHaveLength(1);
+    await form.getByRole("button", { name: /^Kontakt löschen/ }).click();
+    await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect.poll(() => asked.at(-1)?.method).toBe("DELETE");
+    expect(asked.at(-1)!.path).toBe(path);
+  });
+
+  test("deleting a company says what goes and what stays", async ({ page }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      [`DELETE /api/teams/customers/${HANSEN}`]: {
+        status: 403,
+        json: { error: "forbidden", message: "Das darf nur die Leitung." },
+      },
+    });
+    await openSurface(page, "customer");
+
+    await page.getByRole("button", { name: "Firma löschen" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(
+      /2\sKontakte, 4\sVorgänge, 3\sEinträge und der ganze Verlauf/,
+    );
+    await expect(dialog).toContainText("2 Aufgaben bleiben erhalten");
+    await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(page.getByText("Das darf nur die Leitung.")).toBeVisible();
+    expect(asked).toHaveLength(1);
+  });
+
+  test("the overview leads to a settled deal, too", async ({ page }) => {
+    await mockApis(page);
+    await serveTeam(page);
+    await openSurface(page, "customer");
+    await expect(
+      page.getByText("Regalwand Archiv", { exact: true }),
+    ).toBeHidden();
+
+    await page.goto(`/ui-fixtures/deals`);
+    await expect(
+      page.getByRole("link", { name: "Regalwand Archiv" }),
+    ).toHaveAttribute(
+      "href",
+      `/app/team/customers/${HANSEN}#vorgang-${id(504)}`,
+    );
+    await page.goto(`/ui-fixtures/customer#vorgang-${id(504)}`);
+    await expect(
+      page.getByText("Regalwand Archiv", { exact: true }),
+    ).toBeInViewport();
+  });
+
+  test("a task begun at the customer stays with them", async ({ page }) => {
+    await mockApis(page);
+    const asked = await serveTeam(page, {
+      "POST /api/teams/tasks": { status: 201, json: { task: { id: id(299) } } },
+      "POST /api/teams/customers/search": { json: page1 },
+    });
+    await openSurface(page, "customer");
+    await page.getByRole("button", { name: "Neue Aufgabe" }).click();
+    const form = page.getByRole("form", { name: "Neue Aufgabe" });
+    await form.getByLabel("Titel").fill("Aufmaß nehmen");
+    await form.getByLabel("Zuständig").selectOption({ label: "Adam Wegener" });
+    await form
+      .getByLabel("Vorgang (freiwillig)")
+      .selectOption({ label: "Empfang für die Praxis Lindenweg" });
+    await form.getByRole("button", { name: "Aufgabe anlegen" }).click();
+    await expect(page.getByText("„Aufmaß nehmen“ ist angelegt.")).toBeVisible();
+    expect(asked.at(-1)!.body).toMatchObject({
+      title: "Aufmaß nehmen",
+      assigneeId: ADAM,
+      about: { customerId: HANSEN, dealId: id(501) },
+    });
+
+    // In the task: whose it is, with the way there, and changing that.
+    await openSurface(page, "customer-task");
+    await expect(
+      page.getByRole("link", { name: "Architekturbüro Hansen & Partner" }),
+    ).toHaveAttribute(
+      "href",
+      `/app/team/customers/${HANSEN}#vorgang-${id(501)}`,
+    );
+    await page.getByRole("button", { name: "Ändern: Kunde" }).click();
+    await page.getByRole("searchbox", { name: "Kunde" }).fill("peters");
+    await page.getByRole("button", { name: "Petersen Bau GmbH" }).click();
+    await expect.poll(() => asked.at(-1)?.method).toBe("PATCH");
+    expect(asked.at(-1)).toEqual({
+      method: "PATCH",
+      path: `/api/teams/tasks/${id(201)}`,
+      body: { about: { customerId: id(901), dealId: null } },
+    });
+  });
+
+  test("a resting team is read, and nothing offers to change it", async ({
+    page,
+  }) => {
+    await mockApis(page);
+    await openSurface(page, "customer-idle");
+    await expect(page.getByText("Das Team ruht gerade")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Architekturbüro Hansen & Partner" }),
+    ).toBeVisible();
+    for (const name of [
+      /Bearbeiten/,
+      /löschen/,
+      /Eintragen/,
+      /Neue Aufgabe/,
+      /Neuer Vorgang/,
+      /hinzufügen/,
+      /^Phase von/,
+    ])
+      await expect(page.getByRole("button", { name })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Stand" })).toBeDisabled();
+  });
+});

@@ -1,0 +1,475 @@
+/*
+ * The team's customers: the list, a customer's page and the deals. Rows,
+ * forms, facts and the history are those of the tasks (team.css); here is
+ * only what customers have of their own.
+ */
+
+/* A finger needs more room than the compact controls have, also in the row
+   of the team's parts above. */
+@media (pointer: coarse) {
+  .page-inner:has(.team-customers) {
+    --control-h: var(--touch-min);
+    --control-h-sm: var(--touch-min);
+  }
+
+  .team-customers .team-back {
+    min-height: var(--touch-min);
+  }
+}
+
+/* The list */
+
+.customer-find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.customer-search {
+  position: relative;
+  flex: 1 1 16rem;
+}
+
+.customer-search > svg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--space-3);
+  height: 100%;
+  color: var(--color-text-subtle);
+  pointer-events: none;
+}
+
+.customer-search .input {
+  padding-right: var(--touch-min);
+  padding-left: var(--space-8);
+}
+
+:is(.customer-search, .customer-finder) .input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.customer-search .icon-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.customer-filter {
+  flex: 0 1 13rem;
+}
+
+.customer-found {
+  font-size: var(--text-sm);
+}
+
+/* Said only when somebody searches; until then it takes no room. */
+.customer-found:empty {
+  margin-top: calc(-1 * var(--space-5));
+}
+
+.customer-rows {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+/* The former result, while the next one is on its way. */
+.customer-rows[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+@media (max-width: 767px) {
+  .customer-filter {
+    flex: 1 1 100%;
+  }
+}
+
+.customer-failed {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Forms */
+
+/* Wide enough for the longest label on one line. */
+.team-customers .team-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}
+
+.customer-choice {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.customer-similar {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.customer-similar ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-similar a svg {
+  display: inline;
+  margin: 0 0 0 var(--space-1);
+  vertical-align: baseline;
+}
+
+.customer-finder {
+  display: grid;
+  gap: var(--space-1-5);
+  max-width: 34rem;
+}
+
+.customer-options {
+  display: grid;
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  list-style: none;
+}
+
+.customer-options button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  width: 100%;
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.customer-options button:hover {
+  background: var(--color-surface-hover);
+}
+
+.customer-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  max-width: 34rem;
+  min-height: var(--control-h);
+  font-size: var(--text-sm);
+}
+
+/* A customer's page */
+
+.customer-side,
+.customer-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.customer-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.customer-ways li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.customer-ways svg {
+  color: var(--color-text-subtle);
+}
+
+@media (pointer: coarse) {
+  .customer-ways li {
+    min-height: var(--touch-min);
+  }
+
+  .customer-ways a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-min);
+  }
+}
+
+/* Next to the history there is no need for a way to it. */
+@media (min-width: 1100px) {
+  .customer-to-entry {
+    display: none;
+  }
+}
+
+.customer-contacts,
+.customer-deals {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-contacts > li,
+.customer-deals > li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.customer-contacts > li:first-child,
+.customer-deals > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.customer-contacts > li:last-child,
+.customer-deals > li:last-child {
+  padding-bottom: 0;
+}
+
+.customer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.customer-head > :first-child {
+  min-width: 0;
+}
+
+.customer-head > .btn {
+  flex: none;
+}
+
+.customer-remark {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Reached from the overview: not hidden behind the bar at the top. */
+.customer-deal {
+  scroll-margin-top: var(--space-6);
+}
+
+.disclosure > .customer-deals {
+  margin-top: var(--space-3);
+}
+
+/* The history: an entry, and at its end the way to take it out. */
+.customer-event {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.team-customers .team-event-time {
+  white-space: nowrap;
+}
+
+.customer-event .icon-btn {
+  margin: -2px 0;
+  color: var(--color-text-subtle);
+}
+
+/* A finger's worth of room, without pushing the entries apart. */
+@media (pointer: coarse) {
+  .customer-event .icon-btn {
+    margin: -10px -10px -10px 0;
+  }
+}
+
+.customer-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Deals */
+
+.deal-amount {
+  flex: none;
+  font-weight: var(--weight-medium);
+}
+
+.deal-phase {
+  position: relative;
+  z-index: var(--z-base);
+}
+
+.deal-phase-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2) 0 var(--space-2-5);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.deal-phase-trigger:not(:disabled):hover {
+  background: var(--color-surface-hover);
+}
+
+.deal-phase-trigger:focus-visible {
+  border-radius: var(--radius-full);
+}
+
+.deal-phase-accent {
+  border-color: var(--color-accent-border);
+  color: var(--color-accent-text);
+}
+
+.deal-phase-success {
+  color: var(--color-success);
+}
+
+@media (pointer: coarse) {
+  .deal-phases .menu-item {
+    min-height: var(--touch-min);
+  }
+}
+
+.deal-lost {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.deals {
+  display: grid;
+  gap: var(--space-4);
+  container: deals / inline-size;
+}
+
+.deal-choice {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.deal-board {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.deal-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.deal-column-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.deal-column-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.deal-cards {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deal-card {
+  display: grid;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  font-size: var(--text-sm);
+  hyphens: auto;
+}
+
+/* The whole card leads to the deal; the phase on it is a button. */
+.deal-card .deal-phase {
+  z-index: var(--z-sticky);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.deal-day:empty {
+  display: none;
+}
+
+.deal-none {
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-sm);
+}
+
+/* One phase at a time, until there is room for all five. */
+@container deals (max-width: 819px) {
+  .deal-column-aside {
+    display: none;
+  }
+}
+
+@container deals (min-width: 820px) {
+  .deal-choice {
+    display: none;
+  }
+
+  .deal-board {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    row-gap: 0;
+  }
+
+  /* Every head is as tall as the one whose sum needs a line of its own. */
+  .deal-column {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: var(--space-2);
+  }
+
+  .deal-column-head {
+    align-content: end;
+    padding-bottom: var(--space-1-5);
+    border-bottom: 2px solid var(--color-border);
+  }
+}
+
+/* The customer of a task */
+
+@media (pointer: coarse) {
+  .task-customer {
+    --control-h: var(--touch-min);
+    --control-h-sm: var(--touch-min);
+  }
+}
+
+.task-customer .customer-finder {
+  max-width: none;
+}

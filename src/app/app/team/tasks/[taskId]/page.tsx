@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { isUuid } from "@/lib/gateway/threads";
 import { requireProductSession } from "@/lib/product/session";
 import { listAbsences } from "@/lib/teams/absence";
+import { isClosed } from "@/lib/teams/customer-types";
+import { customerDeals } from "@/lib/teams/deals";
 import { listMembers, teamOf } from "@/lib/teams/store";
 import { loadTask } from "@/lib/teams/tasks";
 
@@ -56,9 +58,11 @@ export default async function TeamTaskPage({ params }: Props) {
         </div>
       </TeamFrame>
     );
-  const [members, absences] = await Promise.all([
+  const about = found.task.about;
+  const [members, absences, deals] = await Promise.all([
     listMembers(userId, team.id),
     listAbsences(userId, team.id),
+    about ? customerDeals(userId, team.id, about.customerId) : [],
   ]);
   return (
     <TeamFrame team={team} current="tasks">
@@ -67,6 +71,10 @@ export default async function TeamTaskPage({ params }: Props) {
         members={members}
         absences={absences}
         task={found.task}
+        // Settled ones are no longer offered, unless the task is about one.
+        deals={deals
+          .filter((deal) => !isClosed(deal.phase) || deal.id === about?.dealId)
+          .map(({ id, title }) => ({ id, title }))}
         history={found.history}
       />
     </TeamFrame>

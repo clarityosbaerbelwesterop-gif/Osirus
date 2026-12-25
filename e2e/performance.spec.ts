@@ -14,7 +14,14 @@ const BUDGET = {
   scriptKb: 350,
 };
 
-const SURFACES: Surface[] = ["chat-empty", "chat-coding", "connections"];
+const SURFACES: Surface[] = [
+  "chat-empty",
+  "chat-coding",
+  "connections",
+  "customers",
+  "customer",
+  "deals",
+];
 
 for (const surface of SURFACES) {
   test(`${surface} stays within the performance budget`, async ({

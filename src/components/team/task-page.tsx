@@ -16,6 +16,7 @@ import { dayLabel, dueLabel, whenLabel } from "@/lib/teams/words";
 import { CommentForm } from "./comment-form";
 import { CoverNote } from "./cover-note";
 import { DeleteTask } from "./delete-task";
+import { TaskCustomer } from "./task-customer";
 import { TaskFields } from "./task-fields";
 import { TaskHistory } from "./task-history";
 import { TaskText } from "./task-text";
@@ -26,6 +27,7 @@ export function TaskPage({
   members,
   absences,
   task,
+  deals = [],
   history,
   now = new Date(),
 }: {
@@ -33,6 +35,8 @@ export function TaskPage({
   members: MemberView[];
   absences: AbsenceView[];
   task: TaskDetail;
+  /** What the customer of the task has under way. */
+  deals?: { id: string; title: string }[];
   history: TaskEvent[];
   now?: Date;
 }) {
@@ -63,6 +67,12 @@ export function TaskPage({
             members={members}
             absences={absences}
             task={task}
+            mayWork={mayWork}
+          />
+          <TaskCustomer
+            taskId={task.id}
+            about={task.about ?? null}
+            deals={deals}
             mayWork={mayWork}
           />
           <dl className="team-facts">

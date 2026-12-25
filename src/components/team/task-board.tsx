@@ -1,4 +1,4 @@
-import { ListChecks, MessageSquare, Sparkles } from "lucide-react";
+import { Building2, ListChecks, MessageSquare, Sparkles } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -167,7 +167,7 @@ function Choice({
   );
 }
 
-function TaskRow({
+export function TaskRow({
   task,
   mayWork,
   assignee,
@@ -213,6 +213,12 @@ function TaskRow({
           {due ? (
             <span className={due.overdue ? "tone-danger" : undefined}>
               {due.text}
+            </span>
+          ) : null}
+          {task.customer ? (
+            <span className="team-fact wrap-anywhere">
+              <Building2 size={13} aria-hidden="true" />
+              {task.customer}
             </span>
           ) : null}
           {task.comments ? (

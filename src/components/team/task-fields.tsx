@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef, useState } from "react";
 import {
   STATE_LABEL,
   TASK_STATES,
@@ -10,11 +9,8 @@ import {
 } from "@/lib/teams/task-types";
 import type { MemberView } from "@/lib/teams/types";
 import { Field } from "../ui/field";
-import { teamRequest } from "./request";
 import { AssigneeSelect, PrioritySelect } from "./task-selects";
-import { useRefresh } from "./use-refresh";
-
-type Fields = Pick<TaskDetail, "state" | "priority" | "assigneeId">;
+import { useChoices } from "./use-choices";
 
 /** State, person and priority of a task: a choice is stored at once. */
 export function TaskFields({
@@ -27,58 +23,17 @@ export function TaskFields({
   me: string;
   members: MemberView[];
   absences: AbsenceView[];
-  task: Fields & Pick<TaskDetail, "id" | "updatedAt">;
+  task: Pick<TaskDetail, "id" | "state" | "priority" | "assigneeId">;
   mayWork: boolean;
 }) {
-  const { refresh } = useRefresh();
-  // What was chosen here, until the page shows a later state of the task.
-  const [chosen, setChosen] = useState({
-    on: "",
-    fields: {} as Partial<Fields>,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const waiting = useRef<Partial<Fields>>({});
-  const sending = useRef(false);
-  const shown: Fields = {
-    state: task.state,
-    priority: task.priority,
-    assigneeId: task.assigneeId,
-    ...(chosen.on === task.updatedAt ? chosen.fields : {}),
-  };
-
-  const change = async (field: Partial<Fields>) => {
-    setChosen({
-      on: task.updatedAt,
-      fields: {
-        ...(chosen.on === task.updatedAt ? chosen.fields : {}),
-        ...field,
-      },
-    });
-    setError(null);
-    setSaved(false);
-    Object.assign(waiting.current, field);
-    // One request at a time, so quick choices are stored in their order.
-    if (sending.current) return;
-    sending.current = true;
-    while (Object.keys(waiting.current).length) {
-      const next = waiting.current;
-      waiting.current = {};
-      const answer = await teamRequest(
-        `/api/teams/tasks/${task.id}`,
-        "PATCH",
-        next,
-      );
-      if (answer.ok) continue;
-      waiting.current = {};
-      sending.current = false;
-      setChosen({ on: "", fields: {} });
-      setError(answer.message);
-      return refresh();
-    }
-    sending.current = false;
-    refresh(() => setSaved(true));
-  };
+  const { shown, change, error, saved } = useChoices(
+    `/api/teams/tasks/${task.id}`,
+    {
+      state: task.state,
+      priority: task.priority,
+      assigneeId: task.assigneeId,
+    },
+  );
 
   return (
     <div className="team-fields">
