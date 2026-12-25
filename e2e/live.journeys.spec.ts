@@ -120,6 +120,15 @@ const pointerAt = (page: Page) =>
     };
   });
 
+/** Two pictures later: what jumps has landed, what glides is on its way. */
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 test("live: from a typed goal over the approval to the result", async ({
@@ -471,6 +480,7 @@ test("live: with reduced motion nothing glides", async ({ page }) => {
     { type: "frame", ...LIVE_FRAMES.form, shot: 2, after: 2 },
   );
   await expect.poll(() => onTop(page)).toBe(LIVE_FRAMES.form.image.slice(-60));
+  await drawn(page);
 
   expect(await pointerAt(page)).toEqual({
     x: LIVE_MARKS.ask.x,
