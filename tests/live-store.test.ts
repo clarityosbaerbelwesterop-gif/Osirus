@@ -285,7 +285,7 @@ describe("the word of the person", () => {
     expect(late).toBeNull();
     expect(next?.log.at(-1)).toEqual({
       by: "person",
-      text: "Nicht Rom, sondern Mailand",
+      text: "Du: „Nicht Rom, sondern Mailand“",
       note: "Nicht Rom, sondern Mailand",
     });
   });
