@@ -122,7 +122,7 @@ function AddressForm({
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
-        value={typed ?? url}
+        value={typed ?? url.replace(/^https:\/\//, "")}
         onFocus={(event) => event.target.select()}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={() => setTyped(null)}
@@ -250,7 +250,7 @@ const PLACEHOLDERS: Record<Session["state"], string> = {
   acting: "Korrigieren oder ergänzen",
   waiting: "Antworten oder korrigieren",
   person: "",
-  done: "Noch etwas an diesem Computer?",
+  done: "Noch etwas?",
   ended: "",
 };
 
@@ -285,7 +285,11 @@ export function LiveView({
   // The one demo of the day has run: the next session needs a plan.
   const used = session.demo && session.endsAt !== null;
   return (
-    <div className="ac lv" data-state={state}>
+    <div
+      className="ac lv"
+      data-state={state}
+      style={{ "--lv-ratio": size.width / size.height } as CSSProperties}
+    >
       <TopBar
         title="Live"
         titleAs="p"
@@ -297,14 +301,7 @@ export function LiveView({
       />
       <div className="lv-work">
         <section className="lv-main" aria-label="Cloud-Computer">
-          <div
-            className="lv-room"
-            style={
-              {
-                "--lv-ratio": size.width / size.height,
-              } as CSSProperties
-            }
-          >
+          <div className="lv-room">
             <Settling>
               <div className="lv-chrome">
                 {person ? (
@@ -429,7 +426,11 @@ export function LiveView({
                 disabled={busy === "stop"}
                 onClick={actions.stop}
               >
-                {busy === "stop" ? "Wird gestoppt" : "Stopp"}
+                {busy === "stop"
+                  ? "Wird beendet"
+                  : state === "done"
+                    ? "Beenden"
+                    : "Stopp"}
               </Button>
             )}
           </div>

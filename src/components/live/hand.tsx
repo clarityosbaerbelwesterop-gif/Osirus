@@ -214,7 +214,7 @@ export function HandKeys({ field, onInput }: { field: Field; onInput: Give }) {
         }
         placeholder={
           secret
-            ? "Passwort oder Code, wird nicht gespeichert"
+            ? "Passwort oder Code"
             : field
               ? "Text für das gewählte Feld"
               : "Erst ein Feld im Bild antippen"

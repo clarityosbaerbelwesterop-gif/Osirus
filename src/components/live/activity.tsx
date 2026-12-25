@@ -37,7 +37,7 @@ export function StateBadge({ state }: { state: LiveState }) {
 }
 
 /** One sentence for this moment. */
-export function nowSentence({ session, starting, act }: Screen): string {
+export function nowSentence({ session, starting, act, frame }: Screen): string {
   switch (session?.state) {
     case "starting":
       return starting ?? "Dein Cloud-Computer wird vorbereitet.";
@@ -48,7 +48,9 @@ export function nowSentence({ session, starting, act }: Screen): string {
           ? "Osirus braucht dich kurz."
           : "Osirus wartet auf deine Antwort.";
     case "person":
-      return "Klick und tippe im Bild. Osirus wartet.";
+      return frame?.field?.secret
+        ? "Tipp es selbst ein. Osirus speichert es nicht."
+        : "Klick und tippe im Bild. Osirus wartet.";
     case "done":
       return "Die Aufgabe ist erledigt.";
     case "ended":

@@ -7,7 +7,7 @@ import { requireProductSession } from "@/lib/product/session";
 import { resolveSandbox } from "@/lib/sandbox";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Osirus Live" };
+export const metadata: Metadata = { title: { absolute: "Osirus Live" } };
 
 const WHEN = new Intl.DateTimeFormat("de-DE", {
   weekday: "long",

@@ -31,7 +31,7 @@ const IDEAS = [
   },
   {
     icon: Clock,
-    label: "Öffnungszeiten prüfen",
+    label: "Öffnungszeiten",
     goal: "Welche Bibliotheken in Hamburg haben am Samstagnachmittag offen?",
   },
   {

@@ -264,7 +264,11 @@ export function LiveScreen({
         <TopBar
           title="Live"
           titleAs="p"
-          status={access.demo ? <Badge tone="accent">Demo</Badge> : null}
+          status={
+            access.demo ? (
+              <Badge tone="accent">Demo von Osirus Live</Badge>
+            ) : null
+          }
         />
         <Start
           access={access}
