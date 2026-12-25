@@ -48,6 +48,8 @@ let db: TestDatabase;
 let person: TestIdentity;
 let calls: Call[];
 /** What the services answer, in order; the last one again and again. */
+/** What UnoRouter offers. */
+let listed: string[];
 let answers: (string | number)[];
 /** What happens in the world while a model is being asked. */
 let onCall: () => void;
@@ -134,6 +136,14 @@ beforeEach(async () => {
   resetOwnKeyModelCache();
   calls = [];
   answers = [STEP];
+  listed = [
+    "claude-sonnet-5-6",
+    "gpt-6.1-sol",
+    "claude-opus-5-6",
+    "gpt-5.6-luna",
+    "grok-4.7",
+    "kimi-k3",
+  ];
   onCall = () => undefined;
   vi.stubGlobal(
     "fetch",
@@ -145,14 +155,7 @@ beforeEach(async () => {
         });
       if (url.endsWith("/models"))
         return Response.json({
-          data: [
-            "claude-sonnet-5-6",
-            "gpt-6.1-sol",
-            "claude-opus-5-6",
-            "gpt-5.6-luna",
-            "grok-4.7",
-            "kimi-k3",
-          ].map((id) => ({ id })),
+          data: listed.map((id) => ({ id })),
         });
       const body = JSON.parse(String(init?.body)) as Omit<Call, "url" | "auth">;
       calls.push({
@@ -296,6 +299,46 @@ describe("who decides, and who pays", () => {
       new Set(["grok-4.7", "gpt-5.6-luna"]),
     );
     expect(calls.every((call) => call.auth === "Bearer plan-key")).toBe(true);
+  });
+
+  it("goes on past quick refusals until a model answers", async () => {
+    vi.stubEnv("OSIRUS_MODEL_SOURCE", "");
+    // The free models that see pictures; all but the last have already
+    // answered someone within the minute.
+    listed = [
+      "gpt-6:free",
+      "gemini-3.6-flash:free",
+      "gemini-3.5-flash-lite:free",
+      "gpt-4.1:free",
+      "gpt-4.1-mini:free",
+    ];
+    answers = [429, 429, 429, 429, STEP];
+
+    const decision = await decide(input, undefined, 0.03);
+
+    expect(decision).toMatchObject({ ok: true });
+    expect(new Set(calls.map((call) => call.model)).size).toBe(5);
+  });
+
+  it("names in the log who said no, and why", async () => {
+    await onPlan();
+    answers = [500];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const decision = await decide();
+
+    expect(decision).toMatchObject({ ok: false, code: "unavailable" });
+    const logged = warn.mock.calls
+      .map(([line]) => String(line))
+      .find((line) => line.includes("live.decide"));
+    warn.mockRestore();
+    const { tried } = JSON.parse(logged ?? "{}") as {
+      tried: { ref: string; code: string }[];
+    };
+    expect(tried.map(({ ref }) => ref)).toContain(
+      "unorouter:claude-sonnet-5-6",
+    );
+    expect(tried.every(({ code }) => code.length > 0)).toBe(true);
   });
 
   it("changes to the plan when the own key is refused, and says so", async () => {

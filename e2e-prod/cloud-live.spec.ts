@@ -118,9 +118,7 @@ test("a cloud agent finishes its work while the page is closed", async ({
   expect(await file.text()).toMatch(/20\s*[,;]\s*400/);
 });
 
-test("Osirus Live opens a page and says what stands there", async ({
-  page,
-}) => {
+test("Osirus Live opens a page and says what it is for", async ({ page }) => {
   test.setTimeout(8 * 60_000);
   await skipIntroduction(page);
   await signIn(page);
@@ -128,19 +126,25 @@ test("Osirus Live opens a page and says what stands there", async ({
   await expect(async () => {
     await page
       .getByRole("textbox", { name: "Aufgabe", exact: true })
-      .fill("Öffne example.com und sag mir, welche Überschrift dort steht.");
+      .fill(
+        "Öffne example.com und sag mir in einem Satz, wofür diese Seite da ist.",
+      );
     await expect(
       page.getByRole("button", { name: "Starten", exact: true }),
     ).toBeEnabled({ timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
   const started = Date.now();
   await page.getByRole("button", { name: "Starten", exact: true }).click();
-  await expect(page.locator(".lv-stage img, .lv-stage canvas").first())
-    .toBeVisible({ timeout: 90_000 })
-    .then(() => console.log(`Live: first picture after ${seconds(started)} s`));
+  await expect(
+    page.getByRole("img", { name: /^Bild des Cloud-Computers/ }),
+  ).toBeVisible({ timeout: 90_000 });
+  console.log(`Live: first picture after ${seconds(started)} s`);
   const result = page.locator(".lv-result");
   try {
-    await expect(result).toBeVisible({ timeout: 5 * 60_000 });
+    // A model that does not answer shows a card with this button instead.
+    const pause = page.getByRole("button", { name: "Noch einmal versuchen" });
+    await expect(result.or(pause)).toBeVisible({ timeout: 5 * 60_000 });
+    await expect(pause).toBeHidden();
   } finally {
     // The session is this check's own; its words name no one.
     const text = await page.locator("main").innerText();
@@ -148,5 +152,5 @@ test("Osirus Live opens a page and says what stands there", async ({
       `Live after ${seconds(started)} s: ${text.replace(/\s+/g, " ").slice(0, 900)}`,
     );
   }
-  await expect(result).toContainText(/example domain/i);
+  await expect(result).toContainText(/beispiel|dokumentation/i);
 });
