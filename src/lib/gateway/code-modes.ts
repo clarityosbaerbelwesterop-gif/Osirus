@@ -22,7 +22,7 @@ import { isGatewayRef } from "./providers";
  *   writes the code, Grok and GPT-6.1 Sol answer the other steps.
  *
  * A mode is offered and run only while each of its executors is listed for
- * the plan, on a service whose balance is known to pay, and not failing.
+ * the plan, on a service that can pay (canPay), and not failing.
  * Otherwise Code runs as before. A planner that is missing does not end the
  * mode: the strongest model with credit plans and reviews in its place, as
  * Osirus Auto picks it (auto-pick.ts), and the picker then names none.
