@@ -437,7 +437,12 @@ export function CodingSurface(props: {
     }
     const started = response.headers.get("X-Osirus-Run-Id");
     const startedSession = response.headers.get("X-Osirus-Session-Id");
-    if (response.headers.get("X-Osirus-Model-Fallback")) {
+    const replaced = response.headers.get("X-Osirus-Model-Fallback");
+    if (replaced === "own_key")
+      setNotice(
+        "Dein Kontingent ist aufgebraucht. Osirus arbeitet mit deinem eigenen Schlüssel weiter.",
+      );
+    else if (replaced) {
       setNotice(
         "Das gewählte Modell war gerade nicht verfügbar. Osirus arbeitet mit einem verfügbaren Modell aus dem Katalog.",
       );

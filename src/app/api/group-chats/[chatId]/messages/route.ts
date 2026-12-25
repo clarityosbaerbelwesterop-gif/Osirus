@@ -1,6 +1,4 @@
-import { isOwnerUser } from "@/lib/gateway/owners";
 import { z } from "zod";
-import { quotaEnforced, quotaStatusFor } from "@/lib/billing/enforce";
 import { quotaMessageDe, serializeQuota } from "@/lib/billing/quota";
 import { apiIdentity, guardWrite, json } from "@/lib/product/api";
 import { displayBotName } from "@/lib/agents/bot-name";
@@ -11,6 +9,8 @@ import {
   listGroupMessages,
   touchGroupChat,
 } from "@/lib/agents/store";
+import { mayWork } from "@/lib/byok/carry-on";
+import { modelAccessForUser } from "@/lib/gateway/access";
 import { botAnswer } from "@/lib/gateway/answer";
 import { repositoryMaterial } from "@/lib/gateway/repo-material";
 import { chatErrorMessage } from "@/lib/gateway/prompt";
@@ -115,25 +115,24 @@ export async function POST(
         "Keine @Erwähnung: Es antwortet nur, wer mit @Name angesprochen wird.",
     });
   }
-  if (quotaEnforced() && !(await isOwnerUser(guard.identity.userId))) {
-    const quota = await quotaStatusFor(guard.identity.userId);
-    if (!quota.allowed) {
-      const noPlan = quota.reason === "no_subscription";
-      return Response.json(
-        {
-          error: noPlan ? "subscription_required" : "quota_exhausted",
-          // German, with the refill time, like the chat.
-          message: quotaMessageDe(quota),
-          quota: serializeQuota(quota),
-        },
-        {
-          status: noPlan ? 402 : 429,
-          headers: noPlan
-            ? undefined
-            : { "Retry-After": String(Math.ceil(quota.retryAfterMs / 1000)) },
-        },
-      );
-    }
+  const access = await modelAccessForUser(guard.identity.userId);
+  if (access.quota && !(await mayWork(guard.identity, access))) {
+    const { quota } = access;
+    const noPlan = quota.reason === "no_subscription";
+    return Response.json(
+      {
+        error: noPlan ? "subscription_required" : "quota_exhausted",
+        // German, with the refill time, like the chat.
+        message: quotaMessageDe(quota),
+        quota: serializeQuota(quota),
+      },
+      {
+        status: noPlan ? 402 : 429,
+        headers: noPlan
+          ? undefined
+          : { "Retry-After": String(Math.ceil(quota.retryAfterMs / 1000)) },
+      },
+    );
   }
   repositories = await repositoryMaterial(
     guard.identity,

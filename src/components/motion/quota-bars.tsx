@@ -52,6 +52,7 @@ export function notifyUsage() {
 
 type QuotaPayload = {
   plan?: string | null;
+  ownKeysCarryOn?: boolean;
   retryAfterSeconds?: number | null;
   windows?: Array<{
     window: string;
@@ -127,8 +128,9 @@ export function QuotaBarsLive({ showNote = true }: { showNote?: boolean }) {
                     week.retryAfterSeconds ?? data.retryAfterSeconds,
                   )
                 : null,
-            note:
-              showNote && data.plan
+            note: data.ownKeysCarryOn
+              ? "Dein eigener Schlüssel arbeitet weiter."
+              : showNote && data.plan
                 ? `${PLAN_LABEL[data.plan] ?? data.plan}-Plan`
                 : null,
           });

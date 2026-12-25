@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { mayWork } from "../byok/carry-on";
 import { modelAccessForUser } from "../gateway/access";
 import { answerModels, botAnswer, type CallUse } from "../gateway/answer";
 import { citedSources, materialPrompt, webMaterial } from "../gateway/material";
@@ -140,7 +141,7 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
     return "paused";
   }
   const access = await modelAccessForUser(identity.userId);
-  if (access.quota && !access.quota.allowed) return skipForQuota(claim, now);
+  if (!(await mayWork(identity, access))) return skipForQuota(claim, now);
 
   const ceilings = runCeilings(schedule.cadence);
   const maxCostUsd = claim.maxCostUsd ?? ceilings.maxCostUsd;
@@ -321,7 +322,7 @@ async function run(claim: RoutineClaim, use: CallUse): Promise<string> {
     // would write a briefing out of thin air, so the run is tried again.
     if (loop.stoppedBy === "planner" && !loop.steps.length) {
       const again = await modelAccessForUser(identity.userId);
-      quota = Boolean(again.quota && !again.quota.allowed);
+      quota = !(await mayWork(identity, again));
       if (!quota) throw new Error("planner_unavailable");
     }
     const { actions, failed } = await prepareActions(loop.actions, catalog);

@@ -269,5 +269,10 @@ export function quotaMessageDe(status: QuotaStatus): string {
     status.upgradeAvailable
       ? " Mit einem größeren Plan geht es sofort weiter."
       : ""
+  }${
+    // Own keys belong to every paid plan (byok/carry-on.ts).
+    status.plan === "free"
+      ? ""
+      : " Mit einem eigenen Schlüssel arbeitest du sofort weiter: Einstellungen → Eigene Schlüssel."
   }`;
 }

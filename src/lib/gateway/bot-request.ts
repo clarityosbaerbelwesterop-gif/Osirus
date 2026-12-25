@@ -1,7 +1,6 @@
 import "server-only";
 import { forUser } from "../billing/enforce";
 import { GatewayProvider } from "./provider";
-import { isOwnProviderId, parseModelRef } from "./providers";
 import {
   completeGateway,
   streamGateway,
@@ -50,19 +49,6 @@ export function completeBot(
   options: StreamOptions,
 ): Promise<{ text: string; usage: GatewayUsage }> {
   return forUser(new BotRequest(options), userId).complete(attempt(options));
-}
-
-/**
- * On one of the person's own keys, and nothing else: their provider bills the
- * call and it spends none of their budget here, so a used-up budget does not
- * stop it.
- */
-export async function completeOnOwnKey(
-  options: StreamOptions,
-): Promise<{ text: string; usage: GatewayUsage }> {
-  if (!isOwnProviderId(parseModelRef(options.ref)?.provider ?? ""))
-    throw new Error("Only for a model on the person's own key.");
-  return new BotRequest(options).complete();
 }
 
 export async function* streamBot(
