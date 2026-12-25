@@ -18,6 +18,7 @@ import {
   PROVIDER_WIDE_CODES,
   capsEachModel,
   failsWholeService,
+  patienceFor,
   tierOf,
   wantsReasoning,
 } from "@/lib/gateway/routing";
@@ -374,6 +375,25 @@ describe("which failures leave a whole service", () => {
     for (const code of ["credential_rejected", "insufficient_credit"])
       expect(failsWholeService(code, "unorouter:gpt-6:free")).toBe(true);
     expect(failsWholeService("timeout", "unorouter:gpt-6:free")).toBe(false);
+  });
+});
+
+describe("how long an answer waits for a first word", () => {
+  const free = { free: true, reasoning: true };
+  const paid = { free: false, reasoning: false };
+
+  it("is a moment for a free model with a paid one behind it", () => {
+    expect(patienceFor(free, [free, paid])).toBe(6_000);
+  });
+
+  it("is the model's own time when only its like come next", () => {
+    expect(patienceFor(free, [free])).toBe(20_000);
+    expect(patienceFor(paid, [free])).toBe(12_000);
+    expect(patienceFor({ free: false, reasoning: true }, [paid])).toBe(20_000);
+  });
+
+  it("is what is left for the last one", () => {
+    expect(patienceFor(free, [])).toBe(45_000);
   });
 });
 

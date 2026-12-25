@@ -248,6 +248,22 @@ export const FALLBACK_CODES = new Set([
   "provider_error",
 ]);
 
+/**
+ * How long an answer waits for a model's first word before the next one is
+ * asked. The last one gets what is left of the caller's budget. A free model
+ * with a paid one behind it gets a moment only: in production on 2026-12-25
+ * the small paid model wrote its first word after 2 to 4 s, while a free one
+ * took 18 s for "Hallo".
+ */
+export function patienceFor(
+  model: Pick<GatewayModel, "free" | "reasoning">,
+  next: readonly Pick<GatewayModel, "free">[],
+) {
+  if (!next.length) return 45_000;
+  if (model.free && next.some((other) => !other.free)) return 6_000;
+  return model.reasoning ? 20_000 : 12_000;
+}
+
 const REASONING_TASK =
   /(beweis|prove|proof|mathe|\bmath|gleichung|equation|integral|ableitung|derivative|wahrscheinlich|probabilit|logik|logic|rätsel|puzzle|optimier|optimi[sz]e|algorithm)/i;
 

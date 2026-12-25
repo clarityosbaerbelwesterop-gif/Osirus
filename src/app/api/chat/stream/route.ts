@@ -82,6 +82,7 @@ import {
   FALLBACK_CODES,
   higherTier,
   failsWholeService,
+  patienceFor,
   tierOf,
   wantsReasoning,
 } from "@/lib/gateway/routing";
@@ -902,10 +903,7 @@ async function answerChat({
           let produced = false;
           const attemptStarted = Date.now();
           let firstTokenMs = 0;
-          const last = queue.length === 0;
-          // A slow model gives way to the next one quickly; the last
-          // candidate gets what is left of the budget.
-          const patience = last ? 45_000 : model.reasoning ? 20_000 : 12_000;
+          const patience = patienceFor(model, queue);
           try {
             const answerStream = bot
               ? streamBot.bind(null, identity.userId)

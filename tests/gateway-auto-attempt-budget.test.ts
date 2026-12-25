@@ -105,3 +105,59 @@ describe("an automatically picked model that streams without finishing", () => {
     expect(second.text).toBe(`from ${BACKUP}`);
   });
 });
+
+describe("a free model that never writes a word", () => {
+  /** The pin accepts the request and stays silent until it is given up. */
+  const silent = (tried: string[]) => {
+    const answering = service(tried);
+    return (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const model =
+        String(url) === OR_MODELS
+          ? null
+          : String(JSON.parse(String(init?.body)).model);
+      if (model !== PIN) return answering(url, init);
+      tried.push(model);
+      return new Promise<Response>((_, reject) =>
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal!.reason),
+        ),
+      );
+    }) as typeof fetch;
+  };
+  const provider = (tried: string[], fallbackRefs?: string[]) =>
+    new GatewayProvider({
+      ref: `openrouter:${PIN}`,
+      autoFallback: true,
+      fallbackRefs,
+      routeByHealth: true,
+      freeSilenceMs: 150,
+      attemptBudgetMs: 1_200,
+      fetchImpl: silent(tried),
+    });
+  const ask = (of: GatewayProvider) =>
+    of.complete({
+      requestId: "decision",
+      role: "CODING",
+      messages: [{ role: "user", content: "Nächster Schritt?" }],
+    });
+
+  it("makes room for the next one long before its whole budget is over", async () => {
+    const tried: string[] = [];
+    const startedAt = Date.now();
+
+    const answer = await ask(provider(tried));
+
+    expect(answer.text).toBe(`from ${BACKUP}`);
+    expect(tried).toEqual([PIN, BACKUP]);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it("keeps its whole budget when nobody is behind it", async () => {
+    const startedAt = Date.now();
+
+    const answer = ask(provider([], []));
+
+    await expect(answer).rejects.toMatchObject({ code: "timeout" });
+    expect(Date.now() - startedAt).toBeGreaterThan(1_000);
+  });
+});
