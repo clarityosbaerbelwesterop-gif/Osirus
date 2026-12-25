@@ -2,7 +2,7 @@ import "server-only";
 import type { ProductIdentity } from "../auth/bootstrap";
 import { endAllAccess } from "../connectors/oauth-tokens";
 import { displayUrl } from "../connectors/mcp-store";
-import { queryAs } from "../db/client";
+import { queryAs, querySystem } from "../db/client";
 import { currentSubscription } from "../billing/store";
 
 /** Subscription states that still bill or can bill again. */
@@ -24,15 +24,17 @@ export const LIVE_SUBSCRIPTION_STATUSES = new Set([
 
 /**
  * How a table's rows are found: by the person's id ("self", "user"), by
- * their workspace ("workspace"), or through the workspace's runs ("run",
- * for tables keyed only by run_id).
+ * their workspace ("workspace"), through the workspace's runs ("run", for
+ * tables keyed only by run_id), or as the team the person is in ("team").
  */
-type Scope = "workspace" | "user" | "self" | "run";
+type Scope = "workspace" | "user" | "self" | "run" | "team";
 
 const EXPORT_TABLES: Array<{
   key: string;
   table: string;
   scope: Scope;
+  /** Scope "user": the column that names the person, when not user_id. */
+  column?: string;
   order?: string;
   /** Extra condition on the table's own columns (constant SQL). */
   filter?: string;
@@ -77,6 +79,12 @@ const EXPORT_TABLES: Array<{
     order: "created_at",
   },
   { key: "botNotes", table: "bot_notes", scope: "user" },
+  {
+    key: "liveSessions",
+    table: "live_sessions",
+    scope: "user",
+    order: "created_at",
+  },
   {
     key: "botMemories",
     table: "bot_memories",
@@ -211,6 +219,45 @@ const EXPORT_TABLES: Array<{
   { key: "subscriptions", table: "billing_subscriptions", scope: "user" },
   { key: "billingCustomer", table: "billing_customers", scope: "user" },
   { key: "cancellations", table: "contract_cancellations", scope: "user" },
+  // The team hub: the team, the person's own membership and what they did
+  // there. What colleagues did is theirs, not part of this copy.
+  { key: "team", table: "teams", scope: "team" },
+  { key: "teamMembership", table: "team_members", scope: "user" },
+  {
+    key: "teamInvitations",
+    table: "team_invitations",
+    scope: "user",
+    column: "invited_by",
+    order: "created_at",
+  },
+  {
+    key: "teamTasksCreated",
+    table: "team_tasks",
+    scope: "user",
+    column: "created_by",
+    order: "created_at",
+  },
+  {
+    key: "teamTasksAssigned",
+    table: "team_tasks",
+    scope: "user",
+    column: "assignee_id",
+    order: "created_at",
+  },
+  // Their comments and changes, and what the AI wrote standing in for them.
+  {
+    key: "teamTaskEntries",
+    table: "team_task_events",
+    scope: "user",
+    column: "actor_id",
+    order: "position",
+  },
+  {
+    key: "teamAbsences",
+    table: "team_absences",
+    scope: "user",
+    order: "started_at",
+  },
 ];
 
 /** Columns that hold sealed secrets or vectors, never part of the copy. */
@@ -226,6 +273,7 @@ const WITHHELD = [
   "network_hash",
   "token_hash",
   "secret_hash",
+  "code_hash",
   // What cloud agents left behind, up to 100 MB: listed by name here, the
   // content is downloaded from the agent's page.
   "content_base64",
@@ -243,10 +291,12 @@ export function exportStatement(entry: (typeof EXPORT_TABLES)[number]) {
     entry.scope === "self"
       ? "t.id = $1::uuid"
       : entry.scope === "user"
-        ? "t.user_id = $1::uuid"
+        ? `t.${entry.column ?? "user_id"} = $1::uuid`
         : entry.scope === "run"
           ? "t.run_id in (select r.id from osirus.runs r where r.workspace_id = $1::uuid)"
-          : "t.workspace_id = $1::uuid";
+          : entry.scope === "team"
+            ? "t.id in (select m.team_id from osirus.team_members m where m.user_id = $1::uuid)"
+            : "t.workspace_id = $1::uuid";
   const where = entry.filter ? `${scoped} and ${entry.filter}` : scoped;
   const strip = WITHHELD.map((column) => ` - '${column}'`).join("");
   return `select coalesce(jsonb_agg(row_json), '[]'::jsonb) as rows
@@ -311,7 +361,7 @@ export async function exportAccountData(identity: ProductIdentity) {
 
 export class AccountDeletionBlocked extends Error {
   constructor(
-    readonly code: "subscription_active",
+    readonly code: "subscription_active" | "team_has_members",
     message: string,
   ) {
     super(message);
@@ -344,6 +394,26 @@ export function recentlySignedIn(
   );
 }
 
+/**
+ * A team goes with the account of the person who leads it, and with it what
+ * the others put there. So they are removed first, one by one and on
+ * purpose; that is always possible, whatever state the team is in.
+ */
+async function assertLeadsNobody(userId: string) {
+  const [team] = await querySystem<{ name: string; others: number }>(
+    `select t.name,
+            (select count(*)::int from osirus.team_members m
+              where m.team_id = t.id and m.user_id <> t.owner_id) as others
+       from osirus.teams t where t.owner_id = $1::uuid`,
+    [userId],
+  );
+  if (team && team.others > 0)
+    throw new AccountDeletionBlocked(
+      "team_has_members",
+      `Du leitest das Team „${team.name}“ mit ${team.others === 1 ? "einem weiteren Mitglied" : `${team.others} weiteren Mitgliedern`}. Mit deinem Konto wird auch das Team gelöscht. Entferne die anderen deshalb zuerst unter „Team“, dann kannst du dein Konto löschen.`,
+    );
+}
+
 export async function deleteAccount(
   identity: ProductIdentity,
   options: { endSubscription: boolean },
@@ -358,6 +428,7 @@ export async function deleteAccount(
     deleteCustomer?: () => Promise<void>;
   } = {},
 ) {
+  await assertLeadsNobody(identity.userId);
   let live: string[];
   if (deps.liveSubscriptions) {
     live = await deps.liveSubscriptions();

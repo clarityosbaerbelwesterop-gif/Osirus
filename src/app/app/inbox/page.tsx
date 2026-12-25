@@ -93,12 +93,14 @@ export default async function InboxPage({
     href:
       n.kind === "connector_expired"
         ? "/app/connections"
-        : (sessionHref(
-            n.sessionId,
-            n.sessionSurface,
-            n.botId,
-            n.cloudAgentId,
-          ) ?? (n.automationId ? "/app/automations" : null)),
+        : n.kind === "team_member" || n.kind === "team_task"
+          ? `/app/team${n.teamTaskId ? `/tasks/${n.teamTaskId}` : ""}`
+          : (sessionHref(
+              n.sessionId,
+              n.sessionSurface,
+              n.botId,
+              n.cloudAgentId,
+            ) ?? (n.automationId ? "/app/automations" : null)),
     read: n.read,
     createdAt: n.createdAt,
   });
@@ -113,6 +115,7 @@ export default async function InboxPage({
             (n.kind === "run_blocked" ||
               n.kind === "bot_message" ||
               n.kind === "connector_expired" ||
+              n.kind === "team_task" ||
               n.kind === "cancellation_received"),
         )
         .map(toItem),
@@ -130,6 +133,8 @@ export default async function InboxPage({
           n.kind === "routine_skipped" ||
           n.kind === "connector_expired" ||
           n.kind === "approval_needed" ||
+          n.kind === "team_member" ||
+          n.kind === "team_task" ||
           n.kind === "cancellation_received",
       )
       .map(toItem),

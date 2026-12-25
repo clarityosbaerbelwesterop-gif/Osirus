@@ -20,12 +20,23 @@ export const CANCELLATION_HASH_KEEP_DAYS = 30;
  */
 export const CANCELLATION_KEEP_YEARS = 3;
 
+/** An invitation to a team, once it was accepted or ran out. */
+export const TEAM_INVITATION_KEEP_DAYS = 30;
+/**
+ * When somebody was away, once it is over: it lists what was done for them
+ * meanwhile. The reports themselves stay with the tasks.
+ */
+export const TEAM_ABSENCE_KEEP_DAYS = 90;
+
 const BATCH = 5_000;
 
 /** The files a cloud agent left behind; its page says until when. */
 export const CLOUD_AGENT_FILES_KEEP_DAYS = 30;
 /** A bot computer's saved working folder, after its last use. */
 export const BOT_COMPUTER_FILES_KEEP_DAYS = 7;
+
+/** A session of Osirus Live, after it was started: its goal and its steps. */
+export const LIVE_SESSION_KEEP_DAYS = 30;
 
 export type RetentionResult = Record<string, number>;
 
@@ -59,6 +70,23 @@ export const RETENTION_RULES: Array<{ name: string; sql: string }> = [
     name: "botComputerFiles",
     sql: `delete from osirus.bot_computer_files
            where updated_at < now() - make_interval(days => ${BOT_COMPUTER_FILES_KEEP_DAYS})`,
+  },
+  {
+    name: "liveSessions",
+    sql: `delete from osirus.live_sessions
+           where created_at < now() - make_interval(days => ${LIVE_SESSION_KEEP_DAYS})`,
+  },
+  {
+    name: "teamInvitations",
+    sql: `delete from osirus.team_invitations
+           where coalesce(accepted_at, expires_at)
+                 < now() - make_interval(days => ${TEAM_INVITATION_KEEP_DAYS})`,
+  },
+  {
+    name: "teamAbsences",
+    sql: `delete from osirus.team_absences
+           where coalesce(ended_at, (until + 1)::timestamptz)
+                 < now() - make_interval(days => ${TEAM_ABSENCE_KEEP_DAYS})`,
   },
   {
     name: "cloudAgentFiles",

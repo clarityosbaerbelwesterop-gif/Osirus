@@ -15,7 +15,15 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/app", "/api", "/auth", "/internal", "/ui-fixtures", "/s/"],
+        disallow: [
+          "/app",
+          "/api",
+          "/auth",
+          "/internal",
+          "/ui-fixtures",
+          "/s/",
+          "/einladung/",
+        ],
       },
     ],
     sitemap: absoluteUrl("/sitemap.xml"),

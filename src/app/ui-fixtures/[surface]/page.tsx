@@ -48,7 +48,10 @@ import {
   shellFixture,
   liveRunFixture,
 } from "../fixtures";
+import { LiveFixture } from "../live";
 import { LiveRunsFixture } from "../live-runs";
+import { TeamFixture } from "../team-surface";
+import { isTeamSurface } from "../team-surfaces";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -564,6 +567,17 @@ export default async function FixturePage({
           />
         </AppShell>
       );
+    case "live-start":
+    case "live-demo":
+    case "live-acting":
+    case "live-approval":
+    case "live-control":
+    case "live-done":
+      return (
+        <AppShell data={shell}>
+          <LiveFixture surface={surface} />
+        </AppShell>
+      );
     case "chat-research":
       return chat(researchRunFixture());
     case "connections": {
@@ -922,6 +936,12 @@ export default async function FixturePage({
         </AppShell>
       );
     default:
+      if (isTeamSurface(surface))
+        return (
+          <AppShell data={shell}>
+            <TeamFixture surface={surface} />
+          </AppShell>
+        );
       notFound();
   }
 }

@@ -40,8 +40,13 @@ describe("how many cloud agents work at once", () => {
   });
 
   it("has a default for a plan it does not know, prototype names included", () => {
-    expect(metered("business").atOnce).toBe(5);
+    expect(metered("enterprise").atOnce).toBe(5);
     expect(metered("constructor").atOnce).toBe(5);
+  });
+
+  it("counts per seat in a team: every member has agents of their own", () => {
+    expect(metered("team").atOnce).toBe(4);
+    expect(metered("business").atOnce).toBe(6);
   });
 
   it("is limited for owners too, who have no plan", () => {

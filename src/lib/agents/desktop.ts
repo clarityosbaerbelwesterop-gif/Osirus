@@ -56,11 +56,20 @@ export function desktopName(
 ) {
   return computerName(userId + ":" + workspaceId, botId) + "-web";
 }
-async function initialize(machine: SandboxHandle, signal?: AbortSignal) {
+/** What runs on the machine. The bots' browser, unless another is given. */
+export type DesktopProgram = {
+  script: string;
+  env?: Record<string, string>;
+};
+export async function startDesktop(
+  machine: SandboxHandle,
+  signal?: AbortSignal,
+  program: DesktopProgram = { script: DESKTOP_SCRIPT },
+) {
   if (!machine.startBackground) throw Error("desktop_unavailable");
   await machine.writeFiles([
     { path: "package.json", content: '{"private":true,"type":"module"}' },
-    { path: "desktop.mjs", content: DESKTOP_SCRIPT },
+    { path: "desktop.mjs", content: program.script },
   ]);
   const result = await machine.runCommand({
     cmd: "npm",
@@ -75,7 +84,11 @@ async function initialize(machine: SandboxHandle, signal?: AbortSignal) {
     signal,
   });
   if (result.exitCode !== 0) throw Error("desktop_install");
-  await machine.startBackground({ cmd: "node", args: ["desktop.mjs"] });
+  await machine.startBackground({
+    cmd: "node",
+    args: ["desktop.mjs"],
+    ...(program.env ? { env: program.env } : {}),
+  });
   const ready = await machine.runCommand({
     cmd: "sh",
     args: [
@@ -86,6 +99,26 @@ async function initialize(machine: SandboxHandle, signal?: AbortSignal) {
     signal,
   });
   if (ready.exitCode !== 0) throw Error("desktop_start");
+}
+/** One command to the program on the machine, and its answer. */
+export async function callDesktop(
+  machine: SandboxHandle,
+  input: object,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  // Keep typed input out of process arguments. No automatic replay on timeout.
+  const output = await machine.runCommand({
+    cmd: "sh",
+    args: [
+      "-c",
+      'printf %s "$ACTION" | curl -fsS --max-time 25 --unix-socket desktop.sock --data-binary @- http://localhost/',
+    ],
+    env: { ACTION: JSON.stringify(input) },
+    timeoutMs: 28000,
+    signal,
+  });
+  if (output.exitCode !== 0) throw Error("desktop_busy");
+  return JSON.parse(output.stdout);
 }
 export async function desktop(
   driver: SandboxDriver,
@@ -108,24 +141,12 @@ export async function desktop(
       signal,
     });
     try {
-      await initialize(machine, signal);
+      await startDesktop(machine, signal);
     } catch (error) {
       await machine.stop().catch(() => undefined);
       throw error;
     }
   }
-  // Keep typed input out of process arguments. No automatic replay on timeout.
-  const output = await machine.runCommand({
-    cmd: "sh",
-    args: [
-      "-c",
-      'printf %s "$ACTION" | curl -fsS --max-time 25 --unix-socket desktop.sock --data-binary @- http://localhost/',
-    ],
-    env: { ACTION: JSON.stringify(input) },
-    timeoutMs: 28000,
-    signal,
-  });
-  if (output.exitCode !== 0) throw Error("desktop_busy");
-  const data: unknown = JSON.parse(output.stdout);
+  const data = await callDesktop(machine, input, signal);
   return input.action === "bot" ? observation.parse(data) : frame.parse(data);
 }

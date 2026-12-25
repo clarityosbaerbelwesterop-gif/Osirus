@@ -97,6 +97,14 @@ describe("retention", () => {
               (repeat('b', 64), $1, 'openrouter:x/y', 'frisch', now() + interval '23 hours')`,
       [owner.workspaceId],
     );
+    // A live session goes after thirty days (migration 051).
+    await db.raw(
+      `insert into osirus.live_sessions (organization_id, workspace_id, user_id, goal, plan,
+         width, height, max_steps, max_minutes, max_cost_usd, created_at, ended_at, end_reason)
+       values ($1, $2, $3, 'alt', 'pro', 1024, 640, 60, 15, 0.25, now() - interval '31 days', now(), 'stopped'),
+              ($1, $2, $3, 'neu', 'pro', 1024, 640, 60, 15, 0.25, now() - interval '29 days', now(), 'stopped')`,
+      [owner.organizationId, owner.workspaceId, owner.userId],
+    );
 
     const result = await applyRetention();
     expect(result).toEqual({
@@ -105,6 +113,9 @@ describe("retention", () => {
       cancellationNetworkHashes: 2,
       answerCache: 1,
       botComputerFiles: 1,
+      liveSessions: 1,
+      teamInvitations: 0,
+      teamAbsences: 0,
       cloudAgentFiles: 1,
       cancellations: 1,
     });
@@ -141,6 +152,9 @@ describe("retention", () => {
       cancellationNetworkHashes: 0,
       answerCache: 0,
       botComputerFiles: 0,
+      liveSessions: 0,
+      teamInvitations: 0,
+      teamAbsences: 0,
       cloudAgentFiles: 0,
       cancellations: 0,
     });
