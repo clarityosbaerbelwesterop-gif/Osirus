@@ -105,6 +105,8 @@ describe("retention", () => {
       cancellationNetworkHashes: 2,
       answerCache: 1,
       botComputerFiles: 1,
+      teamInvitations: 0,
+      teamAbsences: 0,
       cloudAgentFiles: 1,
       cancellations: 1,
     });
@@ -141,6 +143,8 @@ describe("retention", () => {
       cancellationNetworkHashes: 0,
       answerCache: 0,
       botComputerFiles: 0,
+      teamInvitations: 0,
+      teamAbsences: 0,
       cloudAgentFiles: 0,
       cancellations: 0,
     });

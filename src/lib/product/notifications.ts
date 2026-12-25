@@ -20,6 +20,8 @@ export type NotificationView = {
   runId: string | null;
   automationId: string | null;
   approvalId: string | null;
+  /** The task in the person's team this is about. */
+  teamTaskId: string | null;
   sessionId: string | null;
   /** The surface the run's conversation lives on, to link to the right page. */
   sessionSurface: string | null;
@@ -47,6 +49,7 @@ export async function notify(
     runId?: string | null;
     automationId?: string | null;
     approvalId?: string | null;
+    teamTaskId?: string | null;
   },
 ): Promise<boolean> {
   // True when this created the entry (false for a duplicate or a failure).
@@ -54,9 +57,9 @@ export async function notify(
     recipient.userId,
     `insert into osirus.notifications
        (organization_id, workspace_id, user_id, kind, title, body, run_id,
-        automation_id, approval_id, dedupe_key)
+        automation_id, approval_id, team_task_id, dedupe_key)
      values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid,
-             $9::uuid, $10)
+             $9::uuid, $10::uuid, $11)
      on conflict (user_id, dedupe_key) do nothing
      returning id`,
     [
@@ -69,6 +72,7 @@ export async function notify(
       input.runId ?? null,
       input.automationId ?? null,
       input.approvalId ?? null,
+      input.teamTaskId ?? null,
       input.dedupeKey.slice(0, 200),
     ],
   ).catch(() => [] as { id: string }[]);
@@ -87,6 +91,7 @@ export async function listNotifications(
     run_id: string | null;
     automation_id: string | null;
     approval_id: string | null;
+    team_task_id: string | null;
     session_id: string | null;
     session_surface: string | null;
     bot_id: string | null;
@@ -96,7 +101,8 @@ export async function listNotifications(
   }>(
     recipient.userId,
     `select n.id, n.kind, n.title, n.body, n.run_id, n.automation_id,
-            n.approval_id, s.id as session_id, s.surface as session_surface,
+            n.approval_id, n.team_task_id,
+            s.id as session_id, s.surface as session_surface,
             a.agent_id as bot_id, c.id as cloud_agent_id, n.read_at,
             n.created_at
        from osirus.notifications n
@@ -124,6 +130,7 @@ export async function listNotifications(
     runId: row.run_id,
     automationId: row.automation_id,
     approvalId: row.approval_id,
+    teamTaskId: row.team_task_id ?? null,
     sessionId: row.session_id,
     sessionSurface: row.session_surface ?? null,
     botId: row.bot_id ?? null,

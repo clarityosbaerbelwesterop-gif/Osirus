@@ -1,5 +1,11 @@
 import type Stripe from "stripe";
-import { BILLING_CONFIG, isPaidPlan, type PaidPlan } from "./config";
+import {
+  BILLING_CONFIG,
+  isPaidPlan,
+  isTeamPlan,
+  MIN_TEAM_SEATS,
+  type PaidPlan,
+} from "./config";
 
 // Stripe webhook handling, kept free of I/O so it is testable: the route
 // verifies the signature and passes the event plus the dependencies here.
@@ -25,6 +31,7 @@ export type WebhookDeps = {
     status: string;
     currentPeriodEnd: Date | null;
     cancelAtPeriodEnd: boolean;
+    quantity: number;
     eventCreated: Date;
   }): Promise<void>;
   log?(message: string, data?: Record<string, unknown>): void;
@@ -76,6 +83,8 @@ export type InvoiceDeps = {
     currency: string;
     userId: string | null;
     plan: string | null;
+    /** Team plans: the seats this invoice bills for. */
+    seats?: number;
   }): Promise<{ recorded: boolean; status?: string; reason?: string }>;
 };
 
@@ -121,6 +130,7 @@ export async function handleInvoicePaid(
     // The same Stripe account handles other products. Use this invoice's
     // prices, even when subscription.updated has not arrived yet.
     let plan: PaidPlan | null = null;
+    let billedSeats = 0;
     for (const line of lines) {
       const price = idOf(line.pricing?.price_details?.price);
       if (
@@ -134,11 +144,17 @@ export async function handleInvoicePaid(
         if (plan && plan !== billed)
           return { handled: false, reason: "mixed_plans" };
         plan = billed;
+        billedSeats += Math.max(1, line.quantity ?? 1);
       }
     }
+    // A plan of one person is billed once. A team plan is billed per seat,
+    // and an invoice after a change of seats carries the rest of the month
+    // next to the new one: every billed line counts with its own seats.
+    const seats = isTeamPlan(plan) ? billedSeats : 1;
     if (
       !plan ||
-      invoice.amount_paid > BILLING_CONFIG.plans[plan].monthlyPriceEur * 100
+      invoice.amount_paid >
+        BILLING_CONFIG.plans[plan].monthlyPriceEur * 100 * seats
     )
       return { handled: false, reason: "unexpected_total" };
     const result = await deps.recordFunding({
@@ -147,6 +163,7 @@ export async function handleInvoicePaid(
       currency: invoice.currency,
       userId,
       plan,
+      ...(isTeamPlan(plan) ? { seats } : {}),
     });
     return {
       handled: result.recorded,
@@ -254,6 +271,19 @@ export function planOfSubscription(
   return null;
 }
 
+/**
+ * Whether the subscription ends with the period that is paid for. Stripe
+ * says so in one of two ways: cancel_at_period_end, or, for subscriptions in
+ * the flexible billing mode, a cancel_at no later than the period's end.
+ */
+function endsWithPeriod(subscription: Stripe.Subscription) {
+  if (subscription.cancel_at_period_end) return true;
+  const end = subscription.items.data[0]?.current_period_end;
+  return Boolean(
+    subscription.cancel_at && (!end || subscription.cancel_at <= end),
+  );
+}
+
 /** One subscription as Stripe has it now, stored for its Osirus user. */
 async function storeSubscription(
   subscription: Stripe.Subscription,
@@ -274,6 +304,16 @@ async function storeSubscription(
       eventId: input.eventId,
       priceId,
     });
+  const quantity = item?.quantity ?? 1;
+  // Checkout and the portal sell two seats and more. Fewer can only have
+  // been set at Stripe by hand: stored as it is, and the team stays closed
+  // until there are two again (migration 050).
+  if (isTeamPlan(plan) && quantity < MIN_TEAM_SEATS)
+    deps.log?.("stripe webhook: fewer seats than the plan is sold with", {
+      eventId: input.eventId,
+      plan,
+      quantity,
+    });
   await deps.upsertSubscription({
     subscriptionId: subscription.id,
     userId: input.userId,
@@ -284,7 +324,8 @@ async function storeSubscription(
     currentPeriodEnd: item?.current_period_end
       ? new Date(item.current_period_end * 1000)
       : null,
-    cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+    cancelAtPeriodEnd: endsWithPeriod(subscription),
+    quantity,
     eventCreated: input.eventCreated,
   });
   return {

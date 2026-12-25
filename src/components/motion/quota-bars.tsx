@@ -68,6 +68,8 @@ const PLAN_LABEL: Record<string, string> = {
   developer: "Developer",
   ultra_100: "Ultra 100",
   ultra_200: "Ultra 200",
+  team: "Team",
+  business: "Business",
 };
 
 function ratioOf(window?: {

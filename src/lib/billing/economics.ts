@@ -15,9 +15,13 @@ import {
   BILLING_CONFIG,
   BUDGET_DERIVATION,
   MODEL_SHARE_OF_NET,
+  isTeamPlan,
   netRevenueEur,
   PAID_PLANS,
+  PERSONAL_PLANS,
+  TEAM_PLANS,
   type PaidPlan,
+  type TeamPlan,
 } from "./config";
 
 // The owner's economics (decision 2026-12-02): what the subscriptions bring
@@ -134,7 +138,12 @@ export async function cacheSavings(days: number): Promise<CacheSavings> {
   };
 }
 
-export async function activeSubscriptions(): Promise<Record<PaidPlan, number>> {
+type PersonalPlan = Exclude<PaidPlan, TeamPlan>;
+
+/** How many people pay for each plan of one person now. */
+export async function activeSubscriptions(): Promise<
+  Record<PersonalPlan, number>
+> {
   const rows = await querySystem<{ plan: string; count: string | number }>(
     `select plan, count(distinct user_id) as count
        from osirus.billing_subscriptions
@@ -143,12 +152,36 @@ export async function activeSubscriptions(): Promise<Record<PaidPlan, number>> {
     [[...BILLING_CONFIG.entitledStatuses]],
   );
   const counts = Object.fromEntries(
-    PAID_PLANS.map((plan) => [plan, 0]),
-  ) as Record<PaidPlan, number>;
+    PERSONAL_PLANS.map((plan) => [plan, 0]),
+  ) as Record<PersonalPlan, number>;
   for (const row of rows)
-    if ((PAID_PLANS as readonly string[]).includes(row.plan))
-      counts[row.plan as PaidPlan] = Number(row.count) || 0;
+    if ((PERSONAL_PLANS as readonly string[]).includes(row.plan))
+      counts[row.plan as PersonalPlan] = Number(row.count) || 0;
   return counts;
+}
+
+/** How many seats of each team plan are paid for now. */
+export async function activeSeats(): Promise<Record<TeamPlan, number>> {
+  const rows = await querySystem<{ plan: string; count: string | number }>(
+    `select plan, sum(quantity) as count
+       from osirus.billing_subscriptions
+      where plan = any($1::text[]) and status = any($2::text[])
+      group by plan`,
+    [[...TEAM_PLANS], [...BILLING_CONFIG.entitledStatuses]],
+  );
+  const counts: Record<TeamPlan, number> = { team: 0, business: 0 };
+  for (const row of rows)
+    if (isTeamPlan(row.plan)) counts[row.plan] = Number(row.count) || 0;
+  return counts;
+}
+
+/** What is paid for now: subscriptions of people, seats of teams. */
+async function paidUnits(): Promise<Record<PaidPlan, number>> {
+  const [subscriptions, seats] = await Promise.all([
+    activeSubscriptions(),
+    activeSeats(),
+  ]);
+  return { ...subscriptions, ...seats };
 }
 
 const round = (value: number, step = 0.01) => Math.round(value / step) * step;
@@ -189,13 +222,16 @@ export type Economics = {
 };
 
 /** The monthly money flow from subscriptions to model credit (pure). */
-export function moneyFlow(counts: Record<PaidPlan, number>) {
+export function moneyFlow(
+  counts: Record<PersonalPlan, number> & Partial<Record<TeamPlan, number>>,
+) {
   let revenueEur = 0;
   let netEur = 0;
   for (const plan of PAID_PLANS) {
     const price = BILLING_CONFIG.plans[plan].monthlyPriceEur;
-    revenueEur += counts[plan] * price;
-    netEur += counts[plan] * netRevenueEur(price);
+    const units = counts[plan] ?? 0;
+    revenueEur += units * price;
+    netEur += units * netRevenueEur(price);
   }
   const modelBudgetEur = netEur * MODEL_SHARE_OF_NET;
   return {
@@ -233,7 +269,7 @@ export async function economicsOverview(): Promise<Economics> {
     unoCredit,
     unoSpentWeekUsd,
   ] = await Promise.all([
-    activeSubscriptions(),
+    paidUnits(),
     readCredit("openrouter"),
     providerSpendUsd(7),
     providerSpendUsd(30),
@@ -248,7 +284,9 @@ export async function economicsOverview(): Promise<Economics> {
   return {
     plans: PAID_PLANS.map((plan) => ({
       plan,
-      label: BILLING_CONFIG.plans[plan].label,
+      label: isTeamPlan(plan)
+        ? `${BILLING_CONFIG.plans[plan].label}-Platz`
+        : BILLING_CONFIG.plans[plan].label,
       count: counts[plan],
       priceEur: BILLING_CONFIG.plans[plan].monthlyPriceEur,
     })),
@@ -371,7 +409,7 @@ export async function checkProviderCredit(
     };
   const [spentWeekUsd, counts] = await Promise.all([
     providerSpendUsd(7, provider),
-    activeSubscriptions().catch(() => null),
+    paidUnits().catch(() => null),
   ]);
   const daysLeft = daysOfCreditLeft(credit.remainingUsd, spentWeekUsd);
   const low =

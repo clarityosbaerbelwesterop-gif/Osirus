@@ -1,6 +1,14 @@
+import type { Route } from "next";
 import Link from "next/link";
 import { PLANS, PRICE_TAX_NOTE } from "@/components/marketing/plans";
 import { QuotaBarsLive } from "@/components/motion/quota-bars";
+import {
+  MIN_TEAM_SEATS,
+  SEAT_PRICE_EUR,
+  TEAM_PLAN_LABEL,
+  TEAM_PLANS,
+  type TeamPlan,
+} from "@/lib/billing/team-plans";
 import {
   ManageSubscriptionButton,
   PlanCheckoutButton,
@@ -17,6 +25,10 @@ export type CurrentPlanInfo = {
   trialEligible: boolean;
   /** A billing account exists, so the customer portal can open. */
   canManage: boolean;
+  /** The person's seat in a team that is paid for. */
+  seat?: { teamName: string; plan: TeamPlan; lead: boolean } | null;
+  /** This person is offered the plans per seat. */
+  teamPlansOffered?: boolean;
 };
 
 /** Subscription states that still bill or can bill again. */
@@ -65,10 +77,47 @@ export function PlanCards({ proTrial = false }: { proTrial?: boolean }) {
   );
 }
 
+/** The plans for a company: named here, booked in the team hub. */
+export function TeamPlanTeaser() {
+  return (
+    <p className="plan-tax">
+      Für Firmen:{" "}
+      {TEAM_PLANS.map(
+        (plan) => `${TEAM_PLAN_LABEL[plan]} ${SEAT_PRICE_EUR[plan]} €`,
+      ).join(", ")}{" "}
+      je Platz und Monat, ab {MIN_TEAM_SEATS} Plätzen.{" "}
+      <Link href={"/app/team" as Route}>Team anlegen</Link>
+    </p>
+  );
+}
+
+/** What the person's seat has to do with the plan shown above it. */
+function SeatNote({
+  seat,
+  label,
+}: {
+  seat: NonNullable<CurrentPlanInfo["seat"]>;
+  label: string | null;
+}) {
+  const own = label !== TEAM_PLAN_LABEL[seat.plan];
+  return (
+    <p className="plan-tax">
+      {own
+        ? `Dein Platz im Team „${seat.teamName}“ bringt ${TEAM_PLAN_LABEL[seat.plan]} mit. Für dich gilt der größere Plan, das ist dein eigener.`
+        : seat.lead
+          ? `Der Plan deines Teams „${seat.teamName}“. Er gilt für jedes Mitglied auf einem Platz.`
+          : `Aus deinem Platz im Team „${seat.teamName}“. Bezahlt wird er vom Team.`}{" "}
+      <Link href={"/app/team/plan" as Route}>Plan des Teams ansehen</Link>
+    </p>
+  );
+}
+
 export function CurrentPlan({ current }: { current: CurrentPlanInfo }) {
-  const { label, status, periodEnd } = current;
+  const { label, status, periodEnd, seat } = current;
   let detail = "";
-  if (label && periodEnd && status === "trialing")
+  // A seat someone else pays for has no dates of this person's own.
+  if (seat && !seat.lead && label === TEAM_PLAN_LABEL[seat.plan]) detail = "";
+  else if (label && periodEnd && status === "trialing")
     detail = `Kostenlose Testphase bis ${dateDe(periodEnd)}.`;
   else if (label && periodEnd && current.cancelAtPeriodEnd)
     detail = `Gekündigt, läuft bis ${dateDe(periodEnd)}.`;
@@ -82,6 +131,7 @@ export function CurrentPlan({ current }: { current: CurrentPlanInfo }) {
         Aktueller Plan: <strong>{label ?? "Kein Plan aktiv"}</strong>
         {detail ? ` · ${detail}` : ""}
       </p>
+      {seat ? <SeatNote seat={seat} label={label} /> : null}
       <div className="plan-current-actions">
         {current.canManage ? <ManageSubscriptionButton /> : null}
         <Link className="plan-cancel-link" href="/kuendigen">
@@ -104,9 +154,15 @@ export function PlanSection({ current }: { current: CurrentPlanInfo }) {
         <p className="plan-tax">
           Planwechsel, Zahlungsart und Kündigung laufen über „Abo verwalten“.
         </p>
+      ) : current.seat ? (
+        <details className="plan-extra">
+          <summary>Zusätzlich einen eigenen Plan buchen</summary>
+          <PlanCards proTrial={current.trialEligible} />
+        </details>
       ) : (
         <PlanCards proTrial={current.trialEligible} />
       )}
+      {current.teamPlansOffered && !current.seat ? <TeamPlanTeaser /> : null}
     </section>
   );
 }
