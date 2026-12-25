@@ -1,3 +1,9 @@
+import type { AgentsChatMessage } from "@/components/agents-chat/agents-chat";
+import {
+  CLOUD_AGENT_TOOL,
+  endedMessage,
+  endedTurn,
+} from "@/lib/cloud-agents/for-bots";
 import type {
   CloudAgentDetail,
   CloudAgentItem,
@@ -237,5 +243,80 @@ export function cloudAgentFixture(state: "live" | "done" | "report"): {
       })),
     }),
     initialRun: run,
+  };
+}
+
+/** The start a bot proposes in the room below. */
+export const CLOUD_AGENT_CARD = {
+  session: "99999999-9999-4999-8999-999999999999",
+  message: "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e",
+  bundle: "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+  action: "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+  input: {
+    goal: "Behebe den Fehler „Unbekannter Fehler“ beim Login im Shop.\n\nEr tritt seit gestern auf, nachdem jemand das Passwort zurückgesetzt hat. Ergänze einen Test, der den Fehler zeigt. Danach müssen alle Tests grün sein.",
+    repository: "osirus-demo/shop",
+    branch: "main",
+    withoutAsking: false,
+  },
+};
+
+/** A bot's room: one agent it started is over, the next waits on a card. */
+export function cloudAgentRoomFixture(botId: string): {
+  sessionId: string;
+  title: string;
+  messages: AgentsChatMessage[];
+} {
+  const agent = report();
+  const link = `/app/cloud/${agent.id}`;
+  return {
+    sessionId: CLOUD_AGENT_CARD.session,
+    title: "Shop und Werkzeuge",
+    messages: [
+      { id: "b1", role: "user", content: agent.goal },
+      {
+        id: "b2",
+        role: "assistant",
+        botId,
+        content: `Der Cloud Agent [${agent.title}](${link}) arbeitet jetzt daran. Ich schreibe dir hier, wenn er fertig ist.`,
+      },
+      {
+        id: "b3",
+        role: "assistant",
+        botId,
+        routine: endedTurn(agent) ?? undefined,
+        content: endedMessage({
+          ...agent,
+          status: "completed",
+          outcome: REPORT,
+        }),
+      },
+      {
+        id: "b4",
+        role: "user",
+        content:
+          "Danke! Im Shop zeigt der Login seit gestern „Unbekannter Fehler“, wenn jemand das Passwort zurückgesetzt hat. Kannst du das beheben?",
+      },
+      {
+        id: CLOUD_AGENT_CARD.message,
+        role: "assistant",
+        botId,
+        content: "Eine Aktion wartet auf deine Freigabe.",
+        toolBundle: {
+          id: CLOUD_AGENT_CARD.bundle,
+          status: "pending",
+          steps: [],
+          actions: [
+            {
+              id: CLOUD_AGENT_CARD.action,
+              label: CLOUD_AGENT_TOOL.title,
+              arguments: CLOUD_AGENT_CARD.input,
+              reason: "Der Fehler liegt im Code des Shops.",
+              status: "pending",
+              error: null,
+            },
+          ],
+        },
+      },
+    ],
   };
 }
