@@ -186,7 +186,10 @@ const components: Components = {
           key.startsWith("data-") || key === "id" || key === "aria-describedby",
       ),
     );
-    const internal = typeof href === "string" && href.startsWith("#");
+    // A page of ours opens here, like a footnote; everything else outside.
+    const internal =
+      typeof href === "string" &&
+      (href.startsWith("#") || href.startsWith("/app/"));
     return internal ? (
       <a href={href} {...rest}>
         {children}

@@ -1,6 +1,8 @@
 import "server-only";
+import { displayBotName } from "@/lib/agents/bot-name";
 import { queryAs, querySystem } from "@/lib/db/client";
 import { notify } from "@/lib/product/notifications";
+import { endedMessage } from "./for-bots";
 import { outcomeText, type EndedRun } from "./outcome";
 
 // A cloud agent's run is over: its person hears of it once, whoever closed
@@ -8,6 +10,11 @@ import { outcomeText, type EndedRun } from "./outcome";
 // button or the scheduler. The end is told first and noted as told second,
 // so a function cut between the two tells it again under the same key, which
 // is one entry.
+//
+// An agent a bot started is told of in that bot's room, by the bot: its
+// message is written in the statement that notes the end as told, so there is
+// one or none. A further task the person gave it themselves is told of like
+// any other, and so is one whose bot or room is gone.
 
 type Owner = { userId: string; organizationId: string; workspaceId: string };
 
@@ -19,6 +26,7 @@ type EndedAgent = {
   files: number;
   answers: string[] | null;
   abandoned: string | null;
+  room: { session: string; bot: string; name: string } | null;
 };
 
 /** Tell how this run ended; false when there is nothing (more) to tell. */
@@ -38,7 +46,14 @@ export async function settleCloudAgentRun(owner: Owner, runId: string) {
               where m.run_id = r.id and m.role = 'assistant') as answers,
             (select e.summary from osirus.run_events e
               where e.run_id = r.id and e.type = 'run.abandoned'
-              order by e.sequence desc limit 1) as abandoned
+              order by e.sequence desc limit 1) as abandoned,
+            (select jsonb_build_object(
+                      'session', s.id, 'bot', bot.id, 'name', bot.name)
+               from osirus.agents bot
+               join osirus.sessions s on s.id = c.bot_session_id
+              where bot.id = c.agent_id and bot.status = 'active'
+                and s.archived_at is null
+                and c.reported_run_id is null) as room
        from osirus.cloud_agents c
        join osirus.runs r on r.id = c.run_id
       where c.run_id = $1::uuid and c.user_id = $2::uuid
@@ -47,6 +62,8 @@ export async function settleCloudAgentRun(owner: Owner, runId: string) {
     [runId, owner.userId],
   );
   if (!agent) return false;
+  let message: { session: string; content: string; metadata: string } | null =
+    null;
   // Stopped by the person: they know.
   if (agent.status !== "cancelled" || agent.abandoned) {
     const text = outcomeText({
@@ -59,27 +76,66 @@ export async function settleCloudAgentRun(owner: Owner, runId: string) {
       files: agent.files,
     });
     const done = agent.status === "completed";
-    await notify(owner, {
-      kind: done ? "automation_completed" : "automation_failed",
-      title: `Cloud Agent ${
-        done
-          ? "fertig"
-          : agent.status === "failed"
-            ? "fehlgeschlagen"
-            : "beendet"
-      }: ${agent.title}`,
-      body: text,
-      dedupeKey: `cloud-agent:${runId}`,
-      runId,
-    });
+    if (agent.room) {
+      const { session, bot, name } = agent.room;
+      message = {
+        session,
+        content: endedMessage({ ...agent, outcome: text }),
+        metadata: JSON.stringify({
+          surface: "ai",
+          botId: bot,
+          cloudAgent: { id: agent.id, title: agent.title },
+        }),
+      };
+      await notify(owner, {
+        kind: "bot_message",
+        title: `${displayBotName(name)} hat dir geschrieben`,
+        body: `Cloud Agent: ${agent.title}`,
+        dedupeKey: `cloud-agent:${runId}`,
+        runId,
+      });
+    } else
+      await notify(owner, {
+        kind: done ? "automation_completed" : "automation_failed",
+        title: `Cloud Agent ${
+          done
+            ? "fertig"
+            : agent.status === "failed"
+              ? "fehlgeschlagen"
+              : "beendet"
+        }: ${agent.title}`,
+        body: text,
+        dedupeKey: `cloud-agent:${runId}`,
+        runId,
+      });
   }
   const told = await queryAs<{ id: string }>(
     owner.userId,
-    `update osirus.cloud_agents set reported_run_id = $2::uuid
-      where id = $1::uuid and run_id = $2::uuid
-        and reported_run_id is distinct from $2::uuid
-      returning id`,
-    [agent.id, runId],
+    `with told as (
+       update osirus.cloud_agents set reported_run_id = $2::uuid
+        where id = $1::uuid and run_id = $2::uuid
+          and reported_run_id is distinct from $2::uuid
+        returning id, organization_id, workspace_id
+     ), room as (
+       update osirus.sessions s set updated_at = now()
+         from told where s.id = $3::uuid
+        returning s.id
+     ), message as (
+       insert into osirus.messages
+         (organization_id, workspace_id, session_id, run_id, role, content,
+          metadata)
+       select told.organization_id, told.workspace_id, room.id, null,
+              'assistant', $4, $5::jsonb
+         from told, room
+     )
+     select id from told`,
+    [
+      agent.id,
+      runId,
+      message?.session ?? null,
+      message?.content ?? null,
+      message?.metadata ?? null,
+    ],
   );
   return told.length > 0;
 }

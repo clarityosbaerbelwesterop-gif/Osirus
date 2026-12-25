@@ -97,14 +97,23 @@ export async function listNotifications(
     recipient.userId,
     `select n.id, n.kind, n.title, n.body, n.run_id, n.automation_id,
             n.approval_id, s.id as session_id, s.surface as session_surface,
-            a.agent_id as bot_id, c.id as cloud_agent_id, n.read_at,
-            n.created_at
+            coalesce(a.agent_id, room.bot_id) as bot_id,
+            case when room.session_id is null then c.id end as cloud_agent_id,
+            n.read_at, n.created_at
        from osirus.notifications n
        left join osirus.runs r on r.id = n.run_id
        left join osirus.automations a
               on a.id = n.automation_id and a.agent_id is not null
-       left join osirus.sessions s on s.id = coalesce(r.session_id, a.session_id)
        left join osirus.cloud_agents c on c.session_id = r.session_id
+       -- What a bot wrote about its cloud agent is read in the bot's room,
+       -- as long as there is one.
+       left join lateral (
+         select c.agent_id as bot_id, c.bot_session_id as session_id
+          where n.kind = 'bot_message' and c.agent_id is not null
+            and c.bot_session_id is not null
+       ) room on true
+       left join osirus.sessions s
+              on s.id = coalesce(room.session_id, r.session_id, a.session_id)
       where n.user_id = $1::uuid and n.workspace_id = $2::uuid
         and n.kind <> all($4::text[])
       order by n.created_at desc
@@ -172,15 +181,22 @@ export async function unreadBotMessages(
     session_id: string | null;
   }>(
     recipient.userId,
-    `select a.agent_id as bot_id,
+    `select wrote.bot_id,
             array_agg(n.id order by n.created_at desc) as ids,
-            (array_agg(a.session_id order by n.created_at desc))[1] as session_id
+            (array_agg(wrote.session_id order by n.created_at desc))[1]
+              as session_id
        from osirus.notifications n
-       join osirus.automations a on a.id = n.automation_id
+       left join osirus.automations a on a.id = n.automation_id
+       left join osirus.runs r on r.id = n.run_id
+       left join osirus.cloud_agents c on c.session_id = r.session_id
+       cross join lateral (
+         select coalesce(a.agent_id, c.agent_id) as bot_id,
+                coalesce(a.session_id, c.bot_session_id) as session_id
+       ) wrote
       where n.user_id = $1::uuid and n.workspace_id = $2::uuid
         and n.kind = 'bot_message' and n.read_at is null
-        and a.agent_id is not null
-      group by a.agent_id`,
+        and wrote.bot_id is not null
+      group by wrote.bot_id`,
     [recipient.userId, recipient.workspaceId],
   );
   return new Map(
