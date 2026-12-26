@@ -537,12 +537,18 @@ describe("when the cloud agent is over", () => {
       surface: "bot",
     });
     const said = { surface: "ai", botId: bot.id };
-    await saveChatMessage(me as never, {
+    const question = await saveChatMessage(me as never, {
       sessionId,
       role: "user",
       content: "Behebe den Login",
       metadata: said,
     });
+    // The test database's clock counts milliseconds: asked and answered within
+    // the same one, the two would come back in either order.
+    await db.raw(
+      `update osirus.messages set created_at = created_at - interval '1 second'
+        where id = '${question.id}'`,
+    );
     await saveChatMessage(me as never, {
       sessionId,
       role: "assistant",
