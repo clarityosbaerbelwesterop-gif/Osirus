@@ -86,6 +86,18 @@ let failing: Set<string>;
 /** UnoRouter's account is empty: every paid call is refused. */
 let unoRouterEmpty: boolean;
 
+/** For each call the empty account refused: who answered in the end. */
+function answeredAfterRefusal(calls: typeof asked) {
+  return calls.flatMap((call, at) =>
+    call.host === "api.unorouter.com"
+      ? [
+          calls.slice(at).find((next) => next.host !== "api.unorouter.com")
+            ?.host,
+        ]
+      : [],
+  );
+}
+
 beforeAll(async () => {
   db = await createTestDatabase();
   holder.db = db;
@@ -346,10 +358,8 @@ describe("a paid plan's Code task without a chosen model", () => {
     const second = await startCodeTask();
     const after = asked.slice(during.length);
 
-    // Assert: after each refusal another service answers at once
-    const refusals = during.flatMap((call, at) =>
-      call.host === "api.unorouter.com" ? [during[at + 1]?.host] : [],
-    );
+    // Assert: every refusal ends with an answer of another service
+    const refusals = answeredAfterRefusal(during);
     expect(first.run?.mode?.id).toBe("hybrid");
     expect(refusals.length).toBeGreaterThan(0);
     expect(new Set(refusals)).toEqual(new Set(["integrate.api.nvidia.com"]));
@@ -583,11 +593,10 @@ describe("a free plan's Code task", () => {
         where failure_class = 'provider_model_not_in_plan'`,
     );
     expect(first.run?.pinned).toBe(LUNA);
-    // After each refusal a free model answers at once.
-    const next = during.flatMap((call, at) =>
-      call.host === "api.unorouter.com" ? [during[at + 1]?.host] : [],
+    // Every refusal ends with an answer of a free model.
+    expect(new Set(answeredAfterRefusal(during))).toEqual(
+      new Set(["integrate.api.nvidia.com"]),
     );
-    expect(new Set(next)).toEqual(new Set(["integrate.api.nvidia.com"]));
     expect(refused).toEqual([]);
     expect(second.run?.pinned).toBe(NEMOTRON);
     expect(after.length).toBeGreaterThan(0);

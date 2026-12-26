@@ -63,3 +63,59 @@ describe("a free-plan pin's fallback", () => {
     expect(tried).not.toContain("acme/expensive-70b");
   });
 });
+
+describe("the small paid model of the free plan, when the account runs dry", () => {
+  // Production 2026-12-26: every run dropped UnoRouter's free models together
+  // with the paid one, asked small models that never answered, and stood
+  // still for ten minutes.
+  const UNO_MODELS = "https://api.unorouter.com/v1/models";
+  const savedUno = process.env.UNOROUTER_API_KEY;
+  beforeEach(() => {
+    process.env.UNOROUTER_API_KEY = "uno-key";
+  });
+  afterEach(() => {
+    if (savedUno === undefined) delete process.env.UNOROUTER_API_KEY;
+    else process.env.UNOROUTER_API_KEY = savedUno;
+  });
+
+  it("goes on with the strongest free model, of the same service too", async () => {
+    const tried: string[] = [];
+    const provider = new GatewayProvider({
+      ref: "unorouter:gpt-5.6-luna",
+      autoFallback: true,
+      fetchImpl: (async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url) === UNO_MODELS)
+          return Response.json({
+            data: [
+              { id: "gpt-5.6-luna" },
+              { id: "nemotron-3.5-bolt-e4b:free" },
+              { id: "gpt-6:free" },
+            ],
+          });
+        if (!init?.body) return Response.json({ data: [] });
+        const model = String(JSON.parse(String(init.body)).model);
+        tried.push(model);
+        return model === "gpt-5.6-luna"
+          ? Response.json(
+              {
+                error: {
+                  code: "insufficient_user_quota",
+                  message: "user quota is not enough",
+                },
+              },
+              { status: 403 },
+            )
+          : answer(`from ${model}`);
+      }) as typeof fetch,
+    });
+
+    const result = await provider.complete({
+      requestId: "dry",
+      role: "FAST",
+      messages: [{ role: "user", content: "Hallo" }],
+    });
+
+    expect(tried).toEqual(["gpt-5.6-luna", "gpt-6:free"]);
+    expect(result.text).toBe("from gpt-6:free");
+  });
+});
