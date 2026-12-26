@@ -986,6 +986,13 @@ export abstract class BaseArm implements AgentArm {
         lane: pulseLane,
         runId: work.runId,
         hooks: {
+          answerApproval: async () => {
+            const { AUTONOMOUS_GO_AHEAD, runsAutonomously } =
+              await import("../coding/deliver-run");
+            // Unreadable: a person decides.
+            const alone = await runsAutonomously(context).catch(() => false);
+            return alone ? AUTONOMOUS_GO_AHEAD : null;
+          },
           replan: async (reason) => {
             try {
               return {

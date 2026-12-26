@@ -169,7 +169,7 @@ export async function cloudAgentWork(
         ...(computer ? [COMPUTER_TASK] : []),
         ...(typeof state.cloudAgentMissing === "string"
           ? [
-              `Du hast ${state.cloudAgentMissing} genannt, aber im aktuellen Ordner liegt keine Datei. Alles außerhalb dieses Ordners wird mit dem Computer gelöscht. Lege jede Datei, die die Person bekommen soll, jetzt mit relativem Pfad hier ab, prüfe mit einem Befehl, dass sie da ist, und schließe dann mit deinem vollständigen Bericht. Soll die Person keine Datei bekommen, dann schließe mit demselben Bericht, ohne eine zu versprechen.`,
+              `Du hast ${state.cloudAgentMissing} genannt, aber im aktuellen Ordner liegt diese Datei nicht. Alles außerhalb dieses Ordners wird mit dem Computer gelöscht. Lege jede Datei, die die Person bekommen soll, jetzt mit relativem Pfad hier ab; soll ein Skript sie erzeugen, dann führe es jetzt aus. Prüfe mit einem Befehl, dass sie da ist, und schließe dann mit deinem vollständigen Bericht. Soll die Person keine Datei bekommen, dann schließe mit demselben Bericht, ohne eine zu versprechen.`,
             ]
           : []),
         ...(restored?.outcome === "conflicts"
@@ -191,16 +191,22 @@ export async function cloudAgentWork(
     },
 
     /**
-     * True when the answer names a file while the folder is empty: it lies
+     * True when the answer names a file the folder does not hold: it lies
      * elsewhere on the computer or was never made, and the person would get
-     * a promise instead of it (production 2026-12-25). Asked once.
+     * a promise, or the script without its result, instead of it (both in
+     * production, 2026-12-25). Asked once.
      */
     async forgot(session: WorkspaceSession, answer: string) {
       if (!computer || state.cloudAgentMissing) return false;
-      const [name] = namedFiles(answer);
-      if (!name) return false;
+      const named = namedFiles(answer);
+      if (!named.length) return false;
       const work = await folderWork(session.workspace).catch(() => null);
-      if (!work || work.files.length || work.skipped.length) return false;
+      if (!work) return false;
+      const there = new Set(
+        [...work.files.map((file) => file.path), ...work.skipped].map(fileName),
+      );
+      const name = named.find((path) => !there.has(fileName(path)));
+      if (!name) return false;
       state.cloudAgentMissing = name;
       logWork("cloud_agent.file_missing", context.work.runId);
       return true;
@@ -241,6 +247,9 @@ export async function cloudAgentWork(
     },
   };
 }
+
+const fileName = (path: string) =>
+  path.slice(path.lastIndexOf("/") + 1).toLowerCase();
 
 /** Counts only: never a name or a word of the person. */
 const logWork = (

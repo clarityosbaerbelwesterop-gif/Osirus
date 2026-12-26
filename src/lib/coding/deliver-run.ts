@@ -119,6 +119,15 @@ export const AUTONOMOUS_RULES = [
 ].join(" ");
 
 /**
+ * What an autonomous run hears when it asks for a go-ahead. Production
+ * 2026-12-25: a run set to "Autonom" stood still for its own question, whose
+ * text said that no approval was needed. Tools that need a person's word
+ * still ask for it themselves.
+ */
+export const AUTONOMOUS_GO_AHEAD =
+  "Die Person hat diesen Lauf auf autonom gestellt: Du brauchst keine Freigabe. Mach mit dem nächsten Schritt weiter. Geht etwas ohne die Person nicht, dann lass es weg und nenne es in der Zusammenfassung.";
+
+/**
  * Whether the person lets this run work without asking, as set right now.
  * Throws when that cannot be read: taken for a no, the run would end without
  * its checks and its pull request, and nobody would know why.

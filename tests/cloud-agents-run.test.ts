@@ -404,13 +404,33 @@ describe("a cloud agent on a computer of its own", () => {
     // Assert
     expect(completion.status).toBe("completed");
     expect(run.prompts[1]).toContain(
-      "Du hast quadrate.csv genannt, aber im aktuellen Ordner liegt keine Datei",
+      "Du hast quadrate.csv genannt, aber im aktuellen Ordner liegt diese Datei nicht",
     );
     const agent = await shown(run.cloudAgentId);
     expect(agent.files.map((file) => file.path)).toEqual(["quadrate.csv"]);
     expect(agent.messages.at(-1)?.content).toBe(
       "Die Quadrate stehen in quadrate.csv.",
     );
+  });
+
+  it("is asked for the result when only its script is there", async () => {
+    // Production 2026-12-25: "Das Skript wurde angelegt. Die Ausführung ...
+    // konnte nicht bestätigt werden", and the agent counted as done.
+    const run = await atWork(await start("Schreib die Quadrate auf."), [
+      write("quadrate.py", "print('zahl,quadrat')\n"),
+      say("quadrate.py ist da; quadrate.csv entsteht beim Ausführen."),
+      write("quadrate.csv", "20,400\n"),
+      say("Die Quadrate stehen in quadrate.csv, gerechnet mit quadrate.py."),
+    ]);
+
+    await run.finish();
+    await release(run.runId);
+
+    expect(run.prompts).toHaveLength(4);
+    expect(run.prompts[2]).toContain("Du hast quadrate.csv genannt");
+    expect(
+      (await shown(run.cloudAgentId)).files.map((file) => file.path),
+    ).toEqual(["quadrate.csv", "quadrate.py"]);
   });
 
   it("is asked for it once, and never for an answer that names none", async () => {
@@ -428,6 +448,30 @@ describe("a cloud agent on a computer of its own", () => {
     expect(promised.prompts).toHaveLength(2);
     expect(answered.prompts).toHaveLength(1);
     expect((await shown(answered.cloudAgentId)).status).toBe("done");
+  });
+
+  it("goes on without a person when it was told to work alone", async () => {
+    // Production 2026-12-25: an autonomous run stood still for its own
+    // request, whose text said that no approval was needed.
+    const asks: AgentDecision = {
+      action: "REQUEST_APPROVAL",
+      summary: "Für die Änderung ist keine Freigabe erforderlich.",
+      approval: { action: "Datei schreiben", risk: "low" },
+    };
+    const work = () => [asks, write("notiz.md", "x\n"), say("Fertig.")];
+
+    const alone = await atWork(await start("Schreib eine Notiz."), work());
+    const wentOn = await alone.finish();
+    const asking = await atWork(
+      await start("Schreib eine Notiz.", null, "accept-edits"),
+      work(),
+    );
+    const stopped = await asking.finish();
+
+    expect(wentOn.status).toBe("completed");
+    expect(alone.prompts[1]).toContain("Du brauchst keine Freigabe");
+    expect(stopped.status).toBe("waiting_for_approval");
+    expect(asking.prompts).toHaveLength(1);
   });
 
   it("finds its files again when the person writes to it", async () => {

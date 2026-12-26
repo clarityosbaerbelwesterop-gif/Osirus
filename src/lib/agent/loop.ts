@@ -364,6 +364,12 @@ export type LoopHooks = {
   }>;
   replan?: (reason: string) => Promise<{ summary: string }>;
   /**
+   * The agent asks for a go-ahead of its own accord. Text answers it without
+   * a person and the loop goes on; null leaves it to a person. The approval
+   * of a tool is not asked here: its policy decides (tools/runtime.ts).
+   */
+  answerApproval?: () => Promise<string | null>;
+  /**
    * Called before each decision. A returned note is added as an observation
    * -- used to replan automatically when the run's own record shows the plan
    * no longer fits (the same tool failing twice, a tool that is not there).
@@ -1487,6 +1493,20 @@ export async function runAgentLoop(input: LoopInput): Promise<LoopResult> {
       }
 
       case "REQUEST_APPROVAL": {
+        const answer = await input.hooks?.answerApproval?.();
+        if (answer) {
+          state.observations.push(observe("approval.answered", answer));
+          await record(
+            {
+              action: "REQUEST_APPROVAL",
+              summary: decision.summary,
+              outcome: "ok",
+              detail: answer,
+            },
+            stepStartedAt,
+          );
+          continue;
+        }
         await record(
           {
             action: "REQUEST_APPROVAL",
