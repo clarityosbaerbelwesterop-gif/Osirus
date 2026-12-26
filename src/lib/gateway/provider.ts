@@ -261,9 +261,14 @@ export class GatewayProvider implements ModelProvider {
               ? model.free || allowed.includes(model.id)
               : model.free === pinnedFree),
         );
-        const same = candidatesFor(pool, tierOf(pinned), {
-          limit: 6,
-          perProvider: 3,
+        // The free plan's small paid model leads runs that want the
+        // strongest: its backup are the strongest free ones, not the small
+        // ones of its class. Production 2026-12-26, without credit: a cloud
+        // agent waited ten minutes on small models that never answered.
+        const same = candidatesFor(pool, freePlanPin ? "top" : tierOf(pinned), {
+          // Room for the ones that refuse at once.
+          limit: freePlanPin ? 9 : 6,
+          perProvider: freePlanPin ? 4 : 3,
           penalty: (ref) => modelPenalty(ref),
           waiting: (ref) => coolingDown(ref),
           lead: verifiedBackup(pool),

@@ -380,16 +380,15 @@ describe("which failures leave a whole service", () => {
 });
 
 describe("missing credit", () => {
-  it("behind a UnoRouter free model leaves the service's others", () => {
-    expect(
-      failsWholeService("insufficient_credit", "unorouter:gpt-6:free"),
-    ).toBe(false);
+  it("on UnoRouter leaves the service's other models, whose free ones still answer", () => {
+    for (const ref of ["unorouter:gpt-6:free", "unorouter:gpt-5.6-luna"])
+      expect(failsWholeService("insufficient_credit", ref)).toBe(false);
   });
 
-  it("for a paid model, or on an account several models share, ends the service", () => {
+  it("ends a service whose models share one account", () => {
     for (const ref of [
-      "unorouter:gpt-5.6-luna",
       "openrouter:acme/gratis-70b:free",
+      "openrouter:openai/gpt-5-mini",
     ])
       expect(failsWholeService("insufficient_credit", ref)).toBe(true);
   });

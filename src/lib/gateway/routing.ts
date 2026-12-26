@@ -218,12 +218,14 @@ const UNOROUTER_FREE = /^unorouter:.+:free$/;
  * then retry or switch models". Production 2026-12-14: three of its free
  * models answered within seconds of each other's 429, but the chain had
  * already dropped the whole service after the first one and failed.
- * Missing credit behind one of them is its own as well: on 2026-12-25 one
- * was refused for it while the service's paid model kept answering.
+ * Missing credit on UnoRouter is the model's own as well: a free one was
+ * refused for it while the paid one kept answering (2026-12-25), and when
+ * the account ran dry its free ones still answered, but every run had
+ * dropped them with the paid one and stood still (2026-12-26).
  */
 export function failsWholeService(code: string, ref: string) {
   if (!PROVIDER_WIDE_CODES.has(code)) return false;
-  if (code === "insufficient_credit") return !UNOROUTER_FREE.test(ref);
+  if (code === "insufficient_credit") return !ref.startsWith("unorouter:");
   return !(code === "rate_limited" && capsEachModel(ref));
 }
 
